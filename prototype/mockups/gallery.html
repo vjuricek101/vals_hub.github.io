@@ -1,0 +1,171 @@
+<title>Lantern Night studio</title>
+<meta name="claude:search" content="A review page for a personal website's design phase: an illustrated night-time office showing five AI agent desks and how work flows between them, followed by five interactive mockups to open — three landing pages (foggy window, starlit pond, skate trails on ice) and two Notion-like workspace layouts (lantern desk, constellation map). Dark navy and lantern-gold storybook style, like a moodboard gallery or design studio portfolio.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500&family=Manrope:wght@400;600&family=Caveat:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--n0:#060a18;--n1:#0c1430;--n2:#18214a;--dusk:#3b2b5e;--glow:#c79ac4;--frost:#cdd8ec;--dim:#97a3bf;--gold:#f5c46a;--ember:#e88f4a;--star:#fff3d2}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--n0);color:var(--frost);font:16px/1.6 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,5vw,72px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:Fraunces,Georgia,serif;font-weight:300;line-height:1.05;margin:0;color:var(--star)}
+h1{font-size:clamp(34px,5.4vw,56px)}
+h2{font-size:clamp(28px,3.6vw,40px);margin-bottom:.4em}
+h3{font:500 21px/1.2 Fraunces,Georgia,serif;margin:0 0 .3em;color:var(--star)}
+p{margin:0 0 1em;max-width:66ch}
+.lede{color:var(--dim);font-size:17px}
+a{color:var(--gold)}
+.hero{background:linear-gradient(180deg,var(--n1),var(--n0) 70%);margin-top:calc(-1*env(safe-area-inset-top,0px))}
+.hero .wrap{display:grid;gap:clamp(20px,3vw,40px)}
+.hand{font-family:Caveat,cursive;color:var(--gold);font-size:22px}
+svg.office{width:100%;height:auto;display:block;border-radius:18px}
+svg text{font-family:Manrope,system-ui,sans-serif}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:18px}
+.card{background:var(--n1);border:1px solid #232d5a;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.card .sky{height:150px;position:relative}
+.card .body{padding:18px 20px 20px;display:flex;flex-direction:column;flex:1}
+.card .body p{color:var(--dim);font-size:15px}
+.card .k{font-size:13px;color:var(--dim);margin-bottom:4px}
+.open{margin-top:auto;align-self:flex-start;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:999px;background:var(--gold);color:var(--n0);font-weight:600;text-decoration:none}
+.open:hover{background:var(--star)}
+.open:focus-visible,a:focus-visible{outline:2px solid var(--star);outline-offset:3px}
+.try{font-size:14px;color:var(--frost);margin:0 0 14px;padding-left:14px;border-left:2px solid var(--dusk)}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;counter-reset:s}
+.flow div{background:var(--n1);border-radius:12px;padding:14px 16px;border-top:2px solid var(--gold)}
+.flow b{display:block;color:var(--star);font-weight:600}
+.flow span{color:var(--dim);font-size:14px}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #1e2850;vertical-align:top}
+th{color:var(--dim);font-weight:600;font-size:13px}
+td code{color:var(--gold);font-size:14px}
+.note{color:var(--dim);font-size:14px}
+footer{color:var(--dim);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--dim)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.tw{animation:tw 7s ease-in-out infinite}.tw2{animation:tw 9s ease-in-out infinite 2s}
+@keyframes tw{0%,100%{opacity:.35}50%{opacity:1}}
+</style>
+
+<header class="band hero">
+  <div class="wrap">
+    <div>
+      <p class="hand">personal_web · design phase</p>
+      <h1>The night office: five desks, five mockups</h1>
+      <p class="lede">A small studio of Claude agents for designing, building and checking your site, plus the first mockups they made from your moodboard. Open each one and try the interactions. Then tell me what to keep from each.</p>
+    </div>
+    <svg class="office" viewBox="0 0 1200 560" role="img" aria-labelledby="ot">
+      <title id="ot">Illustrated office: a big arched window onto a snowy night, five desks with jar lanterns (Studio, Motion lab, Build floor, Library, QA booth) and the producer's desk in front, joined by gold handoff lines.</title>
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1230"/><stop offset="1" stop-color="#3b2b5e"/></linearGradient>
+        <linearGradient id="room" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#101839"/><stop offset="1" stop-color="#0a0f26"/></linearGradient>
+        <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#151d42"/><stop offset="1" stop-color="#0b1029"/></linearGradient>
+        <radialGradient id="lamp"><stop offset="0" stop-color="#f5c46a" stop-opacity=".55"/><stop offset="1" stop-color="#f5c46a" stop-opacity="0"/></radialGradient>
+        <linearGradient id="desk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2a24"/><stop offset="1" stop-color="#22181a"/></linearGradient>
+        <g id="jar"><path d="M-9 -14h18v4c4 2 6 6 6 12v14c0 4-3 6-7 6h-16c-4 0-7-2-7-6v-14c0-6 2-10 6-12z" fill="#f5c46a" fill-opacity=".22" stroke="#cdd8ec" stroke-opacity=".5"/><path d="M0 0c-3-4-8-1-6 3l6 6 6-6c2-4-3-7-6-3z" fill="#fff3d2"/></g>
+        <g id="deskg"><ellipse cx="0" cy="62" rx="92" ry="10" fill="#05081a" opacity=".6"/><rect x="-80" y="0" width="160" height="16" rx="4" fill="url(#desk)"/><rect x="-80" y="0" width="160" height="3" rx="2" fill="#5a4236"/><rect x="-70" y="16" width="8" height="44" fill="#22181a"/><rect x="62" y="16" width="8" height="44" fill="#22181a"/><rect x="-34" y="-34" width="54" height="34" rx="4" fill="#0c1430" stroke="#3a4680"/><rect x="-30" y="-30" width="46" height="26" rx="2" fill="#18214a"/></g>
+      </defs>
+      <rect width="1200" height="560" fill="url(#room)"/>
+      <!-- window -->
+      <path d="M330 300V130a270 110 0 0 1 540 0v170z" fill="url(#sky)"/>
+      <g fill="#fff3d2"><circle class="tw" cx="420" cy="120" r="2"/><circle cx="480" cy="80" r="1.5"/><circle class="tw2" cx="560" cy="60" r="2.2"/><circle cx="690" cy="70" r="1.6"/><circle class="tw" cx="760" cy="110" r="2"/><circle class="tw2" cx="820" cy="160" r="1.4"/><circle cx="380" cy="190" r="1.4"/><circle cx="640" cy="130" r="1.2"/></g>
+      <circle cx="730" cy="150" r="26" fill="#fff3d2" opacity=".9"/><circle cx="730" cy="150" r="60" fill="#fff3d2" opacity=".06"/>
+      <path d="M330 300v-70l30-50 26 46 22-60 30 64 28-40 30 50 20-30 26 40h300l24-44 24 40 30-56 26 52 24-36v94z" fill="#0b1029"/>
+      <path d="M330 300v-30c120-20 420-20 540 0v30z" fill="#cdd8ec" opacity=".18"/>
+      <path d="M330 300V130a270 110 0 0 1 540 0v170" fill="none" stroke="#2a2040" stroke-width="14"/>
+      <path d="M600 22v278M330 200h540" stroke="#2a2040" stroke-width="8"/>
+      <text x="600" y="330" text-anchor="middle" fill="#97a3bf" font-size="14">window: the moodboard</text>
+      <!-- floor -->
+      <path d="M0 370h1200v190H0z" fill="url(#floor)"/>
+      <!-- handoff lines -->
+      <g fill="none" stroke="#f5c46a" stroke-opacity=".55" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round">
+        <path d="M600 470C420 470 220 430 160 400"/><path d="M600 470C520 450 420 420 380 400"/><path d="M600 470V405"/><path d="M600 470C680 450 780 420 820 400"/><path d="M600 470C780 470 980 430 1040 400"/>
+        <path d="M160 300C300 250 700 250 1040 300"/>
+      </g>
+      <!-- desks -->
+      <g transform="translate(160 330)"><circle cx="0" cy="-70" r="70" fill="url(#lamp)"/><path d="M0 -160v54" stroke="#97a3bf" stroke-opacity=".4"/><use href="#jar" y="-92"/><use href="#deskg"/><text y="92" text-anchor="middle" fill="#fff3d2" font-size="17" font-weight="600">Studio</text><text y="112" text-anchor="middle" fill="#97a3bf" font-size="13">creative-director</text></g>
+      <g transform="translate(380 345)"><circle cx="0" cy="-70" r="70" fill="url(#lamp)"/><path d="M0 -175v54" stroke="#97a3bf" stroke-opacity=".4"/><use href="#jar" y="-107"/><use href="#deskg"/><text y="92" text-anchor="middle" fill="#fff3d2" font-size="17" font-weight="600">Motion lab</text><text y="112" text-anchor="middle" fill="#97a3bf" font-size="13">motion-engineer</text></g>
+      <g transform="translate(820 345)"><circle cx="0" cy="-70" r="70" fill="url(#lamp)"/><path d="M0 -175v54" stroke="#97a3bf" stroke-opacity=".4"/><use href="#jar" y="-107"/><use href="#deskg"/><text y="92" text-anchor="middle" fill="#fff3d2" font-size="17" font-weight="600">Build floor</text><text y="112" text-anchor="middle" fill="#97a3bf" font-size="13">frontend-engineer</text></g>
+      <g transform="translate(1040 330)"><circle cx="0" cy="-70" r="70" fill="url(#lamp)"/><path d="M0 -160v54" stroke="#97a3bf" stroke-opacity=".4"/><use href="#jar" y="-92"/><use href="#deskg"/><text y="92" text-anchor="middle" fill="#fff3d2" font-size="17" font-weight="600">Library</text><text y="112" text-anchor="middle" fill="#97a3bf" font-size="13">workspace-architect</text></g>
+      <!-- QA booth: glass booth on the right edge of the window wall -->
+      <g transform="translate(600 360)"><rect x="-70" y="-40" width="140" height="56" rx="6" fill="#cdd8ec" fill-opacity=".06" stroke="#cdd8ec" stroke-opacity=".35"/><circle cx="0" cy="-14" r="11" fill="none" stroke="#f5c46a" stroke-width="2.5"/><path d="M8 -6l12 12" stroke="#f5c46a" stroke-width="3" stroke-linecap="round"/><text x="0" y="36" text-anchor="middle" fill="#fff3d2" font-size="15" font-weight="600">QA booth · qa-reviewer</text></g>
+      <!-- producer -->
+      <g transform="translate(600 470)"><circle r="44" fill="url(#lamp)"/><circle r="16" fill="#f5c46a"/><circle r="16" fill="none" stroke="#fff3d2" stroke-opacity=".6" stroke-width="2"/><text y="44" text-anchor="middle" fill="#fff3d2" font-size="16" font-weight="600">Producer (main Claude session)</text><text y="64" text-anchor="middle" fill="#97a3bf" font-size="13">takes your requests, routes work, asks you to decide</text></g>
+    </svg>
+  </div>
+</header>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Mockups to try</h2>
+    <p class="lede">Three landing pages and two workspaces, each with a different layout and a different main interaction, not just a different colour. All content is sample text. In the repo, <code>npx serve prototype</code> opens them behind a switcher bar.</p>
+    <div class="cards" id="cards"></div>
+  </div>
+</section>
+
+<section class="band" style="background:var(--n1)">
+  <div class="wrap">
+    <h2>How the office works</h2>
+    <div class="flow">
+      <div><b>Brief</b><span>Producer and Studio turn a request into a direction with structurally different options.</span></div>
+      <div><b>Build</b><span>Motion lab, Build floor and Library work at the same time, each on its own files (own git worktree for real code).</span></div>
+      <div><b>Review</b><span>QA booth hunts bugs, a11y and perf problems. Studio critiques the look against the moodboard.</span></div>
+      <div><b>Fix</b><span>Findings go back to whichever desk owns the file, until QA comes back clean.</span></div>
+      <div><b>Decide</b><span>You pick. The choice is logged in docs/design/decisions.md and the losing prototypes leave main.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Skills that fit each desk</h2>
+    <p class="lede">Skill Router only indexes the document skills in ~/.claude/skills, so these plugin skills were matched by hand.</p>
+    <div class="tbl"><table class="stack">
+      <thead><tr><th>When</th><th>Skill</th><th>Desk</th></tr></thead>
+      <tbody id="skills"></tbody>
+    </table></div>
+  </div>
+</section>
+
+<footer class="band"><div class="wrap">Files: CLAUDE.md, docs/office.md, docs/design/brief.md, .claude/agents/*.md, prototype/mockups/ in the personal_web repo. Nothing committed yet.</div></footer>
+
+<script>
+{
+  const M = [
+    ['L1 · Landing','Foggy window','variants/landing-fog.html','You look out through a fogged, rainy window at night city lights. Your name and some stars are drawn in the fog.','Drag to wipe the glass clear and watch the fog slowly come back. Wipe hard to make drops run down. Tab through the links.','linear-gradient(180deg,#0c1430,#3b2b5e)','fog'],
+    ['L2 · Landing','Starlit pond','variants/landing-pond.html','Looking down into a dark pond full of reflected stars. Glowing gold lantern-fish swim in it and the links float like lanterns.','Move to make wakes. Click to drop a light: it sends out a ripple and the fish gather.','radial-gradient(circle at 70% 30%,#18214a,#060a18 70%)','pond'],
+    ['L3 · Landing','Skate trails','variants/landing-ice.html','A frozen lake in the snow, set out like a scrolling magazine page. The links form a constellation on the ice.','Move across the ice to carve gold trails that bend toward the links. Scroll for the frosted-slab "Lately" section.','linear-gradient(180deg,#18214a,#3b2b5e 60%,#0c1430)','ice'],
+    ['W1 · Workspace','Lantern desk','variants/workspace-desk.html','Notion-style pages on a quiet night desk. The page tree hangs as glowing jars from a branch, with a rainy window in the corner.','Type "/" for blocks, drag the handles to reorder, check a todo to send a star up into the sky. Cmd/Ctrl+Z undoes.','linear-gradient(135deg,#0c1430,#18214a)','desk'],
+    ['W2 · Workspace','Constellation map','variants/workspace-sky.html','Your workspace as a sky: each page is a star, pages nest in clusters, and lines connect related pages.','Drag to pan and scroll to zoom. Click a star to open its page, Cmd/Ctrl+K searches, and the time slider dims newer pages.','radial-gradient(circle at 30% 40%,#3b2b5e,#060a18 75%)','sky'],
+  ];
+  const art = {
+    fog:'<circle cx="60" cy="90" r="16" fill="#f5c46a" opacity=".35"/><circle cx="130" cy="70" r="10" fill="#fff3d2" opacity=".3"/><circle cx="220" cy="95" r="20" fill="#e88f4a" opacity=".25"/><rect width="340" height="150" fill="#cdd8ec" opacity=".14"/><path d="M90 60l6 14 15 1-12 9 4 15-13-8-13 8 4-15-12-9 15-1z" fill="none" stroke="#fff3d2" stroke-opacity=".8" stroke-width="2"/>',
+    pond:'<ellipse cx="170" cy="80" rx="120" ry="36" fill="none" stroke="#cdd8ec" stroke-opacity=".25"/><ellipse cx="170" cy="80" rx="70" ry="20" fill="none" stroke="#cdd8ec" stroke-opacity=".35"/><path d="M110 100c20-14 50-14 70 0" stroke="#f5c46a" stroke-width="5" stroke-linecap="round" fill="none"/><path d="M200 50c18 8 34 6 48-4" stroke="#f5c46a" stroke-width="4" stroke-linecap="round" fill="none" opacity=".8"/><circle cx="280" cy="30" r="12" fill="#fff3d2" opacity=".7"/>',
+    ice:'<path d="M0 110h340v40H0z" fill="#cdd8ec" opacity=".1"/><path d="M0 90l30-40 20 30 24-50 26 60h60l30-44 26 44 30-60 28 60 26-30 40 30v20H0z" fill="#060a18"/><path d="M30 140C110 100 170 150 250 112s70-6 90 0" stroke="#f5c46a" stroke-width="2" fill="none"/><path d="M60 130C140 120 200 90 300 130" stroke="#fff3d2" stroke-width="1" fill="none" opacity=".6"/>',
+    desk:'<path d="M30 20C80 30 120 18 150 34" stroke="#3a2a24" stroke-width="5" fill="none"/><g fill="#f5c46a" opacity=".6"><rect x="52" y="34" width="12" height="16" rx="3"/><rect x="92" y="38" width="12" height="16" rx="3"/><rect x="128" y="44" width="12" height="16" rx="3"/></g><rect x="170" y="30" width="140" height="10" rx="3" fill="#cdd8ec" opacity=".5"/><rect x="170" y="54" width="120" height="6" rx="3" fill="#cdd8ec" opacity=".25"/><rect x="170" y="70" width="130" height="6" rx="3" fill="#cdd8ec" opacity=".25"/><rect x="170" y="88" width="10" height="10" rx="2" fill="none" stroke="#f5c46a"/><rect x="188" y="90" width="90" height="6" rx="3" fill="#cdd8ec" opacity=".25"/>',
+    sky:'<g stroke="#f5c46a" stroke-opacity=".5" fill="none"><path d="M60 100L120 60 180 84 250 40 300 90"/><path d="M180 84l20 46"/></g><g fill="#fff3d2"><circle cx="60" cy="100" r="4"/><circle cx="120" cy="60" r="6"/><circle cx="180" cy="84" r="5"/><circle cx="250" cy="40" r="7"/><circle cx="300" cy="90" r="4"/><circle cx="200" cy="130" r="3"/></g>',
+  };
+  const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  document.getElementById('cards').innerHTML = M.map(([k,t,href,d,tr,bg,a]) =>
+    `<article class="card"><div class="sky" style="background:${bg}"><svg viewBox="0 0 340 150" width="100%" height="150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art[a]}</svg></div>
+     <div class="body"><div class="k">${esc(k)}</div><h3>${esc(t)}</h3><p>${esc(d)}</p><p class="try">${esc(tr)}</p><a class="open" href="${href}">Open ${esc(t)} →</a></div></article>`).join('');
+  const S = [
+    ['Before building the real site','superpowers:brainstorming','Producer, Studio'],
+    ['Comparing visual directions','mattpocock-skills:prototype','Studio, Build'],
+    ['Critiquing mockups and screens','design:design-critique','Studio'],
+    ['Locking tokens and components','design:design-system','Studio'],
+    ['Specs a developer can build from','design:design-handoff','Studio → Build'],
+    ['Intro line, empty states, buttons','design:ux-copy · humanizer','Studio'],
+    ['Block/page model, editor ADR','mattpocock-skills:domain-modeling','Library'],
+    ['Spec → task plan → per-task agents','superpowers:writing-plans · subagent-driven-development','Producer'],
+    ['Editor operations, routing logic','superpowers:test-driven-development','Library, Build'],
+    ['Jank and effect glitches','superpowers:systematic-debugging','Motion lab'],
+    ['Seeing the real app running','run','Build, QA'],
+    ['Bug hunting on a diff','/code-review · requesting-code-review','QA'],
+    ['Accessibility audit','design:accessibility-review','QA'],
+    ['Before deploy','security-review · verification-before-completion','QA'],
+  ];
+  document.getElementById('skills').innerHTML = S.map(([w,s,d]) => `<tr><td data-l="When">${esc(w)}</td><td data-l="Skill"><code>${esc(s)}</code></td><td data-l="Desk">${esc(d)}</td></tr>`).join('');
+}
+</script>

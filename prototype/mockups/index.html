@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- PROTOTYPE — throwaway. Question: "What should the landing page and the workspace look like?"
+     Variants switchable via ?variant=L1|L2|L3|W1|W2 and the floating bar (← → keys).
+     Serve over http (npx serve prototype) — on file:// Shift+←/→ inside a mockup can't reach this page. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockups — personal_web</title>
+<style>
+  html,body{margin:0;height:100%;background:#060a18}
+  iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+  .bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:10;display:flex;align-items:center;gap:4px;
+    background:#fff;color:#111;border-radius:999px;padding:4px;font:600 13px/1 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+  .bar button{all:unset;cursor:pointer;width:44px;height:44px;display:grid;place-items:center;border-radius:50%}
+  .bar button:hover,.bar button:focus-visible{background:#eee;outline:2px solid #111;outline-offset:-2px}
+  .bar span{padding:0 10px;white-space:nowrap}
+</style>
+</head>
+<body>
+<iframe id="f" title="Mockup variant"></iframe>
+<div class="bar" role="toolbar" aria-label="Prototype variant switcher">
+  <button id="prev" aria-label="Previous variant">←</button>
+  <span id="label" aria-live="polite"></span>
+  <button id="next" aria-label="Next variant">→</button>
+</div>
+<script>
+{
+  const V = [
+    ['L1','Landing · Foggy window','variants/landing-fog.html'],
+    ['L2','Landing · Starlit pond','variants/landing-pond.html'],
+    ['L3','Landing · Skate trails','variants/landing-ice.html'],
+    ['W1','Workspace · Lantern desk','variants/workspace-desk.html'],
+    ['W2','Workspace · Constellation map','variants/workspace-sky.html'],
+  ];
+  const f = document.getElementById('f'), label = document.getElementById('label');
+  let at = Math.max(0, V.findIndex(v => v[0] === new URLSearchParams(location.search).get('variant')));
+  const idx = () => at;
+  const show = i => {
+    at = (i + V.length) % V.length;
+    const [k, name, src] = V[at];
+    label.textContent = k + ' (' + name + ')';
+    f.src = src;
+    try { history.replaceState(null, '', '?variant=' + k); } catch (_) { /* sandboxed host */ }
+  };
+  document.getElementById('prev').onclick = () => show(idx() - 1);
+  document.getElementById('next').onclick = () => show(idx() + 1);
+  // Shift+←/→ inside the frame (plain arrows may belong to the mockup); plain ←/→ when focus is on this page.
+  const onKey = (e, inFrame) => {
+    const t = e.target;
+    if (t && t.closest && t.closest('input,textarea,[contenteditable],[contenteditable="true"]')) return;
+    if (inFrame && !e.shiftKey) return;
+    if (e.key === 'ArrowLeft') show(idx() - 1);
+    if (e.key === 'ArrowRight') show(idx() + 1);
+  };
+  addEventListener('keydown', e => onKey(e, false));
+  f.addEventListener('load', () => {
+    try { f.contentWindow.addEventListener('keydown', e => onKey(e, true)); } catch (_) { /* file:// cross-origin */ }
+  });
+  show(idx());
+}
+</script>
+</body>
+</html>
