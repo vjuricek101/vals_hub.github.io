@@ -1,5 +1,5 @@
 // PROTOTYPE — app shell: hash router, nav chrome, panel host + morph transitions, page/ice/pond loading.
-// Routes: #pond (landing; '#', unknown and #outside land here) · #hub · #planner/today|calendar|schedule ·
+// Routes: #pond (landing; '#', unknown and #outside land here) · #hub · #planner/scratchpad|today|schedule|calendar (← → step through them) ·
 // #notes/classes|notes (round 9: formula sheets live inside each class). Crossing between the pond and the room is landing.enter/leave (?enter=rise|reflect).
 // Navigation IS the transition: world.go() eases the camera while the new panel morphs out of its station's
 // anchor (world.rectFor) and the old one folds back into its own. Sub-page switches call update(sub) in place.
@@ -15,7 +15,7 @@ const params = new URLSearchParams(location.search);
 const NAV = {
   pond: { label: 'Pond', subs: [] },
   hub: { label: 'Hub', subs: [] },
-  planner: { label: 'Planner', subs: ['today', 'calendar', 'schedule', 'scratchpad'], subLabels: { today: 'Today', calendar: 'Calendar', schedule: 'Schedule', scratchpad: 'Scratchpad' } },
+  planner: { label: 'Planner', subs: ['scratchpad', 'today', 'schedule', 'calendar'], home: 'today', arrows: true, subLabels: { today: 'Today', calendar: 'Calendar', schedule: 'Schedule', scratchpad: 'Scratchpad' } },
   notes: { label: 'Notes', subs: ['classes', 'notes'], subLabels: { classes: 'Classes', notes: 'Notes' } },
 };
 const LIGHT = { key: 'moonlight, upper-left (cool)', fill: 'lamp + candle, lower-right (warm)', rim: 'fairy lights' };
@@ -109,8 +109,8 @@ setTimeout(() => { loadPage('planner'); loadPage('notes'); }, 400);
 // ---------- nav chrome ----------
 const navEl = document.getElementById('nav');
 function buildNav() {
-  const groups = ['pond', 'planner', 'notes'].map((id) => {
-    const n = NAV[id], first = n.subs[0];
+  const groups = ['planner', 'notes'].map((id) => {   // no pond tab: the room's window is the way back out to the pond
+    const n = NAV[id], first = n.home || n.subs[0];
     const subs = n.subs.length ? `<ul class="nav-subs">${n.subs.map((s) => `<li><a href="#${id}/${s}" data-station="${id}" data-sub="${s}">${n.subLabels[s]}</a></li>`).join('')}</ul>` : '';
     return `<li class="nav-group" data-group="${id}"><a class="nav-main" href="#${id}${first ? '/' + first : ''}" data-station="${id}">${n.label}</a>${subs}</li>`;
   }).join('');
@@ -135,7 +135,7 @@ function parse(hash) {
   const station = rawSt === 'outside' ? 'pond' : NAV[rawSt] ? rawSt : 'pond';
   const subs = NAV[station].subs;
   const want = station === 'notes' && rawSub === 'formulas' ? 'notes' : rawSub; // old #notes/formulas links
-  const sub = subs.length ? (subs.includes(want) ? want : subs[0]) : null;
+  const sub = subs.length ? (subs.includes(want) ? want : NAV[station].home || subs[0]) : null;   // #planner still opens Today
   return { station, sub };
 }
 
@@ -262,12 +262,21 @@ async function route() {
   if (current && current.station === station) {           // sub-page switch: no remount
     if (current.sub !== sub) {
       current.sub = sub; store.actions.setNav(station, sub); markNav(station, sub);
-      try { current.handle?.update?.(sub); } catch (e) { console.error(e); }
+      const byArrow = arrowStep; arrowStep = null;
+      try { current.handle?.update?.(sub, { byArrow: !!byArrow }); } catch (e) { console.error(e); }   // byArrow: don't jump into the view's text
       // if focus came from the nav, or the page just hid the focused element, land on the new heading
       const cur = current;
       requestAnimationFrame(() => {
+        if (cur !== current) return;
+        // ← / → switch: stay where you can keep stepping (the nav tab, or the view's title, not its text editor)
+        if (byArrow === 'nav') { navEl.querySelector(`a[data-station="${station}"][data-sub="${sub}"]`)?.focus(); return; }
+        if (byArrow === 'page') {   // the view's title (it may still be fading in, so try once more a beat later)
+          const toTitle = () => { const t = [...cur.el.querySelectorAll('.pl-title')].find((n) => !n.closest('[inert], [aria-hidden="true"]')); t?.focus({ preventScroll: true }); return !!t && document.activeElement === t; };
+          if (!toTitle()) setTimeout(() => { if (cur === current && current.sub === sub && (document.activeElement === document.body || !document.activeElement)) toTitle(); }, 240);
+          return;
+        }
         const a = document.activeElement;
-        if (cur === current && (!a || a === document.body || !cur.el.contains(a) || !a.getClientRects().length)) focusHeading(cur.el);
+        if (!a || a === document.body || !cur.el.contains(a) || !a.getClientRects().length) focusHeading(cur.el);
       });
     }
     return;
@@ -353,6 +362,22 @@ window.addEventListener('keydown', (e) => {
   if (document.querySelector('.panel dialog[open]')) return;
   const st = parse(location.hash).station;
   if (st !== 'hub' && st !== 'pond') location.hash = '#hub';   // on the pond, Esc does nothing
+});
+// ← / → step through a station's tabs (planner: scratchpad · today · schedule · calendar), wrapping at the ends.
+// Only when focus isn't in something that uses arrows itself (text, the calendar grid, blocks, lists, folders):
+// i.e. on the page, a view's title, the nav or a tab button. Click a view's title (or press Esc in text) to get back here.
+const ARROW_OK = 'body, html, h1[data-heading], .pl-title, .panel, .panel-body, #nav a, .pl-full-tab, .pl-full-x, .pl-full-btn';
+let arrowStep = null;   // 'nav' | 'page': where focus goes after an arrow-key switch (read by route())
+window.addEventListener('keydown', (e) => {
+  if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const t = e.target;
+  if (!t?.matches?.(ARROW_OK) || t.isContentEditable) return;
+  const { station, sub } = parse(location.hash), n = NAV[station];
+  if (!n?.arrows || !sub) return;
+  const i = n.subs.indexOf(sub), next = n.subs[(i + (e.key === 'ArrowRight' ? 1 : -1) + n.subs.length) % n.subs.length];
+  e.preventDefault();
+  arrowStep = t.closest?.('#nav') ? 'nav' : 'page';
+  location.hash = `#${station}/${next}`;
 });
 // skip link: focus the current view's heading (its href would otherwise be routed as a hash)
 document.querySelector('.skip')?.addEventListener('click', (e) => { e.preventDefault(); if (view === 'pond') landing.heading.focus(); else if (current) focusHeading(current.el); });

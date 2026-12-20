@@ -7,7 +7,7 @@
 const NOTE_COLORS = ['butter', 'rose', 'sage', 'sky', 'lilac'];
 const DAY_START = 7 * 60, DAY_END = 24 * 60, SNAP = 15;
 const TINT = { lavender: 'lilac', sky: 'sky', mint: 'sage' }; // course tint → palette slot
-const SUBS = ['today', 'calendar', 'schedule', 'scratchpad'];
+const SUBS = ['scratchpad', 'today', 'schedule', 'calendar'];   // tab order (main.js NAV matches; ← → step through)
 
 // ---------- tiny helpers ----------
 function h(tag, props = {}, ...kids) {
@@ -855,7 +855,7 @@ export default {
 
       render(); renderNext();
       cleanups.push(store.on('tasks', render), store.on('schedule', render));
-      return { sec, render, renderNext, pad, finishEdit: () => editing && finishEdit(true), shown: () => pad.focusEnd() };
+      return { sec, render, renderNext, pad, finishEdit: () => editing && finishEdit(true), shown: (o) => { if (!o?.byArrow) pad.focusEnd(); } };   // arrow-key switch: stay on the title so ← → keep working
     }
 
     // =====================================================================
@@ -2039,7 +2039,7 @@ export default {
         () => { clearTimeout(listT); flush(); });
       return {
         sec,
-        shown() { if (finePointer && openId && !noteById(openId)?.deleted && shell.dataset.pane === 'editor' && ed.getClientRects().length) { ed.focus({ preventScroll: true }); caretEnd(); } },
+        shown(o) { if (!o?.byArrow && finePointer && openId && !noteById(openId)?.deleted && shell.dataset.pane === 'editor' && ed.getClientRects().length) { ed.focus({ preventScroll: true }); caretEnd(); } },
         leave: flush,
         export: () => sc().notes.filter((n) => !n.deleted).map((n) => ({ id: n.id, title: info(n).title, text: noteText(n.html) })),
       };
@@ -2102,7 +2102,7 @@ export default {
     dlg.addEventListener('close', () => { if (full) closeFull(); });
     listen(document, 'fullscreenchange', () => { if (full && !document.fullscreenElement) closeFull(); });
 
-    function show(sub) {
+    function show(sub, opts) {
       if (!SUBS.includes(sub)) sub = 'today';
       if (sub === current) return;
       if (current === 'today') views.today?.finishEdit();
@@ -2118,7 +2118,7 @@ export default {
         paintFullTabs();
       }
       setOff(v.sec, false);
-      v.shown?.();
+      v.shown?.(opts);
       if (S.nav?.station === 'planner') store.actions.setNav('planner', sub, { course: sub === 'schedule' ? views.schedule.course() : null });
     }
     show(SUBS.includes(ctx.sub) ? ctx.sub : 'today');
@@ -2134,7 +2134,7 @@ export default {
     cleanups.push(store.on('change', ({ evt }) => { if (evt === 'deadlines') tick(); }));
 
     const api = {
-      update(sub) { show(sub || 'today'); },
+      update(sub, opts) { show(sub || 'today', opts); },
       exportScratch: () => view('scratchpad').export(),   // [{ id, title, text }] — plain text / markdown per note
       unmount() { closeFull(); cleanups.forEach((f) => f()); root.remove(); document.querySelectorAll('.pl-spark, .pl-glint').forEach((s) => s.remove()); },
     };

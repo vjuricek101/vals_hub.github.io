@@ -67,7 +67,6 @@ a { color: inherit; }
   background: var(--tab); box-shadow: 0 6px 14px rgba(6, 10, 24, .35); transform: rotate(var(--tilt)); transform-origin: 50% 0;
 }
 .nav-group::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 24px; background: var(--tab); } /* tilt never shows a gap at the top edge */
-.nav-group[data-group="pond"] { --tab: var(--note-sky); --drop: 22px; --tilt: -1deg; }
 .nav-group[data-group="planner"] { --tab: var(--note-butter); --drop: 28px; --tilt: 1deg; }
 .nav-group[data-group="notes"] { --tab: var(--note-rose); --drop: 16px; --tilt: -.5deg; }
 .nav-group.is-active { --drop: 34px; }
@@ -110,9 +109,9 @@ a { color: inherit; }
 .panel-grip:focus-visible { outline: 2px solid var(--starlight); outline-offset: -2px; }
 .panel.is-dragging { transition: none; }
 .panel.is-dragging .panel-grip { cursor: grabbing; }
-.panel[data-station="notes"] { top: 76px; left: 20px; bottom: 20px; width: min(56vw, 880px); }
+.panel[data-station="notes"] { top: 76px; left: 20px; bottom: 20px; width: min(calc(100vw - 40px), 1400px); }   /* classes and notes both spread wide (classes: 3 folders a row) */
 /* an open class (notes + formula sheet) needs the full width so the 4-column table reads across rows (study-guide rule) */
-[data-sub="notes"] .panel[data-station="notes"] { width: min(calc(100vw - 40px), 1400px); transition: width .42s var(--ease-camera), transform .42s var(--ease-camera), opacity .2s ease .05s; }
+[data-sub="notes"] .panel[data-station="notes"] { transition: width .42s var(--ease-camera), transform .42s var(--ease-camera), opacity .2s ease .05s; }
 [data-sub="notes"] .panel.is-out[data-station="notes"] { transition: transform .3s var(--ease-camera), opacity .16s ease; }   /* round 7: keep the fast morph (QA #8) */
 .panel[data-station="hub"] { inset: 0; pointer-events: none; }
 .panel[data-station="hub"] .panel-body { overflow: visible; }

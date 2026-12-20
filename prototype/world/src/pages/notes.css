@@ -48,7 +48,8 @@
 
 /* =============================================================== CLASSES · glass folders */
 .nt-shelf {
-  flex: 1; display: flex; gap: clamp(20px, 3.5vw, 56px); justify-content: center; align-items: center; flex-wrap: wrap;
+  flex: 1; display: grid; grid-template-columns: repeat(3, max-content); justify-content: center; align-content: center;
+  gap: clamp(36px, 5vh, 56px) clamp(20px, 3.5vw, 56px);
   perspective: 1300px; perspective-origin: 50% 30%;
   padding-bottom: 28px;
   position: relative; /* offsetParent for the folders: drag bounds come from layout, not transformed rects */
@@ -62,7 +63,7 @@
   --rim: rgba(236, 230, 255, .5);
   --label-bg: var(--paper-lavender);
   position: relative; display: block; padding: 0; border: 0; background: none; cursor: pointer;
-  width: clamp(230px, 27cqw, 340px); aspect-ratio: 1 / .92;
+  width: clamp(230px, min(27cqw, (100vh - 340px) / 1.84), 340px); aspect-ratio: 1 / .92; /* 3 a row, and both rows fit the screen's height */
   transform-style: preserve-3d;
   -webkit-tap-highlight-color: transparent;
   /* draggable: a quick swipe still scrolls the panel on touch, press-and-hold picks the folder up */
@@ -490,8 +491,8 @@
   .nt-paperwrap { flex: 1; align-items: flex-start; }
   .nt-notes[data-doc="page"] .nt-paperwrap { align-items: stretch; }
 }
-@container nt (max-width: 980px) {
-  .nt-shelf { gap: 40px 28px; }
+@container nt (max-width: 840px) {
+  .nt-shelf { grid-template-columns: repeat(2, max-content); gap: 40px 28px; }
   .nt-folder { width: clamp(230px, 40cqw, 320px); }
 }
 @container nt (max-width: 760px) {
@@ -539,7 +540,7 @@
   .nt-fblock > .nt-therefore { margin: 8px 12px 12px 22px !important; }
 }
 @container nt (max-width: 560px) {
-  .nt-shelf { flex-direction: column; flex-wrap: nowrap; gap: 54px; padding-top: 18px; }
+  .nt-shelf { grid-template-columns: max-content; gap: 54px; padding-top: 18px; }
   .nt-folder { width: min(300px, 82cqw); }
   .nt-head { margin-bottom: 26px; }
   .nt-head--row { align-self: stretch; justify-content: space-between; }

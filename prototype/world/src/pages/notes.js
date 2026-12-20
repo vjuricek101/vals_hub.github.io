@@ -181,17 +181,18 @@ const ui = { course: null, note: {}, lastNote: {}, block: {}, pane: 'list', last
 const CONTENT = new URL('../../content/', import.meta.url);
 const pageUrl = (cid) => new URL(`${cid}/${cid}_coursepage.html`, CONTENT).href;
 const SYNC_CMD = 'prototype/world/tools/sync-courses.sh';
-const haveCopy = new Map(); // course id → Promise<boolean>; only a found copy is cached, so a later sync shows up on remount
+const haveCopy = new Map(); // course id → Promise<true | false | 'down'>; only a found copy is cached, so a later sync shows up on remount
 function checkCopy(cid) {
   if (haveCopy.has(cid)) return haveCopy.get(cid);
-  const p = fetch(pageUrl(cid), { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false);
-  p.then((ok) => { if (!ok) haveCopy.delete(cid); });
+  // 'down' = the request itself failed (the local server was stopped), which is not the same as a missing copy
+  const p = fetch(pageUrl(cid), { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => 'down');
+  p.then((ok) => { if (ok !== true) haveCopy.delete(cid); });
   haveCopy.set(cid, p);
   return p;
 }
 
 /* ------------------------------------------------------------------ folder positions (per viewer; optional) */
-const POS_KEY = 'val.notes.folders.v2';
+const POS_KEY = 'val.notes.folders.v3'; // v3: shelf became 3 a row, so old offsets would scatter the folders
 // one set of positions per shelf layout: 'row' (side by side) and 'col' (stacked, phone) — a desktop arrangement
 // would only pile the folders on top of each other in a single column
 function loadPos() {
@@ -282,7 +283,12 @@ function coursePageHTML(c) {
   </dialog>`;
 }
 
-const copyMissingHTML = (c) => `
+const copyMissingHTML = (c, down) => down ? `
+  <div class="nt-cp__empty">
+    <p class="nt-cp__empty-title">Can’t reach the site’s server.</p>
+    <p>The ${c.code} course page is fine; the local server that serves this page has stopped. Start it again from <code>personal_web/prototype</code>, then reload:</p>
+    <code>python3 -m http.server 5191 --bind 127.0.0.1</code>
+  </div>` : `
   <div class="nt-cp__empty">
     <p class="nt-cp__empty-title">The ${c.code} course page isn’t here yet.</p>
     <p>It’s copied from <code>${c.page || `classes/${c.id}/html/${c.id}_coursepage.html`}</code> in your classes folder. Once that file exists, run this from the repo, then reload:</p>
@@ -494,7 +500,7 @@ export default {
       if (!shelf) return;
       const folders = [...shelf.querySelectorAll('.nt-folder')];
       const shown = new Map(); // folder → offset currently applied
-      const lay = () => (getComputedStyle(shelf).flexDirection === 'column' ? 'col' : 'row');
+      const lay = () => (getComputedStyle(shelf).gridTemplateColumns.trim().split(/\s+/).length === 1 ? 'col' : 'row'); // one grid column = phone stack
       const here = () => pos[lay()];
       let topZ = 0;
       const PAD = 4, BELOW = 34; // keep the handwritten glass name under the folder on the shelf too
@@ -670,7 +676,7 @@ export default {
 
       checkCopy(c.id).then((ok) => {
         if (!alive) return;
-        if (!ok) { dlg.dataset.missing = 'true'; body.innerHTML = copyMissingHTML(c); return; }
+        if (ok !== true) { dlg.dataset.missing = 'true'; body.innerHTML = copyMissingHTML(c, ok === 'down'); return; }
         const f = document.createElement('iframe');
         f.className = 'nt-cp__frame';
         f.title = `${c.code} course page`;
