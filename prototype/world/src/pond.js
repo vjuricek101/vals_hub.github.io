@@ -33,7 +33,7 @@ export const DOORS = [
   // round 7: nudged inside the rink boards
   { id: 'calendar', label: 'calendar', href: '#planner/calendar', kind: 'planet', inner: 'star', wide: [.18, .18], tall: [.22, .15] },
   { id: 'planner', label: 'planner', href: '#planner/today', kind: 'star', wide: [.6, .155], tall: [.66, .2] },
-  { id: 'notes', label: 'notes', href: '#notes/classes', kind: 'planet', inner: 'flower', wide: [.21, .85], tall: [.24, .85] },
+  { id: 'notes', label: 'notes', href: '#notes/classes', kind: 'planet', inner: 'flower', wide: [.21, .8], tall: [.24, .8] },   // round 8: up a little so the hanging tag clears the boards
   { id: 'office', label: 'office', href: '#hub', kind: 'jar', v: 1, wide: [.84, .74], tall: [.7, .76] },   // the way inside (replaces the window's reflection)
 ];
 /** Same rule as R2-A's media query: (max-width: 700px), (max-aspect-ratio: 5/6). */
@@ -978,7 +978,7 @@ export function createPond({ canvas = document.createElement('canvas'), store = 
     }
   }
   function updateFloaters(dt) {
-    const O = orbitBox(), tags = act.filter((f) => f.nav).map((f) => [f.x + f.nav.s * .34 + 48, f.y + f.nav.s * .3 + 12]);
+    const O = orbitBox(), tags = act.filter((f) => f.nav).map((f) => [f.x + 36, f.y + f.nav.s * .5 + 20]);   // round 8: tags hang straight below
     for (const f of act) {
       let hx, hy, k, c;
       if (f.nav) { hx = f.nav.ax + Math.sin(T / 9.7 + f.ph) * 8; hy = f.nav.ay + Math.cos(T / 12.3 + f.ph * 1.3) * 6; k = 3; c = 2.4; }
@@ -987,8 +987,10 @@ export function createPond({ canvas = document.createElement('canvas'), store = 
       sample(f.x, f.y); const gh = G.h;
       let ax = (hx - f.x) * k - f.vx * c - G.x * 120, ay = (hy - f.y) * k - f.vy * c - G.y * 120;
       for (const o of act) {
-        if (o === f) continue; const dx = f.x - o.x, dy = f.y - o.y, m = f.r + o.r + 6, d2 = dx * dx + dy * dy;
-        if (d2 < m * m && d2 > .01) { const d = Math.sqrt(d2), s = (1 - d / m) * 90; ax += dx / d * s; ay += dy / d * s; }
+        if (o === f) continue;
+        // round 8: door floaters get room of their own, so nothing else crowds them and their tag clearly belongs to them
+        const door = o.nav && !f.nav, dx = f.x - o.x, dy = f.y - o.y, m = f.r + o.r + (door ? 40 : 6), d2 = dx * dx + dy * dy;
+        if (d2 < m * m && d2 > .01) { const d = Math.sqrt(d2), s = (1 - d / m) * (door ? 320 : 90); ax += dx / d * s; ay += dy / d * s; }
       }
       if (!f.nav) for (const [tx, ty] of tags) {
         const dx = f.x - tx, dy = (f.y - ty) * 1.6, m = f.r + 52, d = Math.hypot(dx, dy);
@@ -1015,9 +1017,10 @@ export function createPond({ canvas = document.createElement('canvas'), store = 
     const rot = Math.sin(T * .35 + f.ph) * .12 + clamp(G.x * 2, -.2, .2), hs = s * (1.5 + .5 * f.e);
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = (f.kind === 'jar' ? .5 : .26) + .34 * f.e; ctx.drawImage(SP.halo, x - hs / 2, y - hs / 2, hs, hs);
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-    if (f.nav) { // the string tying the tag on
-      const n = f.nav.s, hx = x + n * .34 + 8.5, hy = y + n * .3 + 12.5;
-      ctx.strokeStyle = rgba(C.cream, .6); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + n * .2, y + n * .2); ctx.quadraticCurveTo(x + n * .26, hy + 2, hx, hy); ctx.stroke();
+    if (f.nav) { // round 8: the tag hangs straight down from its floater on a visible string (hole = top of the string)
+      const n = f.nav.s, hy = y + n * .5 + 8 + 12.5, sway = Math.sin(T * .7 + f.ph) * 2.5;
+      ctx.strokeStyle = rgba(C.cream, .8); ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x, y + s * .36); ctx.quadraticCurveTo(x + sway, (y + s * .36 + hy) / 2, x, hy); ctx.stroke();
     }
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
     if (f.kind === 'star') { ctx.drawImage(SP.starS, -s / 2, -s / 2, s, s); if (f.e > .02) { ctx.globalAlpha = f.e; ctx.drawImage(SP.starA, -s / 2, -s / 2, s, s); } }
@@ -1026,7 +1029,7 @@ export function createPond({ canvas = document.createElement('canvas'), store = 
   }
   /** texture mode only: the luggage tags painted on the canvas (the DOM tags only exist on the landing). */
   function drawTag(f) {
-    const n = f.nav.s, x = f.dx + n * .34, y = f.dy + n * .3, h = 25;
+    const n = f.nav.s, x = f.dx - 8.5, y = f.dy + n * .5 + 8, h = 25;   // round 8: hangs below the floater (hole on the string)
     ctx.font = '700 13px Manrope, ui-sans-serif, system-ui, sans-serif'; try { ctx.letterSpacing = '0.78px'; } catch { /* older canvas */ }
     const w = ctx.measureText(f.door.label).width + 28;
     ctx.save(); ctx.translate(x + 8.5, y + h / 2); ctx.rotate(f.tagRot * Math.PI / 180); ctx.translate(-8.5, -h / 2);
@@ -1041,7 +1044,7 @@ export function createPond({ canvas = document.createElement('canvas'), store = 
 
   /* ---- mobiles: strings of tiny moons and stars, damped pendulums ---- */
   function buildStrings() {
-    const defs = tall ? [[.08, .14], [.86, .1], [.95, .2]] : [[.07, .3], [.26, .12], [.7, .1], [.92, .36]], q = tall ? .82 : 1;
+    const defs = tall ? [[.08, .14], [.86, .1], [.95, .2]] : [[.07, .3], [.4, .1], [.7, .1], [.92, .36]], q = tall ? .82 : 1;   // round 8: .26 → .4, off the calendar door
     strings = defs.map(([fx, fh], i) => {
       const L = fh * S.H, ch = [{ t: 1, k: i % 2 ? 'cMoon' : 'cStar', sz: (i % 2 ? 30 : 26) * q }];
       if (L > 120) ch.push({ t: .58, k: i % 2 ? 'cStar' : 'cMoon', sz: 17 * q });

@@ -77,7 +77,18 @@ a { color: inherit; }
 .panel.is-in { opacity: 1; }
 .panel.is-out { opacity: 0; pointer-events: none; transition: transform .3s var(--ease-camera), opacity .16s ease; }
 .panel-body { position: relative; width: 100%; height: 100%; overflow: auto; overscroll-behavior: contain; }
-.panel[data-station="planner"] { top: 76px; right: 20px; bottom: 20px; width: min(56vw, 880px); }
+/* round 8: the planner is the main window: centred, large, and draggable by its grip (--dx/--dy via `translate`,
+   which composes with the FLIP `transform` instead of fighting it) */
+.panel[data-station="planner"] { --pw: min(calc(100vw - 48px), 1240px); top: 72px; bottom: 16px; left: calc(50% - var(--pw) / 2); width: var(--pw);
+  translate: var(--dx, 0px) var(--dy, 0px); }
+.panel[data-station="planner"] .panel-body { container: plpanel / inline-size; }
+.panel-grip { position: absolute; z-index: 20; left: 50%; top: 0; width: 120px; height: 22px; margin-left: -60px; padding: 0; border: 0;
+  background: none; cursor: grab; touch-action: none; display: grid; place-items: center; border-radius: 0 0 12px 12px; }
+.panel-grip::before { content: ""; width: 44px; height: 5px; border-radius: 3px; background: rgba(251, 231, 181, .38); transition: background .15s, width .15s; }
+.panel-grip:hover::before, .panel-grip:focus-visible::before, .panel.is-dragging .panel-grip::before { background: var(--lantern); width: 56px; }
+.panel-grip:focus-visible { outline: 2px solid var(--starlight); outline-offset: -2px; }
+.panel.is-dragging { transition: none; }
+.panel.is-dragging .panel-grip { cursor: grabbing; }
 .panel[data-station="notes"] { top: 76px; left: 20px; bottom: 20px; width: min(56vw, 880px); }
 /* formula sheets need the full width so the 4-column table reads across rows (study-guide rule); the room frames it */
 [data-sub="formulas"] .panel[data-station="notes"],
@@ -164,6 +175,8 @@ a { color: inherit; }
   .nav-group.is-active .nav-subs { display: flex; }
   .nav-subs a { font-size: 14px; min-height: 36px; padding: 4px 12px; }
   .panel[data-station="planner"], .panel[data-station="notes"] { left: 0; right: 0; width: auto; top: 42vh; top: 42svh; bottom: 0; }
+  .panel[data-station="planner"] { translate: none; }
+  .panel-grip { display: none; }
   .panel[data-station="outside"] { left: 12px; right: 12px; bottom: 12px; width: auto; }
   .outside-card { padding: 12px 14px; }
   .outside-card h2 { font-size: 20px; }
@@ -212,13 +225,14 @@ a { color: inherit; }
 /* doors: real links riding floaters; the sprite is on the canvas, the tag is DOM */
 .pond-doors .fl { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; will-change: transform; --s: 60px; }
 /* the link IS the tag (its own box + focus ring sit on the visible tag); the sprite's round hit area is a child of it */
-.pond-doors .tag { position: absolute; left: calc(var(--s) * .34); top: calc(var(--s) * .30); transform-origin: 8.5px 50%; display: block;
+.pond-doors .tag { position: absolute; left: -8.5px; top: calc(var(--s) * .5 + 8px); transform-origin: 8.5px 50%;   /* round 8: hangs below its floater; pivots on the string */
+  display: block;
   text-decoration: none; outline: none; -webkit-tap-highlight-color: transparent;
   padding: 6px 11px 6px 17px; border-radius: 3px 9px 9px 3px; white-space: nowrap; background: var(--cream); color: var(--sepia-deep);
   font: 700 13px/1 var(--font-ui); letter-spacing: .06em;
   box-shadow: 0 0 0 1px rgba(245, 196, 106, .55), 0 4px 14px rgba(6, 10, 24, .45), 0 0 18px rgba(245, 196, 106, .2); transition: box-shadow .3s; }
 .pond-doors .tag::after { content: ""; position: absolute; inset: -9px -4px; }   /* ≥ 44 px tall touch target, same look */
-.pond-doors .hit { position: absolute; left: calc(var(--s) * -.84); top: calc(var(--s) * -.8); width: var(--s); height: var(--s); border-radius: 50%; }
+.pond-doors .hit { position: absolute; left: calc(8.5px - var(--s) * .5); top: calc(-1 * var(--s) - 8px); width: var(--s); height: var(--s); border-radius: 50%; }
 .pond-doors .tag::before { content: ""; position: absolute; left: 6px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%;
   background: var(--night-1); box-shadow: inset 0 0 0 1px rgba(58, 51, 47, .6); }
 .pond-doors .tag:hover, .pond-doors .tag:focus-visible { box-shadow: 0 0 0 2px var(--lantern), 0 4px 14px rgba(6, 10, 24, .45), 0 0 28px rgba(245, 196, 106, .6); }

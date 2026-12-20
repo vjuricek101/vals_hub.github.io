@@ -884,9 +884,13 @@
   .pl-chip-task { width: auto; max-width: min(220px, 62cqw); }
   .pl-tray-empty { flex: 1; }
 }
-@media (max-width: 820px) {
+/* round 8: today stacks by the panel's own width (it's a big centred window now, not the viewport) */
+@container plpanel (max-width: 760px) {
   .pl-today-cols { grid-template-columns: minmax(0, 1fr); }
   .pl-pad-page { max-height: max(200px, 34vh); }
+}
+@container plpanel (min-width: 1000px) {
+  .pl-today-cols { grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); gap: 22px; }
 }
 @media (max-width: 640px) {
   .sp { height: max(460px, 72vh); border-radius: 12px; }

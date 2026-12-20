@@ -192,4 +192,4 @@ with a little snow from the blade. Remove "little settings". Remove the door (th
   - The panel morph went from 1.15 s (with its fade delayed .4 s) to .42 s (fade .2 s); the fold-out went to .3 s.
   - In-room camera moves went from 1.4 s to .7 s.
 - **Copy:** dropped the decorative ✦ ☾ ✎ from the hub and the room labels. "heyy val ✧", the "val's hub ✧" wordmark and the fog line stay; they were Val's picks.
-- **Open:** dark water plus the floe inside the rink, or solid rink ice? Waiting on Val.
+- **Rink surface (Val, round 7):** keep the floe on dark water inside the rink boards. Not solid rink ice.

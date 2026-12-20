@@ -140,6 +140,65 @@ function parse(hash) {
 
 const panelsEl = document.getElementById('panels');
 let current = null;   // { station, sub, el, handle, page }
+// round 8: the heavy pages stay mounted when you leave them (hidden, inert), so coming back is instant: no rebuild,
+// and they keep their scroll, open folder and half-typed text
+const KEEP = new Set(['planner', 'notes']);
+const parked = new Map();   // station → the old `current`
+function park(old) {
+  const el = old.el;
+  el.hidden = true; el.classList.remove('is-in', 'is-out'); el.style.transform = ''; el.style.transition = '';
+  parked.set(old.station, old);
+}
+
+// round 8: the planner window can be dragged by its grip (pointer or arrow keys); double-click / Home re-centres.
+// The offset rides on the CSS `translate` property, so it composes with the FLIP transform. Remembered per station.
+const POS_KEY = 'valhub.panelpos.v1';
+let panelPos = {};
+try { panelPos = JSON.parse(localStorage.getItem(POS_KEY) || '{}') || {}; } catch { panelPos = {}; }
+const savePos = () => { try { localStorage.setItem(POS_KEY, JSON.stringify(panelPos)); } catch { /* private mode */ } };
+function setPos(el, station, x, y) {
+  // offsetLeft/Top/Width ignore transforms and `translate`: the panel's resting box
+  const L = el.offsetLeft, T = el.offsetTop, W = el.offsetWidth, H = el.offsetHeight;
+  x = Math.min(Math.max(x, 160 - W - L), innerWidth - 160 - L);
+  y = Math.min(Math.max(y, 8 - T), innerHeight - 80 - T);
+  if (!H) { x = 0; y = 0; }
+  panelPos[station] = { x: Math.round(x), y: Math.round(y) };
+  el.style.setProperty('--dx', `${panelPos[station].x}px`); el.style.setProperty('--dy', `${panelPos[station].y}px`);
+}
+function addGrip(el, station) {
+  const g = document.createElement('button');
+  g.type = 'button'; g.className = 'panel-grip';
+  g.setAttribute('aria-label', 'Move window: drag, or use the arrow keys. Home re-centres it.');
+  g.title = 'drag to move · double-click to re-centre';
+  el.appendChild(g);
+  const p = panelPos[station] || { x: 0, y: 0 };
+  el.style.setProperty('--dx', `${p.x}px`); el.style.setProperty('--dy', `${p.y}px`);
+  let drag = null;
+  g.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const cur = panelPos[station] || { x: 0, y: 0 };
+    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, px: cur.x, py: cur.y };
+    g.setPointerCapture(e.pointerId); el.classList.add('is-dragging'); e.preventDefault();
+  });
+  g.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) setPos(el, station, drag.px + e.clientX - drag.x0, drag.py + e.clientY - drag.y0); });
+  const end = (e) => { if (!drag || e.pointerId !== drag.id) return; drag = null; el.classList.remove('is-dragging'); savePos(); };
+  g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+  g.addEventListener('dblclick', () => { setPos(el, station, 0, 0); savePos(); });
+  g.addEventListener('keydown', (e) => {
+    const step = e.shiftKey ? 96 : 24, cur = panelPos[station] || { x: 0, y: 0 };
+    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (d) setPos(el, station, cur.x + d[0], cur.y + d[1]);
+    else if (e.key === 'Home') setPos(el, station, 0, 0);
+    else return;
+    e.preventDefault(); savePos();
+  });
+}
+addEventListener('resize', () => {
+  for (const st of ['planner']) {
+    const el = (current?.station === st ? current.el : parked.get(st)?.el);
+    if (el && panelPos[st] && !el.hidden) setPos(el, st, panelPos[st].x, panelPos[st].y);
+  }
+});
 let navSeq = 0, booted = false, view = null;   // view: 'pond' | 'room' (what is showing / becoming shown)
 
 function ctxFor(station, sub) {
@@ -226,8 +285,12 @@ async function route() {
 
   if (current) {                                           // old panel folds back into its station (or just fades)
     const old = current; current = null;
-    const kill = () => { try { old.handle?.unmount?.(); } catch (e) { console.error(e); } old.el.remove(); };
-    if (performance.now() < old.settleAt) { closeMenus(old.el); kill(); }   // still animating in: just drop it, don't fold
+    const kill = () => {
+      if (current && current.el === old.el) return;          // came straight back before the fold finished: keep it
+      if (KEEP.has(old.station)) { park(old); return; }      // round 8: keep it mounted for an instant return
+      try { old.handle?.unmount?.(); } catch (e) { console.error(e); } old.el.remove();
+    };
+    if (performance.now() < old.settleAt) { closeMenus(old.el); old.el.inert = true; old.el.setAttribute('aria-hidden', 'true'); kill(); }   // still animating in: just drop it, don't fold
     else morphOut(old.el, toPond && !rise ? null : world.rectFor(old.station), kill);
   }
 
@@ -246,19 +309,28 @@ async function route() {
 
   const page = await pagePromise;
   if (token !== navSeq) return;                            // user navigated again while loading
-  if (!fromPond) {
+  const back = parked.get(station);
+  if (!fromPond && !back) {
     // defer the mount a frame (or 60 ms if rAF is throttled) so a burst of hash changes only mounts the last page
     await new Promise((res) => { let done = false; const go = () => { if (!done) { done = true; res(); } }; requestAnimationFrame(go); setTimeout(go, 60); });
     if (token !== navSeq) return;
   }
-  const el = document.createElement('section');
-  el.className = 'panel'; el.dataset.station = station;
-  el.setAttribute('aria-label', NAV[station].label === 'Hub' ? "val's hub" : NAV[station].label);
-  const body = document.createElement('div'); body.className = 'panel-body'; el.appendChild(body);
-  panelsEl.appendChild(el);
-  let handle = null;
-  // from the pond the page mounts NOW, invisible, while the opaque pond still hides the cost; it's revealed later
-  try { handle = page.mount(body, ctxFor(station, sub)); } catch (e) { console.error(e); body.innerHTML = '<p class="placeholder glass">something tripped here — see the console.</p>'; }
+  let el, handle = null;
+  if (back) {                                              // round 8: a parked page comes straight back, no rebuild
+    parked.delete(station);
+    el = back.el; handle = back.handle;
+    el.hidden = false; el.inert = false; el.removeAttribute('aria-hidden'); el.classList.remove('is-out', 'is-in'); el.style.transform = '';
+    if (back.sub !== sub) { try { handle?.update?.(sub); } catch (e) { console.error(e); } }
+  } else {
+    el = document.createElement('section');
+    el.className = 'panel'; el.dataset.station = station;
+    el.setAttribute('aria-label', NAV[station].label === 'Hub' ? "val's hub" : NAV[station].label);
+    const body = document.createElement('div'); body.className = 'panel-body'; el.appendChild(body);
+    if (station === 'planner') addGrip(el, station);
+    panelsEl.appendChild(el);
+    // from the pond the page mounts NOW, invisible, while the opaque pond still hides the cost; it's revealed later
+    try { handle = page.mount(body, ctxFor(station, sub)); } catch (e) { console.error(e); body.innerHTML = '<p class="placeholder glass">something tripped here — see the console.</p>'; }
+  }
   current = { station, sub, el, handle, page, settleAt: fromPond ? Infinity : performance.now() + (first || reducedMotion ? 0 : 420) };
   if (fromPond) {
     el.inert = true;

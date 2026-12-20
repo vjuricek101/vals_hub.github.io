@@ -20,7 +20,7 @@ export default {
     el.innerHTML = `
       <div class="hub">
         <div class="hub-hello-wrap">
-          <h1 class="hub-hello" data-heading tabindex="-1">heyy val <span class="hub-spark" aria-hidden="true">✧</span></h1>
+          <h1 class="sr-only" data-heading tabindex="-1">val's hub</h1>
           <p class="hub-date"></p>
           <p class="sample-tag">sample data</p>
         </div>
