@@ -67,3 +67,129 @@ The doodle reference adds a warm **sepia/taupe dusk** (`#8a7d72` → `#3a332f`) 
 - Fill: warm desk lamp and candle, lower-right.
 - Rim: fairy lights.
 - DOM shadows fall down-right and are warm-tinted. ACES tone mapping, bloom only on emissive bulbs, moon and candle.
+
+## 2026-12-19 — Round 4: the moon pond is the landing pad
+
+**Feedback:** Val loves the *Moon pond* graphic (R2-A) and wants it as the landing, bleeding into the cozy room.
+
+**Direction:** the moon pond IS the pond outside the room's window, rendered once and seen in two ways.
+- **One renderer.** `src/pond.js` ports R2-A into a module that draws the top-down pond into a canvas. The landing
+  shows that canvas full-screen. The 3D world uses the *same* canvas as the pond's texture outside the window, so the
+  floating star-sprites, bubble planets, jars and moon mobiles are what you see from the room too.
+- **No mouse-drawn lines** (from round 3). The ice zone shows the always-drawing skater from `ice.js` (default
+  `daywins`), which writes "heyy val" in cursive on first visit. The pointer still ripples the water and drops stars.
+  Stars are not lines, and the sprites wake and gather.
+- **Landing content:** "heyy val ✧" and a tiny glance. The floaters' tags are the doors: *come inside* (hub), *planner*,
+  *notes*.
+- **Two ways to cross into the room (choose one):**
+  - **A. Rise.** The full-screen pond hands off seamlessly to the 3D camera looking straight down at the same texture.
+    The camera lifts off the ice, turns toward the lit window and glides in through the glass.
+  - **B. Through the reflection.** The room's warm window is reflected in the water. Tapping the reflection sends a ripple
+    that swallows the screen, and you surface inside the room. More magical, less literal.
+- **Route:** `#pond` becomes the default landing. `#hub` stays the room's establishing view. Leaving the room via
+  "outside" lands back on the pond.
+
+## 2026-12-19 — Round 4b: reflect, a floe, and "hi ♡"
+
+**Feedback:** Val picked **Reflect** for crossing from the pond into the room. The pond should cover the whole
+background, with the ice as a chunk on top of it. The skater should have "hi" already written, then draw a heart when
+the page opens.
+
+**Decisions:**
+- `?enter=reflect` is the default. Rise stays as an option in "little settings".
+- The edge shelf is replaced by one **ice floe**: 11 seeded facets stretched into an ellipse (it lies flat, seen from a
+  little above), a side wall for thickness and a shadow pool thrown lower-right (moon key upper-left, lamp fill
+  lower-right). Wide layout: lower-left under the greeting. Tall layout: low and centred, clear of the window's
+  reflection. Ripples bounce off its edge, and floaters drift around it.
+- New ice mode **`hello`**: "hi" is in the frozen layer (there at once, never heals). The skater starts where the "i"
+  leaves off and draws a heart, finishes with sparkles, then idles in small loops under the word. Every time the pond
+  opens, the mode is re-entered and a fresh heart is drawn. Inside the room the skater returns to `daywins`.
+- The first-visit "heyy val" cursive greeting is retired (the DOM heading already says it).
+
+## 2026-12-19 — Round 4c: the floe is the centre, the scene is the whole screen
+
+**Feedback:** remove the "heyy val ✧" + glance block. The ice should be central and better integrated. Stars and
+floaters should cover the full screen, not just the right.
+
+**Synthesis (Val's feedback, rounds 1–4c):** (1) from me, for me: no intro copy; (2) scene over UI: effects
+everywhere, not in a column; (3) the ice is the heart of it; (4) keep the moon pond's character.
+
+**Decisions:**
+- The greeting block and glance line are gone from the landing. The floe's "hi ♡" is the greeting. A visually hidden
+  `<h1>` stays as the screen-reader name and the focus target.
+- The floe is centred and a little larger (wide: centre (.5, .56), r = min(.185W, .29H); tall: (.5, .52)).
+- The doors sit around it: *come inside* above, *planner* right, *notes* left (tall: planner top-right, notes low-left).
+- The slow current circles the floe across the whole pond (orbit .43W × .41H). Free floaters are spaced evenly around
+  it, all in one direction, so no corner starts empty. There are 3 more of them (11 in all).
+- The hanging mobiles are spread across the top. The vignette is recentred.
+- Tall: the window's reflection moved lower, clear of the floe. "Little settings" moved bottom-right so the top
+  stays open for the doors.
+
+## 2026-12-19 — Round 4d–4g: a frozen stretch of river, four tags, no chrome
+
+**Feedback (in order):** make the ice angular, not a circle. It should look like part of a river froze. Replace
+"come inside" with "calendar", and let Space take me inside. Make the ice larger, because it's the centrepiece, and
+don't create slop. Remove the top bar on the landing. The skater should do something more interesting than circles,
+with a little snow from the blade. Remove "little settings". Remove the door (the window's reflection) and add an
+"office" tag instead. Re-check the moon-panda moodboard. Keep the skater inside the ice.
+
+**Decisions:**
+- **Ice = river ice, not a slab.** It is one polygon: 10 seeded vertices on an ellipse, two bays, one jutting point,
+  and three rounds of midpoint jags for a broken edge. It is thin and translucent: smoky sepia, so the stars show
+  through, warmed to the moodboard's palette. Cream frost glows softly toward the edge, a few trapped bubbles have
+  moon-side glints, and three fractures run in from the edge (dark and lit hairlines over a soft fracture plane).
+  There is a lit hairline lip and a faint shadow pool. Two small chips have broken off and float to the left and
+  below. It is big: wide ≈ 68% of the width, tall nearly edge to edge.
+- **Slop pass:** removed the stepped frost bands (now a blurred inner glow), the paper-fold cracks that ran edge to
+  edge, the bead-string bubbles, the crumpled-paper zigzag, and the chip sitting on the window.
+- **Doors:** calendar (#planner/calendar), planner, notes, and **office** (#hub) on a glowing jar. They float in the
+  open water around the ice. The window's reflection is gone. **Space** steps inside, with the ripple starting at the
+  office jar. A small `space · step inside` hint shows (hidden on touch).
+- **No chrome on the landing:** the top bar is hidden while `data-station="pond"` (set before first paint) and fades
+  in once you're inside. "Little settings" is removed; `?enter=` and `?ice=` still work for testing.
+- **Skater:** between hearts it skates figures in this order: a lap around "hi ♡", a spin (a tight spiral and a
+  straight exit), crossovers across the top, a figure-eight below, then another spin. These leave faint frost and
+  no gold. Blade snow sprays from the outside of each curve, harder on tight turns. One flake in four settles and
+  melts over about 4 s. The particles are pond-side, capped at 220, and clipped to the ice.
+- **Bounds:** the pond gives ice.js a signed-distance test in rink units (`ice.setBounds`). Every path point is
+  pulled toward the rink centre until it is ≥ 0.03 inside the main floe. Verified: 0 of 395 samples off the ice
+  (desktop), 0 of 247 (phone).
+
+
+## Round 5–7 — the office build: room, planner, notes, the city rink
+
+**Val asked:**
+- **Room:** a cozier, zoomed-in room with a bigger window, a white fuzzy rug, tulle tied back with soft ties, and a spinning plush armchair with a blanket. "Everything 3D, ray traced." Then: "why does it go weird and grainy when I leave it alone?"
+- **Planner:** clean and minimal, with no instructions and no AI slop. Remove "this week, roughly". An easy way to map tasks onto the day and to block time. Make today as fast as Apple Notes, and add a separate Apple Notes scratchpad. Full screen, and fast switching.
+- **Notes:** a back button.
+- **Going out:** the original flying effect, landing in a real city ice rink.
+
+**Decisions:**
+- **Ray tracing is opt-in (`?rt=1`); raster is the default.**
+  - On Val's Mac the path tracer reached about 9–12 samples a second, so it can't converge in a 4 s budget. Showing it early is what made the grain.
+  - When it is on, the traced scene uses solid stand-ins (a plush slab rug, a sheen blanket, plain sheer tulle, frosted glass, non-emissive bulbs with soft area lights) and a luminance clamp, and it only crossfades once converged.
+  - The film-grain pass was removed too; it made the room shimmer.
+- **Room:**
+  - The desk is centred under a bigger window, with the city about 20 floors down.
+  - White sheepskin rug; ivory satin tie-backs; a swivel tub armchair with a lilac blanket.
+  - A tall bookcase on the left and a smaller calendar on the right.
+  - The fog window writes "N tasks ✧", or "welcome <3" when nothing's open.
+- **Planner:**
+  - Every lede, tip and quip is gone; status text is terse facts.
+  - Subs: today, calendar, schedule and scratchpad. They are kept mounted, so switching is a class flip (≈ 3–8 ms).
+  - **today:** a typing-first pad that becomes post-its after 1 s idle (course, due words and `!` are parsed).
+  - **schedule:** a "to do" tray. Drag a chip onto the day grid, or press Enter for the next free slot.
+  - **Blocked time:** drag on an empty grid to create it; name it; it can repeat weekly.
+  - **scratchpad:** an Apple Notes mimic with no planner coupling.
+  - Full screen is a modal dialog plus the Fullscreen API where allowed.
+- **Notes:** "← classes" on every course page and sheet steps back through history to the shelf.
+- **Leaving the room:** a 3.2 s flight out of the left pane, over the city toward the moon, then pitching down into a courtyard rink. It hands off to the 2D landing with a 280 ms fade. Esc or a click skips it; reduced motion crossfades. Going in stays reflect.
+- **Landing = city ice rink (top-down):**
+  - Rounded boards and rail, lamp pools, festoon lights, bare trees with fairy lights, benches, a skate hut, and a ring of lit facades from the same atlas as the 3D city.
+  - The floe stays the centrepiece, re-lit as clear, luminous ice with a smooth distance-field frost.
+  - The "space · step inside" hint sits on the ice in a pill.
+- **Switching between sections:**
+  - The panel morph went from 1.15 s (with its fade delayed .4 s) to .42 s (fade .2 s); the fold-out went to .3 s.
+  - In-room camera moves went from 1.4 s to .7 s.
+- **Copy:** dropped the decorative ✦ ☾ ✎ from the hub and the room labels. "heyy val ✧", the "val's hub ✧" wordmark and the fog line stay; they were Val's picks.
+- **Open:** dark water plus the floe inside the rink, or solid rink ice? Waiting on Val.

@@ -1,4 +1,5 @@
-// PROTOTYPE — the fogged window glass with "heyy val ✧" written in the fog.
+// PROTOTYPE — the fogged window glass with a line written in the fog. Round 5: it is live — "N tasks ✧" (open
+// sticky notes, from the store) or "welcome <3" when there are none; setText() wipes and re-writes it.
 // Two layers on the same canvas maths:
 //  1. glass: MeshPhysicalMaterial transmission with a roughnessMap — foggy areas are rough (the outside goes
 //     soft/bokeh through them), the finger-written letters are smooth (sharp view through the strokes).
@@ -9,14 +10,14 @@ import { fbm, rand } from './textures.js';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
-export function createFogGlass({ width, height, text = 'heyy val ✧', reduced = false }) {
+export function createFogGlass({ width, height, text = 'welcome <3', reduced = false }) {
   const W = 1024, H = Math.round(W * height / width);
   // --- base haze (alpha = fog density), pre-rendered once ---
   const base = mk(W, H), bg = base.getContext('2d');
   const img = bg.createImageData(W, H), d = img.data;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const u = x / W, v = y / H;
-    const edge = Math.max(Math.abs(u - .5) * 2, 0) ** 3 * .35 + Math.max(0, v - .55) ** 1.6 * 1.1 + Math.max(0, .12 - v) * 1.4;
+    const edge = Math.max(Math.abs(u - .5) * 2, 0) ** 3 * .35 + Math.max(0, v - .7) ** 1.6 * .9 + Math.max(0, .12 - v) * 1.4;   // round 5: a clearer lower band (the street far below)
     const n = fbm(u * 7, v * 5, 4);
     // a breath patch: denser fog where the greeting is written (someone breathed on the glass, then wrote in it)
     const bx = (u - .5) / .4, by = (v - .4) / .27, br = Math.sqrt(bx * bx + by * by);
@@ -47,8 +48,10 @@ export function createFogGlass({ width, height, text = 'heyy val ✧', reduced =
   function drawMask() {
     mg.clearRect(0, 0, W, H);
     mg.save();
-    const size = Math.round(H * .34);
-    mg.font = `700 ${size}px Caveat, "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive`;
+    let size = Math.round(H * .34);
+    const face = (px) => `700 ${px}px Caveat, "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive`;
+    mg.font = face(size);
+    const tw = mg.measureText(text).width; if (tw > W * .66) { size = Math.round(size * W * .66 / tw); mg.font = face(size); }
     mg.textAlign = 'center'; mg.textBaseline = 'middle';
     mg.lineJoin = 'round'; mg.lineCap = 'round';
     // soft fingertip: several jittered passes
@@ -125,5 +128,13 @@ export function createFogGlass({ width, height, text = 'heyy val ✧', reduced =
       filmMat.opacity = .72 * k; glass.visible = k > .02; film.visible = k > .02;
     },
     rewrite() { if (reduced) return; progress = 0; delay = .2; writing = true; },
+    /** write a new line in the fog (wipes the old one; animated unless reduced motion) */
+    setText(t) {
+      if (t === text) return false;
+      text = t; drawMask();
+      if (reduced) { compose(1); return false; }
+      progress = 0; delay = .15; writing = true; return true;
+    },
+    get text() { return text; },
   };
 }

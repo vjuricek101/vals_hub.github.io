@@ -21,7 +21,7 @@
 .nt *, .nt *::before, .nt *::after { box-sizing: border-box; }
 .nt button { font: inherit; color: inherit; }
 .nt :focus-visible { outline: 2px solid var(--lantern); outline-offset: 3px; border-radius: 6px; }
-.nt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.nt-sr { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .nt-stage { min-height: 100%; padding: clamp(16px, 3.2vw, 44px); display: flex; flex-direction: column; }
 .nt-view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 
@@ -36,13 +36,23 @@
 /* heading on the dark room: always on a little smoked plate so the 3D scene behind never kills contrast */
 .nt-head { align-self: flex-start; padding: 10px 16px 12px; border-radius: 14px; background: rgba(10, 14, 32, .55); box-shadow: var(--edge-light); margin-bottom: clamp(20px, 4vh, 48px); }
 .nt-head__title { margin: 0; font: 400 clamp(30px, 4vw, 44px)/1 var(--font-display); color: var(--starlight); letter-spacing: -.01em; }
-.nt-head__sub { margin: 6px 0 0; font-size: 14px; color: var(--frost); }
+.nt-head--row { display: flex; align-items: center; gap: 18px; padding-right: 10px; }
+.nt-tidy {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 16px 0 13px; cursor: pointer;
+  border: 1px solid rgba(205, 216, 236, .3); border-radius: 999px; background: rgba(205, 216, 236, .08);
+  font: 600 14px/1 var(--font-ui); color: var(--frost); letter-spacing: .02em;
+  transition: border-color .2s, color .2s, background-color .2s;
+}
+.nt-tidy:hover { border-color: var(--lantern); color: var(--starlight); background: rgba(245, 196, 106, .1); }
+.nt-tidy svg { opacity: .8; }
 
 /* =============================================================== CLASSES · glass folders */
 .nt-shelf {
   flex: 1; display: flex; gap: clamp(20px, 3.5vw, 56px); justify-content: center; align-items: center; flex-wrap: wrap;
   perspective: 1300px; perspective-origin: 50% 30%;
   padding-bottom: 28px;
+  position: relative; /* offsetParent for the folders: drag bounds come from layout, not transformed rects */
+  min-height: 360px;
 }
 .nt-folder {
   --px: 0; --py: 0;
@@ -55,7 +65,13 @@
   width: clamp(230px, 27cqw, 340px); aspect-ratio: 1 / .92;
   transform-style: preserve-3d;
   -webkit-tap-highlight-color: transparent;
+  /* draggable: a quick swipe still scrolls the panel on touch, press-and-hold picks the folder up */
+  cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
+.nt-folder.is-dragging { cursor: grabbing; }
+.nt-folder.is-dragging .nt-folder__tilt { transform: rotateX(calc(var(--py) * -9deg + 6deg)) rotateY(calc(var(--px) * 11deg)) translateZ(26px) scale(1.035); transition-duration: .18s; }
+.nt-folder.is-dragging .nt-folder__back { box-shadow: var(--edge-light), inset -10px -14px 30px rgba(245, 196, 106, .1), 18px 30px 46px rgba(10, 6, 4, .5); }
+.nt.is-tidying .nt-folder { transition: translate .6s var(--spring); }
 .nt-folder[data-glass="smoked"] {
   --glass-bg: linear-gradient(160deg, rgba(92, 100, 132, .5), rgba(18, 20, 34, .62));
   --glass-blur: 4px;
@@ -199,7 +215,7 @@
 .nt-tabs { display: flex; gap: 6px; padding-left: 10px; position: relative; z-index: 1; }
 .nt-tab {
   border: 1px solid rgba(205, 216, 236, .3); border-bottom: 0; border-radius: 12px 14px 0 0;
-  padding: 9px 16px 8px; min-height: 40px; cursor: pointer;
+  padding: 9px 16px 8px; min-height: 44px; cursor: pointer;
   background: rgba(14, 18, 40, .7); color: var(--frost);
   font-weight: 600; font-size: 14px; letter-spacing: .04em;
   box-shadow: var(--edge-light);
@@ -260,6 +276,77 @@
 .nt-back { display: none; }
 .nt-paperwrap { display: flex; justify-content: center; }
 
+/* the course-page card leads the folder */
+.nt-filecard--page { background: linear-gradient(172deg, #FBFBFD, #EAF1FB); }
+.nt-filecard--page .nt-filecard__title { font: 500 18px/1.15 var(--font-display); }
+
+/* =============================================================== COURSE PAGE · the real page, same-origin iframe */
+/* page mode: the desk fills the panel's height (flex all the way down; no fixed heights) */
+.nt-notes[data-doc="page"] { align-items: stretch; }
+.nt-notes[data-doc="page"] .nt-desk { display: flex; flex-direction: column; }
+.nt-notes[data-doc="page"] .nt-paperwrap { flex: 1; min-height: 0; }
+
+.nt-cp {
+  /* a <dialog> shown inline while closed; showModal() lifts it into the top layer to fill the screen */
+  position: relative; inset: auto; margin: 0; padding: 0; border: 0; max-width: none; max-height: none;
+  width: 100%; height: auto; min-height: 440px; display: flex; flex-direction: column; overflow: hidden; /* UA dialog is fit-content */
+  color: var(--nt-ink); background: var(--nt-paper); border-radius: 8px;
+  box-shadow: inset 1px 1px 0 #fff, 0 0 90px rgba(245, 196, 106, .14), var(--shadow-3);
+}
+.nt-cp[open] { position: fixed; inset: 0; width: 100%; height: 100%; min-height: 0; border-radius: 0; box-shadow: none; }
+.nt-cp::backdrop { background: rgba(6, 10, 24, .72); }
+.nt-cp__bar {
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px;
+  background: #F4F4F7; border-bottom: 1px solid var(--nt-rule);
+}
+.nt-cp__title { flex: 1; min-width: 0; font: 600 14px/1.2 var(--font-ui); color: var(--nt-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-cp__btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; min-width: 44px; padding: 0 15px;
+  border: 1px solid var(--nt-rule); border-radius: 999px; background: #fff; color: var(--nt-ink) !important;
+  font: 600 14px/1 var(--font-ui); text-decoration: none; cursor: pointer; white-space: nowrap;
+  transition: border-color .15s, background-color .15s;
+}
+.nt-cp__btn:hover { border-color: var(--nt-accent); }
+.nt-cp__btn--go { background: var(--nt-accent-ink); border-color: var(--nt-accent-ink); color: var(--nt-paper) !important; } /* 5.4:1 */
+.nt-cp__btn--go:hover { background: #2F5AA6; border-color: #2F5AA6; }
+.nt-cp__btn kbd { font: 600 11px/1 var(--font-ui); padding: 3px 5px; border-radius: 4px; background: rgba(251, 251, 253, .2); letter-spacing: .04em; }
+.nt-cp:not([open]) [data-cp="close"], .nt-cp[open] [data-cp="expand"] { display: none; }
+.nt-cp[data-missing] [data-cp], .nt-cp[data-missing] .nt-cp__btn--ghost { display: none; }
+.nt-cp__body { flex: 1; position: relative; min-height: 0; background: #FBFBFD; }
+.nt-cp__frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #FBFBFD; }
+.nt-cp__wait { margin: 0; padding: 28px; font-size: 14px; color: var(--nt-muted); }
+.nt-cp__empty { max-width: 460px; margin: 0 auto; padding: 48px 24px; display: grid; gap: 10px; font-size: 15px; line-height: 1.5; color: var(--nt-muted); }
+.nt-cp__empty p { margin: 0; }
+.nt-cp__empty-title { font: 500 22px/1.2 var(--font-display); color: var(--nt-ink); }
+.nt-cp__empty code { justify-self: start; font-family: var(--font-mono); font-size: 13px; color: var(--nt-ink); background: var(--paper-sky); padding: 8px 12px; border-radius: 8px; word-break: break-all; user-select: all; }
+
+/* "← classes" — back to the shelf, top-left of every open page (light, on paper) */
+.nt-shelfback {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px 0 13px; cursor: pointer;
+  border: 1px solid rgba(74, 123, 208, .35); border-radius: 999px; background: var(--paper-sky); color: var(--nt-ink) !important;
+  font: 700 14px/1 var(--font-ui); letter-spacing: .01em; white-space: nowrap;
+  transition: border-color .15s, background-color .15s;
+}
+.nt-shelfback span { font-size: 16px; color: var(--nt-accent-ink); transition: transform .2s var(--spring); }
+.nt-shelfback:hover { border-color: var(--nt-accent); background: #CFE2F7; }
+.nt-shelfback:hover span { transform: translateX(-2px); }
+.nt-shelfback:focus-visible { outline: 2px solid var(--nt-accent-ink); outline-offset: 2px; }
+.nt-paper__head .nt-shelfback { margin-right: 4px; }
+.nt-sheet__head > div { flex: 1; min-width: 200px; }
+/* the folder list on the dark room: a dark twin, shown only where the list stands alone (phone panes) */
+.nt-shelfback--room { display: none; background: rgba(12, 16, 36, .7); border-color: rgba(205, 216, 236, .35); color: var(--frost) !important; margin-bottom: 14px; }
+.nt-shelfback--room span { color: var(--lantern); }
+.nt-shelfback--room:hover { background: rgba(12, 16, 36, .85); border-color: var(--lantern); }
+.nt-shelfback--room:focus-visible { outline-color: var(--lantern); }
+
+/* light surfaces get an accent focus ring (gold has no contrast on paper) */
+.nt-cp :focus-visible, .nt-paper :focus-visible, .nt-sheet :focus-visible { outline-color: var(--nt-accent-ink); }
+.nt-linkbtn {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; border: 0; background: none; cursor: pointer;
+  font: 600 14px/1.3 var(--font-ui); color: var(--nt-accent-ink) !important; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
+}
+.nt-linkbtn:hover { text-decoration-thickness: 2px; }
+
 /* paper lit by a desk lamp: content field stays #FBFBFD; warmth lives at edges and in the shadow */
 .nt-paper, .nt-sheet {
   position: relative; width: 100%; color: var(--nt-ink);
@@ -289,7 +376,7 @@
 .nt-paper__body { display: grid; gap: 14px; font-size: 16px; line-height: 1.6; }
 .nt-paper__body > * { margin: 0; }
 .nt-b-h { font: 700 13px/1.2 var(--font-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--nt-muted); margin-top: 6px !important; }
-.nt-paper__foot { margin-top: 22px; padding-top: 12px; border-top: 1px dashed var(--nt-rule); font-size: 13px; color: var(--nt-muted); }
+.nt-paper__foot { margin-top: 22px; padding-top: 4px; border-top: 1px dashed var(--nt-rule); font-size: 13px; color: var(--nt-muted); }
 .nt-paper__foot code { font-family: var(--font-mono); font-size: 12.5px; color: var(--nt-ink); background: #F0F0F4; padding: 1px 6px; border-radius: 4px; word-break: break-all; }
 
 /* therefore — own indented line, ↳ connector, light highlight */
@@ -330,7 +417,7 @@
 .nt-formulas { align-items: center; }
 .nt-formulas > .nt-tabs { align-self: stretch; max-width: 1180px; width: 100%; margin: 0 auto; }
 .nt-sheet { max-width: 1180px; padding: clamp(18px, 2.6vw, 34px) clamp(16px, 2.8vw, 38px) 22px; border-radius: 4px 8px 8px 8px; }
-.nt-sheet__head { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: end; justify-content: space-between; margin-bottom: 18px; }
+.nt-sheet__head { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
 .nt-sheet__kicker { margin: 0 0 4px; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--nt-muted); }
 .nt-sheet__title { margin: 0; font: 500 clamp(22px, 2.3vw, 30px)/1.15 var(--font-display); color: var(--nt-ink); }
 .nt-pager { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -370,6 +457,27 @@
 .nt-fblock > .nt-therefore { margin: 10px 16px 14px 38px !important; }
 
 /* =============================================================== responsive (container = panel width) */
+/* medium panels (the room's notes panel is ≤ 880px): the open folder becomes a strip of files above the desk,
+   so the course page and the paper get the panel's full width */
+@container nt (min-width: 761px) and (max-width: 1099px) {
+  .nt-notes { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
+  .nt-openfolder { display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 14px; }
+  .nt-openfolder__head { flex: none; max-width: 150px; padding: 0 4px; }
+  .nt-openfolder__title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; }
+  .nt-filelist { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; scrollbar-width: thin; }
+  .nt-filelist li { flex: none; }
+  .nt-filecard { width: auto; max-width: 210px; min-height: 52px; padding: 8px 14px 8px 16px; align-content: center; }
+  .nt-filecard__line { display: none; }
+  .nt-filecard__title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nt-filecard--page .nt-filecard__title { font-size: 16px; }
+  .nt-filecard__date { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nt-filecard--page .nt-filecard__date { display: none; }
+  .nt-filecard[aria-current="true"] { transform: translateY(-3px); }
+  .nt-filecard:hover { transform: translateY(-2px); }
+  .nt-desk { flex: 1; display: flex; flex-direction: column; }
+  .nt-paperwrap { flex: 1; align-items: flex-start; }
+  .nt-notes[data-doc="page"] .nt-paperwrap { align-items: stretch; }
+}
 @container nt (max-width: 980px) {
   .nt-shelf { gap: 40px 28px; }
   .nt-folder { width: clamp(230px, 40cqw, 320px); }
@@ -378,10 +486,17 @@
   .nt-notes { grid-template-columns: 1fr; }
   .nt-notes[data-pane="list"] .nt-desk { display: none; }
   .nt-notes[data-pane="paper"] .nt-rail { display: none; }
+  .nt-shelfback--room { display: inline-flex; }
   .nt-back {
-    display: inline-flex; align-items: center; min-height: 40px; margin-bottom: 14px; padding: 8px 14px; cursor: pointer;
+    display: inline-flex; align-self: flex-start; align-items: center; min-height: 44px; margin-bottom: 14px; padding: 8px 16px; cursor: pointer;
     border: 1px solid rgba(205, 216, 236, .35); border-radius: 999px; background: rgba(12, 16, 36, .7); color: var(--frost); font-size: 14px; font-weight: 600;
   }
+  .nt-notes[data-doc="page"][data-pane="paper"] { display: flex; flex-direction: column; }
+  .nt-notes[data-doc="page"] .nt-desk { flex: 1; }
+  .nt-cp { min-height: 420px; }
+  .nt-cp__bar { padding-left: 10px; gap: 6px; }
+  .nt-cp__btn { padding: 0 12px; }
+  .nt-cp__btn--ghost { display: none; } /* no "new tab" on phones: expand is the way to read it */
   .nt-paper { transform: none; padding: 22px 18px 18px; }
   @keyframes nt-paper-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   .nt-paper__body { font-size: 15.5px; }
@@ -415,9 +530,15 @@
   .nt-shelf { flex-direction: column; flex-wrap: nowrap; gap: 54px; padding-top: 18px; }
   .nt-folder { width: min(300px, 82cqw); }
   .nt-head { margin-bottom: 26px; }
+  .nt-head--row { align-self: stretch; justify-content: space-between; }
+  .nt-shelf { min-height: 0; }
+  .nt-cp__title { display: none; }
+  .nt-cp__bar .nt-chip { margin-right: auto; }
   .nt-tab { padding: 9px 12px 8px; font-size: 13.5px; }
   .nt-sample { position: static; width: max-content; margin: 0 auto 18px; }
 }
+
+@media (pointer: coarse) { .nt-pager__btn { min-height: 44px; } }
 
 /* reduced motion: no tilt, no glint, no fan; hover still shows a static open state */
 .nt[data-reduced="true"] .nt-folder__tilt { transform: rotateX(4deg); transition: none; }

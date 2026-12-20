@@ -54,17 +54,21 @@
   });
   const mark = () => btns.forEach((b) => b.setAttribute('aria-current', String(b.dataset.sub === sub)));
 
+  // like main.js: go() assigns location.hash (a history entry, so browser Back/Forward work); hashchange applies it
+  const apply = (s) => { sub = s; store.actions.setNav('notes', s); mark(); view.update(s); };
   const ctx = {
     store, sub, light: false,
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     go(station, s) {
       if (station !== 'notes') return;
-      sub = s; store.actions.setNav('notes', s); history.replaceState(null, '', `#notes/${s}`); mark(); view.update(s);
+      const h = `#notes/${s}`;
+      if (location.hash !== h) location.hash = h; else apply(s);
     },
   };
+  store.actions.setNav('notes', sub);
   const view = page.mount(host, ctx);
   mark();
-  addEventListener('hashchange', () => { const s = fromHash(); if (s !== sub) ctx.go('notes', s); });
+  addEventListener('hashchange', () => { const s = fromHash(); if (s !== sub) apply(s); });
   window.__notes = { store, view, page };
 </script>
 </body>

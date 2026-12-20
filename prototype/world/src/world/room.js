@@ -1,14 +1,23 @@
 // PROTOTYPE — the fairy-lit room. Units are metres. Back (window) wall is z = -3, floor y = 0, ceiling y = 3.1,
-// side walls x = ±4. Layout (left → right on the back wall): bookcase (Notes) · window · desk + cork board (Planner).
+// side walls x = ±4. Layout (left → right on the back wall): bookcase (Notes) · a big window over the desk ·
+// the wall calendar. On the desk: tulips, the open notepad (to-dos), a candle, a mug, the to-do easel, the lamp.
+// Round 5 ("the cozy pass"): no floating motes; the window is bigger (3.0 × 1.9 m); the to-do easel + notepad
+// draw Val's sticky notes and the wall calendar draws this month + deadlines, live from the store (paper.js);
+// a cosy swivel desk chair (idle sway) with a fluffy blanket; a fuzzy white shell-textured sheepskin rug; tulle
+// panels tied back to the sides of the window, softly folded and swaying. Round 6: the desk, chair and rug sit on the
+// window's centre line (the hub camera's centre line too); the calendar is a little smaller; the bookcase is a
+// narrow, tall case just left of the window so it stays in the zoomed hub frame. Room-level "spots" (easel, notepad, calendar, bookcase, window)
+// are returned for picking and the keyboard links in world.js.
 // Static meshes are tagged userData.merge and later baked into one mesh per material (see mergeStatic in world.js).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as T from './textures.js';
 import { createFairyLights, swag, drop, chain } from './fairy.js';
 import { createFogGlass } from './fog.js';
+import { createTodoBoard, createNotepad, createCalendar, TOK } from './paper.js';
 
 const { rand } = T;
-export const ROOM = { W: 8, D: 6.5, H: 3.1, backZ: -3, win: { x0: -2.0, x1: .8, y0: 1.0, y1: 2.75 }, glassZ: -3.12 };
+export const ROOM = { W: 8, D: 6.5, H: 3.1, backZ: -3, win: { x0: -1.75, x1: 1.25, y0: .87, y1: 2.85 }, glassZ: -3.12 };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 function mesh(geo, mat, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, cast = true, receive = true, merge = true, parent } = {}) {
@@ -20,10 +29,13 @@ function mesh(geo, mat, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, cast = tr
 }
 const box = (w, h, d, mat, o) => mesh(new THREE.BoxGeometry(w, h, d), mat, o);
 const std = (o) => new THREE.MeshStandardMaterial(o);
+/** fog-glass line for the open sticky-note count */
+export const fogLine = (tasks = []) => { const n = tasks.filter((t) => !t.done).length; return n ? `${n} task${n === 1 ? '' : 's'} ✧` : 'welcome <3'; };
 
-export function buildRoom({ reduced }) {
+export function buildRoom({ reduced, store = null }) {
   const root = new THREE.Group(); root.name = 'room';
-  const anchors = {}, updaters = [], lights = {};
+  const anchors = {}, updaters = [], lights = {}, spots = {}, offs = [];
+  const motion = { k: reduced ? 0 : 1 };   // 1 = everything sways/flickers; 0 = rest pose (world eases it to 0 before path tracing)
   const W = ROOM.win;
 
   // ---------- materials ----------
@@ -35,7 +47,7 @@ export function buildRoom({ reduced }) {
   const walnut = std({ map: T.woodTexture({ light: '#8a5f43', dark: '#4e3224' }), roughness: .55 });
   const brass = std({ color: 0xc9a25a, metalness: .85, roughness: .32 });
   const ceramic = std({ color: 0xf0e4d6, roughness: .35 });
-  const paperMat = std({ color: 0xfaf3e6, roughness: .9 });
+  const paperMat = std({ color: TOK.starlight, roughness: .9 });
 
   // ---------- shell ----------
   const H = ROOM.H, bz = ROOM.backZ, t = .22;
@@ -63,42 +75,27 @@ export function buildRoom({ reduced }) {
   box(.045, wh, .06, trimMat, { x: cx, y: cy, z: ROOM.glassZ, parent: root });           // mullion
   box(ww, .045, .06, trimMat, { x: cx, y: W.y0 + wh * .7, z: ROOM.glassZ, parent: root }); // transom
   // outer casing on the wall face
-  box(ww + .36, .09, .03, trimMat, { x: cx, y: W.y1 + .12, z: bz + .015, parent: root });
-  box(.09, wh + .2, .03, trimMat, { x: W.x0 - .13, y: cy + .05, z: bz + .015, parent: root });
-  box(.09, wh + .2, .03, trimMat, { x: W.x1 + .13, y: cy + .05, z: bz + .015, parent: root });
+  box(ww + .36, .09, .03, trimMat, { x: cx, y: W.y1 + .11, z: bz + .015, parent: root });
+  box(.09, wh + .18, .03, trimMat, { x: W.x0 - .13, y: cy + .04, z: bz + .015, parent: root });
+  box(.09, wh + .18, .03, trimMat, { x: W.x1 + .13, y: cy + .04, z: bz + .015, parent: root });
   const sill = box(ww + .5, .05, .36, trimMat, { x: cx, y: W.y0 - .02, z: bz - .04, parent: root });
-  const fogGlass = createFogGlass({ width: ww, height: wh, reduced });
+  const fogGlass = createFogGlass({ width: ww, height: wh, text: fogLine(store?.state?.tasks), reduced });
   fogGlass.group.position.set(cx, cy, ROOM.glassZ);
   root.add(fogGlass.group);
   anchors.window = fogGlass.glass;
   updaters.push((dt) => fogGlass.update(dt));
 
-  // curtain rod + sheer curtains (vertex sway in the shader)
-  mesh(new THREE.CylinderGeometry(.012, .012, ww + 1.2, 8), brass, { rz: Math.PI / 2, x: cx, y: 2.98, z: bz + .12, cast: false, parent: root });
-  const sheer = T.sheerTexture();
-  const curtainUniforms = { uTime: { value: 0 } };
-  const curtainMat = new THREE.MeshStandardMaterial({ map: sheer, color: 0xfff4ea, transparent: true, opacity: .5, side: THREE.DoubleSide, roughness: .9, depthWrite: false, emissive: 0x2a1c14, emissiveIntensity: .4 });
-  curtainMat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = curtainUniforms.uTime;
-    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
-      vec3 transformed = vec3(position);
-      float hang = 1.0 - uv.y;                         // 0 at the rod, 1 at the hem
-      transformed.z += sin(position.x * 26.0) * 0.035 + sin(position.x * 9.0 + 1.3) * 0.02;   // folds
-      transformed.z += sin(uTime * 0.7 + position.x * 3.0 + position.y * 1.7) * 0.025 * hang;  // breeze from the draughty window
-      transformed.x += sin(uTime * 0.5 + position.y * 2.0) * 0.012 * hang;`);
-  };
-  const mkCurtain = (x0, x1, yb) => {
-    const g = new THREE.PlaneGeometry(x1 - x0, 2.96 - yb, 28, 24);
-    const m = mesh(g, curtainMat, { x: (x0 + x1) / 2, y: (2.96 + yb) / 2, z: bz + .1, cast: false, receive: false, merge: false, parent: root });
-    m.renderOrder = 3; return m;
-  };
-  mkCurtain(W.x0 - .42, W.x0 + .2, .02);
-  mkCurtain(W.x1 - .25, W.x1 + .38, W.y0 + .02);
-  updaters.push((dt, t) => { if (!reduced) curtainUniforms.uTime.value = t; });
+  // curtain rod + tulle panels (folds baked in the geometry, a slow breeze in the vertex shader)
+  mesh(new THREE.CylinderGeometry(.012, .012, ww + 1.1, 8), brass, { rz: Math.PI / 2, x: cx, y: 3.02, z: bz + .16, cast: false, parent: root });
+  for (const sx of [-1, 1]) mesh(new THREE.SphereGeometry(.022, 12, 8), brass, { x: cx + sx * (ww / 2 + .55), y: 3.02, z: bz + .16, cast: false, parent: root });
+  const tulle = makeTulle({ reduced, motion });                        // tied back to the sides at about mid-height
+  tulle.add(W.x0 - .2, W.x0 + .78, W.y0 + .04, bz + .16, 1);
+  tulle.add(W.x1 - .78, W.x1 + .2, W.y0 + .04, bz + .16, -1);
+  root.add(tulle.group); updaters.push(tulle.update);
 
   // ---------- sill props: lantern, books, tiny ceramic house, bud vase ----------
   const sillY = W.y0 + .005, sillZ = bz - .02;
-  const lantern = makeLantern({ brass, scale: 1.25, light: false });
+  const lantern = makeLantern({ brass, scale: 1.25, light: false, motion });
   lantern.group.position.set(W.x0 + .25, sillY, sillZ); root.add(lantern.group); updaters.push(lantern.update);
   lights.sillLantern = lantern.light;
   const books = []; // shared instanced books, filled below
@@ -106,8 +103,7 @@ export function buildRoom({ reduced }) {
   pushBook(W.x0 + .62, sillY + .02, sillZ, .26, .04, .18, '#b8868b', .1);
   pushBook(W.x0 + .63, sillY + .06, sillZ, .24, .04, .17, '#e3d3b9', -.05);
   pushBook(W.x0 + .61, sillY + .095, sillZ, .22, .03, .16, '#5d6f8f', .15);
-  // ceramic house: box + prism roof + glowing windows
-  const house = new THREE.Group(); house.position.set(W.x0 + .95, sillY, sillZ);
+  const house = new THREE.Group(); house.position.set(W.x1 - .55, sillY, sillZ);
   mesh(new THREE.BoxGeometry(.1, .1, .09), ceramic, { y: .05, parent: house });
   const roof = new THREE.CylinderGeometry(.068, .068, .11, 3); roof.rotateX(-Math.PI / 2); roof.rotateY(Math.PI / 2); // ridge along x, apex up
   mesh(roof, std({ color: 0xc98a8f, roughness: .4 }), { y: .134, parent: house });
@@ -115,97 +111,104 @@ export function buildRoom({ reduced }) {
   mesh(new THREE.PlaneGeometry(.022, .03), winGlow, { x: -.022, y: .055, z: .0455, cast: false, parent: house });
   mesh(new THREE.PlaneGeometry(.022, .03), winGlow, { x: .022, y: .055, z: .0455, cast: false, parent: house });
   root.add(house);
-  // bud vase with dried gypsophila
-  const budVase = budVaseWithFlowers(); budVase.position.set(W.x0 + 1.25, sillY, sillZ + .03); root.add(budVase);
+  const budVase = budVaseWithFlowers(); budVase.position.set(W.x1 - .25, sillY, sillZ + .03); root.add(budVase);
 
-  // ---------- the desk (Planner station) ----------
+  // ---------- the desk (Planner station), under the window ----------
   const desk = new THREE.Group(); desk.name = 'desk'; root.add(desk);
-  const dTopY = .76, dx0 = -.45, dx1 = 2.35, dz0 = bz - .0, dz1 = bz + .78;
+  const dTopY = .76, dx0 = cx - 1.5, dx1 = cx + 1.5,   // centred under the window (and on the hub camera's centre line)
+  dz0 = bz - .0, dz1 = bz + .8;
   const dcx = (dx0 + dx1) / 2, dcz = (dz0 + dz1) / 2;
   const deskTop = mesh(new RoundedBoxGeometry(dx1 - dx0, .045, dz1 - dz0, 2, .012), oak, { x: dcx, y: dTopY - .0225, z: dcz, parent: desk });
   for (const [x, z] of [[dx0 + .05, dz1 - .05], [dx0 + .05, dz0 + .05]]) box(.045, dTopY - .045, .045, oak, { x, y: (dTopY - .045) / 2, z, parent: desk });
-  // drawer unit on the right
   box(.5, dTopY - .045, dz1 - dz0 - .04, oak, { x: dx1 - .27, y: (dTopY - .045) / 2, z: dcz, parent: desk });
+  const drawerFront = std({ color: 0xd9b48d, roughness: .5 });
   for (let i = 0; i < 3; i++) {
-    box(.46, .2, .01, std({ color: 0xd9b48d, roughness: .5 }), { x: dx1 - .27, y: .12 + i * .23, z: dz1 - .015, parent: desk });
+    box(.46, .2, .01, drawerFront, { x: dx1 - .27, y: .12 + i * .23, z: dz1 - .015, parent: desk });
     box(.08, .012, .02, brass, { x: dx1 - .27, y: .17 + i * .23, z: dz1 - .002, parent: desk });
   }
   anchors.desk = deskTop;
 
-  // open notebook (two pages in a shallow V) + pen
-  const nb = new THREE.Group(); nb.position.set(.62, dTopY, bz + .43); nb.rotation.y = -.12;
-  mesh(new RoundedBoxGeometry(.46, .012, .31, 1, .004), std({ color: 0xc98a8f, roughness: .7 }), { y: .006, parent: nb });
-  const pageL = mesh(new THREE.BoxGeometry(.215, .006, .295), [paperMat, paperMat, std({ map: T.paperTexture({ scribble: 'left' }), roughness: .9 }), paperMat, paperMat, paperMat], { x: -.108, y: .018, rz: .06, parent: nb, merge: false });
-  const pageR = mesh(new THREE.BoxGeometry(.215, .006, .295), [paperMat, paperMat, std({ map: T.paperTexture({ scribble: 'right' }), roughness: .9 }), paperMat, paperMat, paperMat], { x: .108, y: .018, rz: -.06, parent: nb, merge: false });
-  mesh(new THREE.CylinderGeometry(.004, .004, .15, 8), brass, { x: .29, y: .016, z: .02, rx: Math.PI / 2, rz: .4, parent: nb });
+  // the open notepad (to-dos): two live pages in a shallow V + pen
+  const pad = createNotepad(store);
+  const nb = new THREE.Group(); nb.position.set(cx - .82, dTopY, bz + .47); nb.rotation.y = .08;
+  mesh(new RoundedBoxGeometry(.54, .014, .36, 1, .004), std({ color: 0xc98a8f, roughness: .7 }), { y: .007, parent: nb });
+  const pageGeo = new THREE.BoxGeometry(.255, .006, .34);
+  mesh(pageGeo, [paperMat, paperMat, std({ map: pad.left, roughness: .9 }), paperMat, paperMat, paperMat], { x: -.128, y: .02, rz: .05, parent: nb, merge: false });
+  mesh(pageGeo, [paperMat, paperMat, std({ map: pad.right, roughness: .9 }), paperMat, paperMat, paperMat], { x: .128, y: .02, rz: -.05, parent: nb, merge: false });
+  mesh(new THREE.CylinderGeometry(.004, .004, .15, 8), brass, { x: .33, y: .016, z: .03, rx: Math.PI / 2, rz: .4, parent: nb });
   desk.add(nb);
+  spots.notepad = { obj: nb, hash: '#planner/today', label: 'notepad · to-dos' };
   // mug with coffee
-  const mug = new THREE.Group(); mug.position.set(1.22, dTopY, bz + .55);
+  const mug = new THREE.Group(); mug.position.set(cx + .36, dTopY, bz + .62);
   const prof = [V(0, 0, 0), V(.036, 0, 0), V(.04, .005, 0), V(.042, .09, 0), V(.039, .092, 0), V(.036, .01, 0), V(0, .01, 0)].map((p) => new THREE.Vector2(p.x, p.y));
   mesh(new THREE.LatheGeometry(prof, 24), std({ color: 0xe9c9c3, roughness: .35 }), { parent: mug });
   mesh(new THREE.TorusGeometry(.024, .006, 8, 16, Math.PI), std({ color: 0xe9c9c3, roughness: .35 }), { x: .042, y: .048, rz: -Math.PI / 2, parent: mug });
   mesh(new THREE.CircleGeometry(.037, 20), std({ color: 0x3b2418, roughness: .15 }), { y: .078, rx: -Math.PI / 2, parent: mug });
-  mesh(new THREE.CylinderGeometry(.06, .06, .006, 24), std({ map: T.knitTexture({ base: '#c9b29a', repeat: [1, 1] }), roughness: 1 }), { y: .003, parent: mug }).position.y = -.0;
+  mesh(new THREE.CylinderGeometry(.06, .06, .006, 24), std({ map: T.knitTexture({ base: '#c9b29a', repeat: [1, 1] }), roughness: 1 }), { y: .003, parent: mug });
   desk.add(mug);
   // candle in an amber jar (flicker light)
-  const candle = makeCandle(); candle.group.position.set(.02, dTopY, bz + .52); desk.add(candle.group); updaters.push(candle.update);
+  const candle = makeCandle(motion); candle.group.position.set(cx - .4, dTopY, bz + .6); desk.add(candle.group); updaters.push(candle.update);
   lights.candle = candle.light;
   // tulips in a glass vase
-  const tulips = tulipVase(); tulips.position.set(-.22, dTopY, bz + .2); desk.add(tulips);
-  // book stack + small books on the desk
-  pushBook(1.75, dTopY + .02, bz + .5, .24, .04, .17, '#8fa58a', .3);
-  pushBook(1.76, dTopY + .06, bz + .5, .22, .04, .16, '#dcb7a4', .2);
-  pushBook(1.74, dTopY + .095, bz + .5, .2, .03, .15, '#4f5b7d', .38);
-  // desk lamp (warm spot, casts shadows)
-  const lamp = makeLamp({ brass }); lamp.group.position.set(2.05, dTopY, bz + .2); lamp.group.rotation.y = -.5; desk.add(lamp.group);
+  const tulips = tulipVase(); tulips.position.set(cx - 1.38, dTopY, bz + .22); desk.add(tulips);
+  // book stack
+  pushBook(cx + 1.12, dTopY + .02, bz + .58, .24, .04, .17, '#8fa58a', .3);
+  pushBook(cx + 1.11, dTopY + .06, bz + .58, .22, .04, .16, '#dcb7a4', .2);
+  pushBook(cx + 1.13, dTopY + .095, bz + .58, .2, .03, .15, '#4f5b7d', .38);
+  // the to-do easel: a tabletop A-frame holding a cork board of Val's open sticky notes
+  const todo = createTodoBoard(store);
+  const easel = makeEasel({ oak, walnut, map: todo.texture });
+  easel.group.position.set(cx + .72, dTopY, bz + .3); easel.group.rotation.y = -.14; desk.add(easel.group);
+  spots.easel = { obj: easel.board, hash: '#planner/today', label: 'to-do board' };
+  // desk lamp (warm spot, casts shadows) — the lower-right warm fill
+  const lamp = makeLamp({ brass }); lamp.group.position.set(cx + 1.36, dTopY, bz + .2); lamp.group.rotation.y = -.35; desk.add(lamp.group);
   lights.lamp = lamp.light; lights.lampTarget = lamp.target;
 
-  // cork board + calendar + pinned notes, above the desk right of the window
-  const board = new THREE.Group(); board.position.set(1.72, 1.72, bz + .015); root.add(board);
-  box(1.12, .78, .03, walnut, { parent: board });
-  mesh(new THREE.PlaneGeometry(1.04, .7), std({ map: T.corkTexture(), roughness: 1 }), { z: .016, cast: false, parent: board });
-  mesh(new THREE.PlaneGeometry(.26, .3), std({ map: T.calendarTexture(), roughness: .9 }), { x: .3, y: .02, z: .02, rz: -.02, parent: board });
-  const notes = [['#fbe9a6', -.34, .16, .06], ['#f6c9cf', -.12, .2, -.08], ['#cfe3c4', -.3, -.14, -.05], ['#c9dcf2', -.06, -.12, .09], ['#dcd0f2', .06, .12, .04]];
-  for (const [c, x, y, r] of notes) {
-    mesh(new THREE.PlaneGeometry(.13, .13), std({ color: c, roughness: .9 }), { x, y, z: .019, rz: r, cast: false, parent: board });
-    mesh(new THREE.SphereGeometry(.009, 8, 6), std({ color: 0xc9524a, roughness: .4 }), { x: x + .01, y: y + .05, z: .028, parent: board });
-  }
-  // polaroid
-  mesh(new THREE.PlaneGeometry(.11, .13), paperMat, { x: .42, y: -.24, z: .021, rz: .1, cast: false, parent: board });
-  mesh(new THREE.PlaneGeometry(.09, .085), std({ color: 0x3b3a66, roughness: .6, emissive: 0x241e48, emissiveIntensity: .4 }), { x: .422, y: -.228, z: .0215, rz: .1, cast: false, parent: board });
+  // ---------- the wall calendar (this month + deadlines), right of the window ----------
+  const cal = createCalendar(store);
+  const calW = .92, calH = calW * cal.canvas.height / cal.canvas.width;
+  const calendar = makeHangingCalendar({ walnut, brass, map: cal.texture, w: calW, h: calH });
+  calendar.group.position.set(W.x1 + .78, 1.98, bz + .02); root.add(calendar.group);
+  spots.calendar = { obj: calendar.sheet, hash: '#planner/calendar', label: 'calendar' };
 
-  // chair with a knit blanket
-  const chair = makeChair({ oak }); chair.position.set(.72, 0, bz + 1.25); chair.rotation.y = Math.PI + .25; root.add(chair);
-  // rug
-  const rug = new THREE.CircleGeometry(1.3, 48); rug.scale(1.35, 1, 1);
-  mesh(rug, std({ map: T.fluffTexture({ base: '#e9d8cc' }), roughness: 1 }), { rx: -Math.PI / 2, x: .2, y: .006, z: -.6, cast: false, parent: root });
+  // live paper: sticky notes → easel + notepad + the fog line; the calendar re-draws when the day rolls over
+  if (store?.on) {
+    offs.push(store.on('tasks', (tasks) => { todo.draw(); pad.draw(); fogGlass.setText(fogLine(tasks || store.state.tasks)); }));
+    offs.push(store.on('change', ({ evt } = {}) => { if (evt === 'deadlines') { cal.draw(); pad.draw(); } }));
+  }
+  let calCheck = 0;
+  updaters.push((dt) => { calCheck += dt; if (calCheck > 30) { calCheck = 0; if (cal.stale) { cal.draw(); pad.draw(); } } });
+  if (document.fonts?.ready) document.fonts.ready.then(() => { todo.draw(); pad.draw(); cal.draw(); }).catch(() => {});
+
+  // ---------- the cozy chair + the sheepskin rug ----------
+  const chair = makeChair(); chair.group.position.set(cx, 0, bz + 1.3); chair.group.rotation.y = Math.PI; root.add(chair.group);
+  // idle sway on the swivel: a slow, small drift (motion.k → 0 at rest / reduced motion)
+  updaters.push((dt, t) => { chair.swivel.rotation.y = (Math.sin(t * .23) * .07 + Math.sin(t * .071 + 1.1) * .05) * motion.k; });
+  const rug = makeRug(); rug.position.set(cx, 0, bz + 1.35); rug.rotation.y = .04; root.add(rug);
 
   // ---------- bookcase (Notes station) ----------
   const shelf = new THREE.Group(); shelf.name = 'bookcase'; root.add(shelf);
-  const sx0 = -3.88, sx1 = -2.48, sTop = 2.3, sd = .38, sz = bz + sd / 2;
+  const sx0 = W.x0 - 1.12, sx1 = W.x0 - .38, sTop = 2.42, sd = .34, sz = bz + sd / 2;   // narrow + tall, just left of the window (in the hub frame)
   box(.04, sTop, sd, walnut, { x: sx0 + .02, y: sTop / 2, z: sz, parent: shelf });
   box(.04, sTop, sd, walnut, { x: sx1 - .02, y: sTop / 2, z: sz, parent: shelf });
   box(sx1 - sx0, .04, sd + .02, walnut, { x: (sx0 + sx1) / 2, y: sTop - .02, z: sz, parent: shelf });
   box(sx1 - sx0 - .06, sTop, .015, std({ color: 0xcdb6a2, roughness: .9 }), { x: (sx0 + sx1) / 2, y: sTop / 2, z: bz + .008, parent: shelf });
-  const levels = [.06, .52, 1.0, 1.5, 1.95];
+  const levels = [.06, .5, 1.0, 1.48, 1.96];
   for (const y of levels) box(sx1 - sx0 - .06, .03, sd - .02, walnut, { x: (sx0 + sx1) / 2, y, z: sz, parent: shelf });
-  // fill shelves with books (skip the folder shelf at 1.0)
-  for (const ly of [.06, .52, 1.5, 1.95]) {
-    let x = sx0 + .07; const end = sx1 - .07 - (ly === 1.5 ? .34 : ly === .52 ? .25 : 0);
+  for (const ly of [.06, .5, 1.48, 1.96]) {
+    let x = sx0 + .06; const end = sx1 - .06 - (ly === 1.48 ? .22 : ly === .5 ? .2 : 0);
     const pal = ['#b8868b', '#8fa58a', '#5d6f8f', '#e3d3b9', '#c9a35e', '#7c5a78', '#d9b7a8', '#3f4d6b', '#a8b9cf'];
     while (x < end) {
-      const w = .022 + rand() * .03, h = .17 + rand() * .12, dd = .15 + rand() * .07;
+      const w = .03 + rand() * .035, h = .2 + rand() * .15, dd = .17 + rand() * .07;
       if (rand() < .08 && x + h < end) { pushBook(x + h / 2, ly + .015 + w / 2, sz + .02, h, w, dd, pal[Math.floor(rand() * pal.length)]); x += h + .01; continue; }
       pushBook(x + w / 2, ly + .015 + h / 2, sz + .02, w, h, dd, pal[Math.floor(rand() * pal.length)], 0, rand() < .12 ? .12 : 0);
       x += w + .002;
     }
   }
-  // small lanterns on shelves + a candle-jar on top
-  const l2 = makeLantern({ brass, scale: .8 }); l2.group.position.set(sx1 - .19, 1.515, sz + .02); shelf.add(l2.group); updaters.push(l2.update);
-  const l3 = makeLantern({ brass, scale: .7, light: false }); l3.group.position.set(sx1 - .15, .535, sz + .02); shelf.add(l3.group); updaters.push(l3.update);
+  const l2 = makeLantern({ brass, scale: .8, motion }); l2.group.position.set(sx1 - .13, 1.495, sz + .02); shelf.add(l2.group); updaters.push(l2.update);
+  const l3 = makeLantern({ brass, scale: .7, light: false, motion }); l3.group.position.set(sx1 - .12, .515, sz + .02); shelf.add(l3.group); updaters.push(l3.update);
   lights.shelfLantern = l2.light;
-  // potted pothos on top
-  const pot = new THREE.Group(); pot.position.set(sx0 + .3, sTop, sz);
+  const pot = new THREE.Group(); pot.position.set(sx0 + .2, sTop, sz);
   mesh(new THREE.CylinderGeometry(.09, .07, .14, 16), std({ color: 0xd8b9a2, roughness: .6 }), { y: .07, parent: pot });
   shelf.add(pot);
 
@@ -220,17 +223,18 @@ export function buildRoom({ reduced }) {
   anchors.folders = [];
   glassDefs.forEach((g, i) => {
     const f = new THREE.Group();
-    f.position.set(sx0 + .27 + i * .41, 1.015, sz - .03); f.rotation.set(-.12, (i - 1) * .1, 0);
+    f.position.set(sx0 + .2 + i * .17, 1.015, sz - .07 + i * .035); f.rotation.set(-.1, (i - 1) * .22, 0);   // fanned, overlapping (narrow shelf)
     const pm = new THREE.MeshPhysicalMaterial({ metalness: 0, specularIntensity: 1, envMapIntensity: .9, clearcoat: .4, clearcoatRoughness: .2, ...g.mat });
     const sheet = mesh(new RoundedBoxGeometry(.3, .34, .022, 3, .012), pm, { y: .17, cast: false, receive: false, merge: false, parent: f });
-    // papers inside (sticking out at the top) + a label tab
     mesh(new THREE.BoxGeometry(.27, .32, .004), paperMat, { y: .19, z: -.002, cast: false, parent: f });
     mesh(new THREE.PlaneGeometry(.12, .045), std({ map: T.labelTexture(g.code, { bg: g.tab }), roughness: .8 }), { x: -.06, y: .345, z: .0, cast: false, parent: f, merge: false });
     folders.add(f); anchors.folders.push(sheet);
   });
   anchors.shelf = folders;
+  spots.bookcase = { obj: shelf, hash: '#notes/classes', label: 'course notes' };
+  spots.window = { obj: fogGlass.glass, hash: '#pond', label: 'out to the pond' };
 
-  // ---------- hanging star mobile + crescent moon near the window (the "dreamy doodle" touch) ----------
+  // ---------- hanging star mobile + crescent moon in the window (the "dreamy doodle" touch) ----------
   const mobile = new THREE.Group(); root.add(mobile);
   const starGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.75, 1.05) });
   const starShape = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + Math.PI / 2, r = i % 2 ? .022 : .05; i ? starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r) : starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
@@ -239,17 +243,17 @@ export function buildRoom({ reduced }) {
   const moonGeo = new THREE.ExtrudeGeometry(moonShape, { depth: .012, bevelEnabled: true, bevelSize: .004, bevelThickness: .004, bevelSegments: 2 });
   const threadMat = new THREE.LineBasicMaterial({ color: 0xcfc2b0, transparent: true, opacity: .55 });
   const hangers = [];
-  [[W.x0 + .35, .5, 'star'], [W.x0 + .8, .78, 'moon'], [W.x0 + 1.3, .42, 'star'], [W.x1 - .35, .62, 'star'], [W.x1 - .75, .36, 'star']].forEach(([x, L, kind], i) => {
-    const h = new THREE.Group(); h.position.set(x, 2.96, bz + .2);
+  [[W.x0 + .38, .48, 'star'], [W.x0 + .85, .76, 'moon'], [W.x0 + 1.35, .4, 'star'], [W.x1 - .4, .6, 'star'], [W.x1 - .8, .34, 'star']].forEach(([x, L, kind], i) => {
+    const h = new THREE.Group(); h.position.set(x, 3.0, bz + .22);
     const charm = new THREE.Mesh(kind === 'moon' ? moonGeo : starGeo, starGlow); charm.position.y = -L; charm.castShadow = false;
     const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0, 0, 0), V(0, -L + .05, 0)]), threadMat);
     h.add(charm, line); mobile.add(h); hangers.push({ h, charm, ph: i * 1.7 });
   });
-  updaters.push((dt, t) => { if (reduced) return; for (const k of hangers) { k.h.rotation.z = Math.sin(t * .6 + k.ph) * .04; k.charm.rotation.y = Math.sin(t * .4 + k.ph) * .6; } });
+  updaters.push((dt, t) => { if (reduced) return; const a = motion.k; for (const k of hangers) { k.h.rotation.z = Math.sin(t * .6 + k.ph) * .04 * a; k.charm.rotation.y = Math.sin(t * .4 + k.ph) * .6 * a; } });
 
   // ---------- ivy hanging from the window head and the bookcase ----------
   root.add(makeIvy([
-    [V(W.x0 + .1, 2.88, bz + .14), .9], [V(W.x0 + .5, 2.9, bz + .15), .55], [V(cx + .2, 2.9, bz + .15), .4], [V(W.x1 - .1, 2.88, bz + .14), 1.1],
+    [V(W.x0 + .1, 2.98, bz + .18), .9], [V(W.x0 + .5, 3.0, bz + .19), .5], [V(cx + .2, 3.0, bz + .19), .38], [V(W.x1 - .1, 2.98, bz + .18), 1.0],
     [V(sx0 + .28, sTop + .12, sz + .06), 1.2], [V(sx0 + .36, sTop + .12, sz + .1), .8], [V(sx0 + .22, sTop + .1, sz + .12), .55],
   ]));
 
@@ -264,18 +268,17 @@ export function buildRoom({ reduced }) {
   // ---------- fairy lights ----------
   const z0 = bz + .06;
   const fairy = createFairyLights([
-    { points: chain([V(W.x0 - .5, 2.98, bz + .14), V(W.x0 + .55, 2.98, bz + .14), V(cx + .3, 2.98, bz + .14), V(W.x1 + .5, 2.98, bz + .14)], .2), density: 18 },
-    { points: drop(V(W.x0 - .2, 2.96, bz + .13), V(W.x0 - .16, 1.05, bz + .13), .025), density: 15 },
-    { points: drop(V(W.x1 + .2, 2.96, bz + .13), V(W.x1 + .17, 1.1, bz + .13), .025), density: 15 },
-    { points: drop(V(W.x0 - .32, 2.96, bz + .12), V(W.x0 - .3, 1.4, bz + .12), .03), density: 12 },
-    { points: drop(V(W.x1 + .33, 2.96, bz + .12), V(W.x1 + .3, 1.5, bz + .12), .03), density: 12 },
-    // swags over the cork board / right wall
-    { points: chain([V(W.x1 + .5, 2.95, z0), V(1.75, 2.75, z0), V(2.9, 2.95, z0), V(3.95, 2.8, z0)], .22), density: 16 },
-    { points: chain([V(1.1, 2.2, z0 + .02), V(1.72, 2.08, z0 + .02), V(2.35, 2.2, z0 + .02)], .08), density: 22 },
+    { points: chain([V(W.x0 - .5, 3.0, bz + .2), V(W.x0 + .7, 3.0, bz + .2), V(cx + .4, 3.0, bz + .2), V(W.x1 + .5, 3.0, bz + .2)], .16), density: 18 },
+    { points: drop(V(W.x0 - .2, 2.98, bz + .19), V(W.x0 - .16, 1.0, bz + .19), .025), density: 15 },
+    { points: drop(V(W.x1 + .2, 2.98, bz + .19), V(W.x1 + .17, 1.05, bz + .19), .025), density: 15 },
+    { points: drop(V(W.x0 - .34, 2.98, bz + .18), V(W.x0 - .32, 1.4, bz + .18), .03), density: 12 },
+    // swags over the calendar / right wall
+    { points: chain([V(W.x1 + .5, 3.0, z0), V(W.x1 + .8, 2.86, z0), V(3.95, 2.98, z0)], .2), density: 16 },
+    { points: swag(V(W.x1 + .3, 2.8, z0 + .03), V(W.x1 + 1.26, 2.8, z0 + .03), .08, 14), density: 20 },
     // bookcase top + a drop down its side
     { points: swag(V(sx0, sTop + .06, sz + .2), V(sx1, sTop + .06, sz + .2), .12, 14), density: 20 },
-    { points: drop(V(sx1 + .02, sTop, sz + .2), V(sx1 + .03, .3, sz + .2), .03), density: 12 },
-    // left + right walls (long swags, frame the hub view)
+    { points: drop(V(sx0 - .02, sTop, sz + .2), V(sx0 - .03, .3, sz + .2), .03), density: 12 },
+    // left + right walls (long swags)
     { points: chain([V(-3.96, 2.95, bz + .2), V(-3.96, 2.7, -1.2), V(-3.96, 2.95, .6), V(-3.96, 2.7, 2.4)], .28), density: 12 },
     { points: chain([V(3.96, 2.95, bz + .2), V(3.96, 2.7, -1.2), V(3.96, 2.95, .6), V(3.96, 2.7, 2.4)], .28), density: 12 },
     // a fairy-light curtain on the right wall near the corner
@@ -284,14 +287,246 @@ export function buildRoom({ reduced }) {
   root.add(fairy.group); updaters.push(fairy.update);
   lights.fairyCount = fairy.count;
 
-  // ---------- dust motes / floating sparkles (magic) ----------
-  const motes = makeMotes(reduced); root.add(motes.points); updaters.push(motes.update);
+  return {
+    root, anchors, updaters, lights, fogGlass, sill, fairy, spots, tulle, motion,
+    /** 1 = animate, 0 = rest pose (charms, tulle breeze, flame flicker) */
+    setStill(k) { motion.k = reduced ? 0 : k; },
+    paper: { todo, pad, cal },
+    dispose() { offs.forEach((f) => f?.()); },
+  };
+}
 
-  return { root, anchors, updaters, lights, fogGlass, sill, fairy };
+// ---------------------------------------------------------------- round 5 props
+/** Tabletop A-frame easel: two raked front legs, a back strut, a ledge, and a framed cork board (live map). */
+function makeEasel({ oak, walnut, map }) {
+  const g = new THREE.Group(), bw = .66, bh = bw * 820 / 1024, lean = .2, ledgeY = .1;
+  for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(.024, .86, .022), oak, { x: s * (bw / 2 - .05), y: .41, z: .05, rx: -lean, rz: s * -.06, parent: g });
+  mesh(new THREE.BoxGeometry(.022, .8, .02), oak, { y: .37, z: -.13, rx: .32, parent: g });
+  mesh(new THREE.BoxGeometry(.03, .02, .02), oak, { y: .82, z: -.04, parent: g });   // crown block
+  const ledge = new THREE.Group(); ledge.position.set(0, ledgeY, .06); ledge.rotation.x = -lean; g.add(ledge);
+  mesh(new THREE.BoxGeometry(bw + .06, .022, .07), oak, { parent: ledge });
+  mesh(new THREE.BoxGeometry(bw + .06, .03, .012), oak, { y: .02, z: .03, parent: ledge });
+  const board = new THREE.Group(); board.position.set(0, ledgeY + .012 + bh / 2 + .02, .055 - Math.sin(lean) * (bh / 2)); board.rotation.x = -lean; g.add(board);
+  const frame = .026;
+  for (const [x, y, w, h] of [[0, bh / 2 + frame / 2, bw + frame * 2, frame], [0, -bh / 2 - frame / 2, bw + frame * 2, frame], [-bw / 2 - frame / 2, 0, frame, bh], [bw / 2 + frame / 2, 0, frame, bh]])
+    mesh(new THREE.BoxGeometry(w, h, .03), walnut, { x, y, parent: board });
+  mesh(new THREE.BoxGeometry(bw, bh, .012), walnut, { z: -.008, parent: board });
+  const face = mesh(new THREE.PlaneGeometry(bw, bh), std({ map, roughness: .95 }), { z: .0, cast: false, merge: false, parent: board });
+  face.name = 'todo-board';
+  return { group: g, board: face };
+}
+
+/** Wall calendar: a paper sheet hung from a walnut dowel on a string over a brass nail; the bottom curls a little. */
+function makeHangingCalendar({ walnut, brass, map, w, h }) {
+  const g = new THREE.Group();
+  const geo = new THREE.PlaneGeometry(w, h, 1, 24), pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const y = pos.getY(i), k = Math.max(0, (-y / h + .5 - .82) / .18); pos.setZ(i, .01 + k * k * .045 + (y / h + .5) * .004); }
+  geo.computeVertexNormals();
+  const sheet = mesh(geo, std({ map, roughness: .92, side: THREE.DoubleSide }), { cast: true, merge: false, parent: g });
+  sheet.name = 'calendar';
+  mesh(new THREE.CylinderGeometry(.014, .014, w + .1, 12), walnut, { rz: Math.PI / 2, y: h / 2 + .01, z: .02, parent: g });
+  for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(.02, 12, 8), walnut, { x: s * (w / 2 + .06), y: h / 2 + .01, z: .02, parent: g });
+  const string = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(-w / 2 + .05, h / 2 + .02, .02), V(0, h / 2 + .2, .012), V(w / 2 - .05, h / 2 + .02, .02)]), new THREE.LineBasicMaterial({ color: 0x8a7d72 }));
+  g.add(string);
+  mesh(new THREE.CylinderGeometry(.008, .008, .03, 8), brass, { rx: Math.PI / 2, y: h / 2 + .2, z: .01, parent: g });
+  return { group: g, sheet };
+}
+
+/** Tulle: sheer net panels, each tied back to its side of the window at about mid-height. The panel hangs from the
+ *  rod across its full width, sweeps in to a narrow gathered waist at the tie-back, and flares out again below it
+ *  to the sill. Pleats keep a constant count across the fabric, so they bunch (and deepen) at the tie and open out
+ *  above and below. Folds are baked in the geometry so the path tracer sees them too; a slow breeze sways the
+ *  flared skirt below the tie in the vertex shader (uSway → 0 while path tracing). */
+function makeTulle({ reduced, motion }) {
+  const group = new THREE.Group(); group.name = 'tulle';
+  const VT = .44;                                                        // tie height as a fraction of the drop (from the hem)
+  const uni = { uTime: { value: 0 }, uSway: { value: reduced ? 0 : 1 } };
+  const mat = new THREE.MeshStandardMaterial({
+    color: TOK.starlight, alphaMap: T.tulleTexture(), transparent: true, opacity: .72, side: THREE.DoubleSide, depthWrite: false,
+    roughness: .85, emissive: new THREE.Color(TOK.cream), emissiveIntensity: .12,   // backlit: some of the window's light comes through
+  });
+  Object.assign(mat.userData, { ptNoAlpha: true, ptOpacity: .32, ptEmissive: .5 });   // tracer: plain sheer (stochastic opacity), no net texture
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = uni.uTime; sh.uniforms.uSway = uni.uSway;
+    sh.vertexShader = 'uniform float uTime; uniform float uSway;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+      vec3 transformed = vec3(position);
+      float below = clamp((${VT.toFixed(2)} - uv.y) / ${VT.toFixed(2)}, 0.0, 1.0);   // 0 at the tie, 1 at the hem
+      float hang = below * below + 0.12 * clamp((uv.y - ${VT.toFixed(2)}) * 4.0, 0.0, 1.0) * (1.0 - uv.y);
+      transformed.z += uSway * sin(uTime * 0.55 + position.x * 2.6 + position.y * 1.3) * 0.028 * hang;
+      transformed.x += uSway * sin(uTime * 0.4 + position.y * 1.9) * 0.014 * hang;`);
+  };
+  // tie-backs: a thin ivory satin ribbon (cream → starlight sheen), quiet against the tulle
+  const ribbon = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(TOK.cream).lerp(new THREE.Color(TOK.starlight), .5).multiplyScalar(.92), roughness: .32, sheen: .6, sheenColor: new THREE.Color(TOK.starlight), sheenRoughness: .3, side: THREE.DoubleSide });
+  const panels = [];
+  const smooth = (x) => x * x * (3 - 2 * x);
+  return {
+    group, mat, uni, panels,
+    /** a panel from x0..x1 at the rod, hem at yb, hung at z; side = +1 if the outer (tied) edge is at x0, -1 if at x1 */
+    add(x0, x1, yb, z, side) {
+      const w = x1 - x0, h = 3.0 - yb, wt = .2, wb = .5 * w, PLEATS = 15;
+      const geo = new THREE.PlaneGeometry(1, 1, 96, 56), p = geo.attributes.position, uv = geo.attributes.uv;
+      const width = (v) => v >= VT ? wt + (w - wt) * Math.pow((v - VT) / (1 - VT), 1.35)   // rod → waist: the inner edge sweeps in
+        : wt + (wb - wt) * smooth(Math.min(1, (VT - v) / VT * 1.6));                          // waist → hem: flares, then hangs
+      const outer = side > 0 ? x0 : x1, cxp = (x0 + x1) / 2, yc = (3.0 + yb) / 2;
+      for (let i = 0; i < p.count; i++) {
+        const u = uv.getX(i), v = uv.getY(i), s = side > 0 ? u : 1 - u;  // s: 0 at the tied outer edge → 1 at the inner edge
+        const wv = width(v), squeeze = 1 - wv / w;                       // 0 where the fabric is open, → 1 at the waist
+        const x = outer + side * s * wv;
+        const tie = Math.exp(-(((v - VT) / .07) ** 2));
+        const fold = Math.sin(s * PLEATS * Math.PI * 2 + Math.sin(s * 5) * .8) * (.012 + .045 * squeeze) + Math.sin(s * 5.3 + 1.7) * .012;
+        const puff = tie * .03 * Math.sin(Math.PI * s);                   // the gather bulges a little in front of the tie
+        const sag = (v > VT ? 1 : 0) * Math.sin(Math.PI * Math.min(1, (v - VT) / (1 - VT))) * .03 * s;   // the swept edge droops a touch
+        p.setXYZ(i, x - cxp, (v - .5) * h - sag, fold + puff + .02 * squeeze);
+      }
+      geo.computeVertexNormals();
+      const m = mesh(geo, mat, { x: cxp, y: yc, z, cast: false, receive: true, merge: false, parent: group });
+      m.renderOrder = 3; panels.push(m);
+      // the tie-back: a thin satin band around the waist, a small bow at the front, two short tails
+      const ty = yb + VT * h, tx = outer + side * wt / 2, bzF = z + .055;
+      const band = new THREE.TorusGeometry(1, .06, 6, 32); band.scale(wt * .6, .06, .07); band.rotateX(Math.PI / 2);   // 6 mm satin band
+      mesh(band, ribbon, { x: tx, y: ty, z: z + .03, cast: false, merge: false, parent: group });
+      for (const k of [-1, 1]) {
+        const loop = new THREE.TorusGeometry(.022, .004, 6, 18); loop.scale(1, .6, .5);                       // bow loops
+        mesh(loop, ribbon, { x: tx + k * .022, y: ty + .004, z: bzF, rz: k * .35, cast: false, merge: false, parent: group });
+        const tail = new THREE.PlaneGeometry(.012, .07, 1, 5), tp = tail.attributes.position;                  // tails
+        for (let i = 0; i < tp.count; i++) tp.setZ(i, Math.sin((tp.getY(i) + .035) * 22) * .004);
+        tail.computeVertexNormals();
+        mesh(tail, ribbon, { x: tx + k * .012, y: ty - .035, z: bzF, rz: k * .22, cast: false, merge: false, parent: group });
+      }
+      mesh(new THREE.SphereGeometry(.007, 10, 8), ribbon, { x: tx, y: ty + .003, z: bzF + .002, cast: false, merge: false, parent: group });   // knot
+      return m;
+    },
+    update(dt, t) { if (!reduced) uni.uTime.value = t; uni.uSway.value = motion.k; },
+  };
+}
+
+/** Fuzzy white sheepskin rug: shell texturing. A solid backing + 20 alpha-tested shells; shell k keeps fibres whose
+ *  height (rugFibreTexture) × rim softness (rugShapeTexture alpha) ≥ k, so the pile is dense at the root, wispy at the
+ *  tips and rolls off at the wobbly edge. Roots sit in a cool frost-grey shadow, tips are warm starlight-white with a
+ *  little sheen. Albedo tops out around .8 so the lamp + bloom never blow it out to flat white. */
+function makeRug() {
+  const g = new THREE.Group(); g.name = 'rug';
+  const shape = T.rugShapeTexture({ base: TOK.starlight }), fib = T.rugFibreTexture();
+  const geo = new THREE.PlaneGeometry(2.6, 1.8); geo.rotateX(-Math.PI / 2);
+  const tip = new THREE.Color(TOK.starlight).lerp(new THREE.Color(TOK.frost), .55).multiplyScalar(.9), root = new THREE.Color(TOK.frostDim).lerp(new THREE.Color(TOK.sepia), .35), sheen = new THREE.Color(TOK.starlight);
+  mesh(geo, new THREE.MeshStandardMaterial({ map: shape, alphaTest: .5, color: root.clone().lerp(tip, .3), roughness: 1 }), { y: .004, cast: false, merge: false, parent: g });
+  const N = 20, PILE = .036;
+  for (let i = 1; i <= N; i++) {
+    const k = i / N;
+    const m = new THREE.MeshPhysicalMaterial({
+      map: shape, alphaMap: fib, alphaTest: .12 + k * .8, color: root.clone().lerp(tip, .4 + .6 * Math.pow(k, .55)), roughness: 1,
+      sheen: .25 + .45 * k, sheenColor: sheen, sheenRoughness: .5, side: THREE.DoubleSide,
+    });
+    const s = mesh(geo, m, { x: k * k * .006, y: .004 + k * PILE, z: k * k * .004, cast: false, merge: false, parent: g });
+    s.receiveShadow = true;
+  }
+  // tracer stand-in: alpha-tested shells only turn into speckle in a path tracer, so it traces a solid, soft-edged
+  // white plush slab in the same wobbly outline (sheen + a boucle normal map for the pile), and skips the shells.
+  for (const c of g.children) c.userData.ptSkip = true;
+  const outline = new THREE.Shape();
+  for (let i = 0; i <= 96; i++) {
+    const a = i / 96 * Math.PI * 2, e = (.86 + .05 * Math.sin(a * 5 + 1.3) + .035 * Math.sin(a * 11)) * .93;
+    const x = Math.cos(a) * e * 1.3, y = Math.sin(a) * e * .9;
+    i ? outline.lineTo(x, y) : outline.moveTo(x, y);
+  }
+  const slab = new THREE.ExtrudeGeometry(outline, { depth: .012, bevelEnabled: true, bevelThickness: .014, bevelSize: .03, bevelSegments: 4, curveSegments: 4 });
+  slab.rotateX(-Math.PI / 2);
+  const pileN = T.boucleNormalTexture(); pileN.repeat.set(4, 4);
+  const plush = new THREE.MeshPhysicalMaterial({ color: tip, roughness: 1, normalMap: pileN, normalScale: new THREE.Vector2(.8, .8), sheen: .7, sheenColor: sheen, sheenRoughness: .5 });
+  const proxy = new THREE.Mesh(slab, plush); proxy.position.y = .014;
+  g.userData.ptProxy = proxy;
+  return g;
+}
+
+/** A plush swivel tub armchair. A round, low, padded barrel: the back curves around into padded arms (the wall is
+ *  highest at the back and sweeps down toward the front), a rolled rim, a deep puffed round seat cushion and a small
+ *  lumbar pillow, all in cream boucle, on a short swivel: a low round plinth + a column (dark sepia metal). The base
+ *  stays put; `swivel` (the tub, cushions and blanket) turns with the room's idle sway. A fluffy dusk-glow blanket is
+ *  draped over the back rim. Front is +z. Returns { group, swivel }. */
+function makeChair() {
+  const g = new THREE.Group(); g.name = 'chair';
+  const boucle = new THREE.MeshPhysicalMaterial({
+    color: TOK.cream, roughness: .95, normalMap: T.boucleNormalTexture(), normalScale: new THREE.Vector2(.7, .7),
+    sheen: .8, sheenColor: new THREE.Color(TOK.starlight), sheenRoughness: .7, side: THREE.DoubleSide,
+  });
+  const metal = new THREE.MeshStandardMaterial({ color: TOK.sepiaDeep, metalness: .6, roughness: .35 });
+  const o = (p, extra = {}) => ({ cast: true, merge: false, parent: p, ...extra });
+  // ---- swivel base (static): a low round plinth + column ----
+  // the plinth rests ON the rug's pile (top of the fur ≈ .04), so no fibre pokes through it as speckle
+  mesh(new THREE.CylinderGeometry(.24, .26, .028, 40), metal, o(g, { y: .041 + .014 }));
+  mesh(new THREE.CylinderGeometry(.045, .05, .16, 20), metal, o(g, { y: .069 + .08 }));
+  const swivel = new THREE.Group(); swivel.name = 'swivel'; g.add(swivel);
+  mesh(new THREE.CylinderGeometry(.16, .16, .02, 28), metal, o(swivel, { y: .225 }));          // mounting plate
+  // ---- the tub ----
+  const L = Math.PI * 1.36, t0 = Math.PI - L / 2, ro = .43, ri = .31, rim = (ro - ri) / 2, rm = (ro + ri) / 2;
+  const y0 = .26, backH = .84, armH = .6;
+  const hAt = (th) => armH + (backH - armH) * Math.pow(.5 + .5 * Math.cos(th - Math.PI), 1.3);   // high at the back, low at the arms
+  const wall = (r, bulge) => {
+    const geo = new THREE.CylinderGeometry(r, r, 1, 64, 8, true, t0, L), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), s = p.getY(i) + .5, th = Math.atan2(x, z) < 0 ? Math.atan2(x, z) + Math.PI * 2 : Math.atan2(x, z);
+      const k = 1 + bulge * Math.sin(Math.PI * s);
+      p.setXYZ(i, x * k, y0 + s * (hAt(th) - y0), z * k);
+    }
+    geo.computeVertexNormals(); return geo;
+  };
+  mesh(wall(ro, .04), boucle, o(swivel));
+  mesh(wall(ri, -.03), boucle, o(swivel));
+  const rimPts = []; for (let i = 0; i <= 64; i++) { const th = t0 + L * i / 64; rimPts.push(V(rm * Math.sin(th), hAt(th), rm * Math.cos(th))); }
+  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimPts), 96, rim * 1.08, 14, false), boucle, o(swivel));
+  for (const th of [t0, t0 + L]) {                                                               // padded arm fronts
+    const h = hAt(th) - y0;
+    mesh(new THREE.CapsuleGeometry(rim * 1.08, h, 6, 16), boucle, o(swivel, { x: rm * Math.sin(th), y: y0 + h / 2, z: rm * Math.cos(th) }));
+  }
+  mesh(new THREE.CylinderGeometry(ro * 1.02, ro * .94, .09, 48), boucle, o(swivel, { y: y0 - .01 }));   // upholstered bottom
+  // deep, puffed round seat cushion (lathe profile)
+  const prof = [[0, .15], [.12, .148], [.22, .138], [.28, .118], [.302, .085], [.305, .045], [.29, .012], [.25, 0], [0, 0]].map(([x, y]) => new THREE.Vector2(x, y));
+  mesh(new THREE.LatheGeometry(prof, 48), boucle, o(swivel, { y: y0 + .03, z: .03 }));
+  // lumbar pillow leaning on the back
+  const pil = new THREE.SphereGeometry(.15, 24, 16); pil.scale(1.3, .82, .45);
+  mesh(pil, new THREE.MeshPhysicalMaterial({ color: TOK.frost, roughness: .9, sheen: .8, sheenColor: new THREE.Color(TOK.starlight), sheenRoughness: .5 }), o(swivel, { y: y0 + .32, z: -.19, rx: -.22 }));
+  // ---- fluffy blanket draped over the back rim (cylindrical coords around the tub), hanging longer on one side ----
+  const top = backH + rim + .012;
+  const path = (v) => {   // v 0..1 along the blanket → [radius, y]: a short drop inside · over the rim · a long fall outside
+    if (v < .26) { const k = v / .26; return [ri - .03 - (1 - k) * .03, top - (1 - k) * .26]; }
+    if (v < .4) { const k = (v - .26) / .14, a = k * Math.PI; return [rm - Math.cos(a) * (rim + .03), top - .005 + Math.sin(a) * .02]; }
+    const k = (v - .4) / .6; return [ro + .03 + k * .05, top - .02 - k * .5];
+  };
+  const tw = .7, TH0 = Math.PI + .16;                                       // width along the rim; centred a little off the back
+  const bgeo = new THREE.PlaneGeometry(tw, 1, 44, 64), bpos = bgeo.attributes.position, buv = bgeo.attributes.uv;
+  for (let i = 0; i < bpos.count; i++) {
+    const u = buv.getX(i), v0 = 1 - buv.getY(i), x = (u - .5) * tw;
+    const v = v0 < .4 ? v0 : .4 + (v0 - .4) * (.75 + .45 * u);              // diagonal hem: one corner hangs lower
+    const [r0, y0b] = path(v), skirt = v > .4 ? (v - .4) / .6 : 0;
+    const folds = (Math.sin(x * 13 + v * 3 + .6) * .03 + Math.sin(x * 29 + 1.3) * .008) * Math.sqrt(skirt);
+    const r = r0 + (v > .4 ? Math.abs(folds) + .015 * Math.sqrt(skirt) : 0);
+    const th = TH0 + x / r;
+    const y = y0b + (Math.sin(x * 13 + 2) * .02 + Math.sin(x * 31) * .006) * skirt ** 3;
+    bpos.setXYZ(i, r * Math.sin(th), y, r * Math.cos(th));
+  }
+  bgeo.computeVertexNormals();
+  const blanket = new THREE.Group(); blanket.name = 'blanket'; swivel.add(blanket);
+  const bBase = new THREE.Color(TOK.duskGlow).lerp(new THREE.Color(TOK.dusk), .12), bTip = new THREE.Color(TOK.duskGlow).lerp(new THREE.Color(TOK.starlight), .6).multiplyScalar(.9);
+  const clumps = T.rugFibreTexture(256, [3, 4]);                          // sherpa clumps: colour + bump, so the pile reads even in shadow
+  const cloth = new THREE.MeshPhysicalMaterial({ color: bBase.clone().multiplyScalar(1.15), map: clumps, bumpMap: clumps, bumpScale: 2.5, roughness: 1, sheen: 1, sheenColor: new THREE.Color(TOK.starlight), sheenRoughness: .45, side: THREE.DoubleSide });
+  const clothMesh = mesh(bgeo, cloth, o(blanket));
+  const nrm = bgeo.attributes.normal, fluff = T.rugFibreTexture(256, [5, 7]);
+  const sgn = new Float32Array(bpos.count);                                // the side of the cloth that faces away from the tub's axis/rim
+  for (let i = 0; i < bpos.count; i++) { const px = bpos.getX(i), py = bpos.getY(i) - (top - .1), pz = bpos.getZ(i); sgn[i] = Math.sign(nrm.getX(i) * px + nrm.getY(i) * py + nrm.getZ(i) * pz) || 1; }
+  const shells = new THREE.Group(); shells.userData.ptSkip = true; blanket.add(shells);   // the tracer gets the solid sheen cloth only
+  for (let s = 1; s <= 8; s++) {
+    const k = s / 8, sg = bgeo.clone(), q = sg.attributes.position;
+    for (let i = 0; i < q.count; i++) { const d = .0034 * s * sgn[i]; q.setXYZ(i, q.getX(i) + nrm.getX(i) * d, q.getY(i) + nrm.getY(i) * d, q.getZ(i) + nrm.getZ(i) * d); }
+    mesh(sg, new THREE.MeshPhysicalMaterial({ color: bBase.clone().lerp(bTip, k), alphaMap: fluff, alphaTest: .16 + k * .7, roughness: 1, sheen: .6 + .4 * k, sheenColor: new THREE.Color(TOK.starlight), sheenRoughness: .4, side: THREE.DoubleSide }), { cast: false, merge: false, parent: shells });
+  }
+  // tracer stand-in for the cloth: no colour-map clumps (they'd read as noise), a touch brighter (no shells on top)
+  clothMesh.userData.ptSkip = true;
+  clothMesh.userData.ptProxy = new THREE.Mesh(bgeo, new THREE.MeshPhysicalMaterial({ color: bBase.clone().lerp(bTip, .45), roughness: 1, sheen: 1, sheenColor: new THREE.Color(TOK.starlight), sheenRoughness: .4, side: THREE.DoubleSide }));
+  return { group: g, swivel };
 }
 
 // ---------------------------------------------------------------- props
-function makeLantern({ brass, scale = 1, light = true }) {
+function makeLantern({ brass, scale = 1, light = true, motion = { k: 1 } }) {
   const g = new THREE.Group(); g.scale.setScalar(scale);
   const w = .09, h = .16;
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) mesh(new THREE.BoxGeometry(.007, h, .007), brass, { x: x * w / 2, y: h / 2 + .012, z: z * w / 2, parent: g });
@@ -303,23 +538,23 @@ function makeLantern({ brass, scale = 1, light = true }) {
   const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.6, .8) });
   const flame = mesh(new THREE.SphereGeometry(.008, 8, 6), flameMat, { y: .068, cast: false, parent: g, merge: false }); flame.scale.y = 1.9;
   let pl = null;
-  if (light) { pl = new THREE.PointLight(0xffa860, .35, 2.2, 2); pl.position.y = .08; g.add(pl); }
+  if (light) { pl = new THREE.PointLight(0xffa860, .35, 2.2, 2); pl.position.y = .08; pl.userData.baseIntensity = .35; g.add(pl); }
   const ph = rand() * 10;
   return {
     group: g, light: pl,
-    update(dt, t) { const f = .85 + .15 * Math.sin(t * 13 + ph) * Math.sin(t * 7.3 + ph * 2); flame.scale.set(1, 1.9 * f, 1); if (pl) pl.intensity = .35 * f; },
+    update(dt, t) { const f = 1 + (.15 * Math.sin(t * 13 + ph) * Math.sin(t * 7.3 + ph * 2) - .15 + .15) * motion.k; flame.scale.set(1, 1.9 * f, 1); if (pl) pl.intensity = .35 * f; },
   };
 }
 
-function makeCandle() {
+function makeCandle(motion = { k: 1 }) {
   const g = new THREE.Group();
   mesh(new THREE.CylinderGeometry(.04, .038, .085, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0xffb36a, transparent: true, opacity: .45, roughness: .15, side: THREE.DoubleSide, depthWrite: false, emissive: 0x6a2a08, emissiveIntensity: .6 }), { y: .0425, cast: false, receive: false, parent: g, merge: false });
   mesh(new THREE.CylinderGeometry(.034, .034, .06, 20), new THREE.MeshStandardMaterial({ color: 0xf6e7cf, roughness: .5, emissive: 0x5a2a10, emissiveIntensity: .35 }), { y: .03, parent: g, merge: false });
   const flame = mesh(new THREE.SphereGeometry(.009, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 3, .9) }), { y: .078, cast: false, parent: g, merge: false });
-  const light = new THREE.PointLight(0xff9a4a, .9, 3.2, 2); light.position.y = .12; g.add(light);
+  const light = new THREE.PointLight(0xff9a4a, .9, 3.2, 2); light.position.y = .12; light.userData.baseIntensity = .9; g.add(light);
   return {
     group: g, light,
-    update(dt, t) { const f = .82 + .18 * (Math.sin(t * 11) * .5 + Math.sin(t * 17.3) * .3 + Math.sin(t * 5.1) * .2); flame.scale.set(1, 2 * f, 1); light.intensity = .9 * f; },
+    update(dt, t) { const f = 1 + .18 * (Math.sin(t * 11) * .5 + Math.sin(t * 17.3) * .3 + Math.sin(t * 5.1) * .2) * motion.k; flame.scale.set(1, 2 * f, 1); light.intensity = .9 * f; },
   };
 }
 
@@ -382,31 +617,6 @@ function budVaseWithFlowers() {
   return g;
 }
 
-function makeChair({ oak }) {
-  const g = new THREE.Group();
-  const fabric = new THREE.MeshStandardMaterial({ color: 0xe8d9c8, roughness: .95, map: T.fluffTexture({ base: '#efe3d6', repeat: [1, 1] }) });
-  mesh(new RoundedBoxGeometry(.5, .08, .48, 3, .03), fabric, { y: .47, parent: g });
-  mesh(new RoundedBoxGeometry(.5, .5, .07, 3, .03), fabric, { y: .78, z: -.22, rx: -.1, parent: g });
-  for (const [x, z] of [[-.21, -.2], [.21, -.2], [-.21, .2], [.21, .2]]) mesh(new THREE.CylinderGeometry(.018, .014, .44, 8), oak, { x, y: .22, z, parent: g });
-  // knit blanket draped over the backrest: a strip bent along a path (front-hang → over the top → back-hang)
-  const geo = new THREE.PlaneGeometry(.44, 1.1, 18, 40), pos = geo.attributes.position;
-  const path = (v) => { // v: 0..1 along the blanket length → (y, z) in chair space
-    const topY = 1.05, topZ = -.22;
-    if (v < .45) { const k = v / .45; return [topY - (1 - k) * .55, topZ + .07 + Math.sin(k * Math.PI * .5) * .0]; }
-    if (v < .55) { const k = (v - .45) / .1, a = k * Math.PI; return [topY + Math.sin(a) * .04, topZ + .07 - k * .14]; }
-    const k = (v - .55) / .45; return [topY - k * .62, topZ - .07 - k * .03];
-  };
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), v = pos.getY(i) / 1.1 + .5;
-    const [y, z] = path(v);
-    const wr = Math.sin(x * 22 + v * 9) * .012 * Math.min(1, Math.abs(v - .5) * 4);
-    pos.setXYZ(i, x * (1 + Math.abs(v - .5) * .2), y, z + wr);
-  }
-  geo.computeVertexNormals();
-  mesh(geo, new THREE.MeshStandardMaterial({ map: T.knitTexture({ base: '#d9a0a8', repeat: [3, 7] }), roughness: 1, side: THREE.DoubleSide }), { parent: g });
-  return g;
-}
-
 function makeIvy(vines) {
   const g = new THREE.Group();
   const leafTex = T.leafTexture();
@@ -430,24 +640,4 @@ function makeIvy(vines) {
   mats.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = true;
   g.add(im);
   return g;
-}
-
-function makeMotes(reduced) {
-  const N = 140, pos = new Float32Array(N * 3), seed = new Float32Array(N);
-  for (let i = 0; i < N; i++) { pos[i * 3] = -3.5 + rand() * 7; pos[i * 3 + 1] = .3 + rand() * 2.6; pos[i * 3 + 2] = -2.9 + rand() * 4.5; seed[i] = rand() * 100; }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
-  const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uPx: { value: 1 }, uTex: { value: T.glowTexture(64, 3) } },
-    vertexShader: `attribute float seed; uniform float uTime; uniform float uPx; varying float vA;
-      void main(){ vec3 p = position; float t = uTime*0.08 + seed;
-        p += vec3(sin(t*1.3)*0.25, sin(t*0.9+seed)*0.18, cos(t*1.1)*0.25);
-        vec4 mv = modelViewMatrix*vec4(p,1.0); gl_Position = projectionMatrix*mv;
-        vA = 0.35 + 0.65*pow(0.5+0.5*sin(uTime*0.9+seed*3.0), 3.0);
-        gl_PointSize = uPx * (8.0 / -mv.z); }`,
-    fragmentShader: `uniform sampler2D uTex; varying float vA;
-      void main(){ float a = texture2D(uTex, gl_PointCoord).r * vA; gl_FragColor = vec4(vec3(1.5,1.05,0.5)*a*0.8, a); }`,
-  });
-  const points = new THREE.Points(geo, mat); points.frustumCulled = false;
-  return { points, mat, update(dt, t) { if (!reduced) mat.uniforms.uTime.value = t; } };
 }

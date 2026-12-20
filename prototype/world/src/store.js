@@ -1,19 +1,26 @@
-// Shared in-memory store — owned by producer. PROTOTYPE: sample data only, nothing persisted.
+// Shared store — owned by producer. PROTOTYPE: sample data. The planner's slices (tasks, blocks, pad, scratch) persist to
+// localStorage (round 5); `?fresh` in the URL or store.actions.resetPlanner() starts from the sample again.
 const today = new Date(2026, 11, 19); // Sat Dec 19 2026 (local date)
 const d = (m, day, h = 23, min = 59) => new Date(2026 + (m < 11 ? 1 : 0), m, day, h, min).toISOString();
 let seq = 100;
+const dayKey = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+const dk = (offset) => dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset)); // sample day + n
 const id = (p) => `${p}${++seq}`;
+const keyMs = (k) => { const [y, m, dd] = k.split('-').map(Number); return new Date(y, m - 1, dd).getTime(); };
+const wday = (k) => { const [y, m, dd] = k.split('-').map(Number); return new Date(y, m - 1, dd).getDay(); };
+const occursOn = (b, k) => { const bd = b.day || k; if (b.skip?.includes(k)) return false; return bd === k || (b.repeat === 'weekly' && bd < k && wday(bd) === wday(k)); };
 
 const state = {
   today: today.toISOString(),
   user: { name: 'val', hubName: "val's hub" },
   // immediate tasks only — sticky notes (x,y in 0..1 of the board)
   tasks: [
-    { id: 't1', text: 'print EE 180 formula sheet', done: false, color: 'butter', x: .08, y: .12 },
-    { id: 't2', text: 'email TA re: lab checkoff time', done: false, color: 'rose', x: .38, y: .08 },
-    { id: 't3', text: 'oat milk + batteries', done: false, color: 'sage', x: .66, y: .16 },
-    { id: 't4', text: 'sanity-check CS 217 roofline numbers', done: false, color: 'sky', x: .18, y: .5 },
-    { id: 't5', text: 'water the pothos', done: true, doneOnce: true, color: 'lilac', x: .55, y: .52 },
+    // `line` = the notes-pad line that made it (pad-made notes follow their line; board-made notes have none)
+    { id: 't1', text: 'print EE 180 formula sheet', done: false, color: 'butter', x: .08, y: .12, line: 'p1' },
+    { id: 't2', text: 'email TA re: lab checkoff time', done: false, color: 'rose', x: .38, y: .08, line: 'p2' },
+    { id: 't3', text: 'oat milk + batteries', done: false, color: 'sage', x: .66, y: .16, line: 'p3' },
+    { id: 't4', text: 'sanity-check CS 217 roofline numbers', done: false, color: 'sky', x: .18, y: .5, line: 'p4' },
+    { id: 't5', text: 'water the pothos', done: true, doneOnce: true, color: 'lilac', x: .55, y: .52, line: 'p5' },
   ],
   // hard deadlines
   deadlines: [
@@ -24,17 +31,38 @@ const state = {
     { id: 'd5', title: 'CS 217 · Paper review 1', course: 'cs217', due: d(0, 20), kind: 'hw' },
     { id: 'd6', title: 'EE 180 · Midterm', course: 'ee180', due: d(0, 29, 18, 0), kind: 'exam' },
   ],
-  // recommended rough allocation for today (minutes from midnight). kind: deep | class | light | rest | review
-  schedule: [
-    { id: 's1', start: 9 * 60, end: 10 * 60 + 30, label: 'Deep work · EE 180 HW 1', kind: 'deep', course: 'ee180' },
-    { id: 's2', start: 10 * 60 + 30, end: 11 * 60, label: 'Walk + tea', kind: 'rest' },
-    { id: 's3', start: 11 * 60, end: 12 * 60 + 30, label: 'CS 217 reading', kind: 'class', course: 'cs217' },
-    { id: 's4', start: 12 * 60 + 30, end: 13 * 60 + 30, label: 'Lunch', kind: 'rest' },
-    { id: 's5', start: 14 * 60, end: 15 * 60 + 30, label: 'EE 292A synthesis lab', kind: 'deep', course: 'ee292a' },
-    { id: 's6', start: 16 * 60, end: 16 * 60 + 45, label: 'Sticky-note sweep', kind: 'light' },
-    { id: 's7', start: 19 * 60, end: 20 * 60, label: 'Formula sheet review', kind: 'review', course: 'ee180' },
-    { id: 's8', start: 22 * 60 + 30, end: 23 * 60, label: 'Wind down', kind: 'rest' },
+  // recommended rough allocation (minutes from midnight), one array for the whole plan. kind: deep | class | light | rest | review
+  // Every block has a `day` ('YYYY-MM-DD', local). `schedule` (below) is TODAY's slice of it, so hub + ice keep reading
+  // today's blocks exactly as before; the planner's calendar shows the week and moves blocks across days.
+  blocks: [
+    { id: 's1', day: dk(0), start: 9 * 60, end: 10 * 60 + 30, label: 'Deep work · EE 180 HW 1', kind: 'deep', course: 'ee180' },
+    { id: 's2', day: dk(0), start: 10 * 60 + 30, end: 11 * 60, label: 'Walk + tea', kind: 'rest' },
+    { id: 's3', day: dk(0), start: 11 * 60, end: 12 * 60 + 30, label: 'CS 217 reading', kind: 'class', course: 'cs217' },
+    { id: 's4', day: dk(0), start: 12 * 60 + 30, end: 13 * 60 + 30, label: 'Lunch', kind: 'rest' },
+    { id: 's5', day: dk(0), start: 14 * 60, end: 15 * 60 + 30, label: 'EE 292A synthesis lab', kind: 'deep', course: 'ee292a' },
+    { id: 's6', day: dk(0), start: 16 * 60, end: 16 * 60 + 45, label: 'Sticky-note sweep', kind: 'light' },
+    { id: 's7', day: dk(0), start: 19 * 60, end: 20 * 60, label: 'Formula sheet review', kind: 'review', course: 'ee180' },
+    { id: 's8', day: dk(0), start: 22 * 60 + 30, end: 23 * 60, label: 'Wind down', kind: 'rest' },
+    // the rest of the week (sample)
+    { id: 's9', day: dk(1), start: 10 * 60, end: 11 * 60 + 30, label: 'EE 180 HW 1 · problems 1–3', kind: 'deep', course: 'ee180' },
+    { id: 's10', day: dk(1), start: 13 * 60 + 30, end: 14 * 60 + 30, label: 'Laundry + room reset', kind: 'light' },
+    { id: 's11', day: dk(1), start: 16 * 60, end: 17 * 60, label: 'CS 217 paper skim', kind: 'class', course: 'cs217' },
+    { id: 's12', day: dk(1), start: 21 * 60, end: 21 * 60 + 45, label: 'Plan the week', kind: 'review' },
+    { id: 's13', day: dk(2), start: 9 * 60 + 30, end: 10 * 60, label: 'Winter housing form', kind: 'light' },
+    { id: 's14', day: dk(2), start: 10 * 60, end: 12 * 60, label: 'CS 217 Lab 1 · setup', kind: 'deep', course: 'cs217' },
+    { id: 's15', day: dk(2), start: 14 * 60, end: 15 * 60 + 30, label: 'EE 292A Stratus tutorial', kind: 'class', course: 'ee292a' },
+    { id: 's16', day: dk(2), start: 18 * 60, end: 19 * 60, label: 'Run + dinner', kind: 'rest' },
+    { id: 's17', day: dk(3), start: 9 * 60, end: 11 * 60, label: 'EE 180 HW 1 · problems 4–6', kind: 'deep', course: 'ee180' },
+    { id: 's18', day: dk(3), start: 13 * 60, end: 14 * 60, label: 'Formula sheet · pipelining', kind: 'review', course: 'ee180' },
+    { id: 's19', day: dk(3), start: 15 * 60, end: 16 * 60, label: 'Gift shopping', kind: 'light' },
+    { id: 's20', day: dk(4), start: 10 * 60, end: 12 * 60, label: 'CS 217 Lab 1 · roofline', kind: 'deep', course: 'cs217' },
+    { id: 's21', day: dk(4), start: 15 * 60, end: 16 * 60 + 30, label: 'Pack', kind: 'light' },
+    { id: 's22', day: dk(5), start: 11 * 60, end: 12 * 60, label: 'Light review · EE 292A', kind: 'review', course: 'ee292a' },
+    { id: 's23', day: dk(5), start: 18 * 60, end: 21 * 60, label: 'Christmas Eve', kind: 'rest' },
+    { id: 's24', day: dk(6), start: 9 * 60 + 30, end: 11 * 60, label: 'Slow morning', kind: 'rest' },
   ],
+  // today's blocks, incl. weekly-repeating ones (repeat: 'weekly' → same weekday, every week from `day` on)
+  get schedule() { const k = dayKey(now()); return this.blocks.filter((b) => occursOn(b, k)); },
   courses: [
     { id: 'cs217', code: 'CS 217', title: 'Hardware Accelerators for Machine Learning', glass: 'frosted', tint: 'lavender', page: 'classes/cs217/html/cs217_coursepage.html' },
     { id: 'ee180', code: 'EE 180', title: 'Digital Systems Architecture', glass: 'smoked', tint: 'sky', page: 'classes/ee180/html/ee180_coursepage.html' },
@@ -42,6 +70,17 @@ const state = {
   ],
   notes: [],      // notes desk fills: { id, course, title, updated, blocks:[{type,text}] }
   formulas: {},   // notes desk fills: { [courseId]: [{ tag, title, chips, rows:[{name, formula, intuition, application, example, warn}] }] }
+  // Today's notes pad: one line per entry. kind title|text|bullet|check; `task` = the post-it it made; sig/off = sync bookkeeping
+  pad: { lines: [
+    { id: 'p0', kind: 'title', text: 'today' },
+    { id: 'p1', kind: 'check', text: 'print EE 180 formula sheet', task: 't1' },
+    { id: 'p2', kind: 'check', text: 'email TA re: lab checkoff time', task: 't2' },
+    { id: 'p3', kind: 'check', text: 'oat milk + batteries', task: 't3' },
+    { id: 'p4', kind: 'check', text: 'sanity-check CS 217 roofline numbers', task: 't4' },
+    { id: 'p5', kind: 'check', text: 'water the pothos', done: true, task: 't5' },
+  ] },
+  // Scratchpad (Apple Notes mimic) — NOT planner data: never feeds tasks/blocks. html = the note body (first line = title)
+  scratch: { notes: [], openId: null },   // note: { id, html, pinned, created, updated, deleted: null | ms }
   nav: { station: 'hub', sub: null, course: null },
   focus: null,    // { label, minutes, startedAt }
 };
@@ -71,6 +110,64 @@ const actions = {
     state.nav = { station, sub, course };
     emit('nav', { station, sub, course, from });
   },
+  // Schedule blocks. Both emit 'schedule' (today's blocks) once per committed change — never per pointer move.
+  // moveBlock(id, { day?, start?, end? }): omitted `end` keeps the duration; omitted `day` keeps the day. Returns the block.
+  moveBlock(bid, { day, start, end } = {}) {
+    const b = state.blocks.find((x) => x.id === bid); if (!b) return null;
+    const dur = b.end - b.start;
+    if (day && b.day && day !== b.day && b.skip?.length) {   // a weekly series moved by n days: its skipped weeks move with it
+      const n = Math.round((keyMs(day) - keyMs(b.day)) / 864e5);
+      b.skip = b.skip.map((k) => { const d = new Date(keyMs(k)); d.setDate(d.getDate() + n); return dayKey(d); });
+    }
+    if (day) b.day = day;
+    if (start != null) { b.start = Math.max(0, Math.min(24 * 60 - 15, start)); b.end = end != null ? end : b.start + dur; }
+    else if (end != null) b.end = end;
+    b.end = Math.max(b.start + 15, Math.min(24 * 60, b.end));
+    emit('schedule', state.schedule);
+    return b;
+  },
+  resizeBlock(bid, end) { return actions.moveBlock(bid, { end }); },
+  // addBlock(fields): kind deep|class|light|rest|review|blocked|task; optional taskId / deadlineId (a scheduled to-do),
+  // repeat: 'weekly' (shows on that weekday every week from `day` on). fields.id is kept if unused (undo).
+  addBlock(fields = {}) {
+    const b = { kind: 'light', label: '', day: dayKey(now()), start: 9 * 60, end: 10 * 60, ...fields };
+    if (!b.id || state.blocks.some((x) => x.id === b.id)) b.id = id('b');
+    b.start = Math.max(0, Math.min(24 * 60 - 15, b.start)); b.end = Math.max(b.start + 15, Math.min(24 * 60, b.end));
+    state.blocks.push(b); emit('schedule', state.schedule); return b;
+  },
+  updateBlock(bid, patch = {}) { const b = state.blocks.find((x) => x.id === bid); if (!b) return null; const { id: _i, ...rest } = patch; Object.assign(b, rest); emit('schedule', state.schedule); return b; },
+  removeBlock(bid) { const b = state.blocks.find((x) => x.id === bid); if (!b) return null; state.blocks = state.blocks.filter((x) => x !== b); emit('schedule', state.schedule); return b; },
+  // Batched post-it changes (the notes pad): ONE 'tasks' event, then 'task:done' for each first-time completion made by an
+  // update (adds never fire it — a line that was already ticked isn't a new win). add[].id is kept if unused (undo).
+  applyTaskOps({ add = [], update = [], remove = [] } = {}) {
+    const added = [], firsts = [];
+    if (remove.length) { const gone = new Set(remove); state.tasks = state.tasks.filter((t) => !gone.has(t.id)); }
+    for (const u of update) {
+      const t = task(u.id); if (!t) continue;
+      const was = t.done; Object.assign(t, u.patch);
+      if (t.done && !was && !t.doneOnce) { t.doneOnce = true; firsts.push(t); }
+    }
+    for (const a of add) {
+      const t = { done: false, color: 'butter', x: .4, y: .4, ...a };
+      if (!t.id || task(t.id)) t.id = id('t');
+      if (t.done) t.doneOnce = true;
+      state.tasks.push(t); added.push(t);
+    }
+    if (add.length || update.length || remove.length) emit('tasks', state.tasks);
+    for (const t of firsts) emit('task:done', t);
+    return added;
+  },
+  setPad(lines) { state.pad = { lines }; emit('pad', state.pad); },
+  // scratchpad notes
+  scratchSave(note) {
+    const i = state.scratch.notes.findIndex((n) => n.id === note.id);
+    if (i < 0) state.scratch.notes.push(note); else state.scratch.notes[i] = note;
+    emit('scratch', state.scratch); return note;
+  },
+  scratchNew() { const t = Date.now(); return actions.scratchSave({ id: id('n'), html: '', pinned: false, created: t, updated: t, deleted: null }); },
+  scratchOpen(nid) { state.scratch.openId = nid; emit('scratch', state.scratch); },
+  scratchPurge(nid) { state.scratch.notes = state.scratch.notes.filter((n) => n.id !== nid); emit('scratch', state.scratch); },
+  resetPlanner() { try { localStorage.removeItem(SAVE_KEY); } catch { /* private mode */ } },
   startFocus(minutes = 25, label = 'focus') { state.focus = { label, minutes, startedAt: Date.now() }; emit('focus', state.focus); },
   stopFocus() { state.focus = null; emit('focus', null); },
 };
@@ -85,5 +182,25 @@ function now() {
   return base;
 }
 
-export const store = { state, on, emit, actions, now };
+// ---------- persistence (planner slices only; everything else stays sample/in-memory) ----------
+const SAVE_KEY = 'valhub.planner.v1';
+try {
+  if (/[?&]fresh\b/.test(location.search)) localStorage.removeItem(SAVE_KEY);
+  const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+  if (saved && saved.v === 1) {
+    if (Array.isArray(saved.tasks)) state.tasks = saved.tasks;
+    if (Array.isArray(saved.blocks)) state.blocks = saved.blocks;
+    if (saved.pad?.lines) state.pad = saved.pad;
+    if (saved.scratch?.notes) state.scratch = saved.scratch;
+    if (saved.seq > seq) seq = saved.seq;
+  }
+} catch { /* no storage: in-memory only */ }
+let saveTimer = 0;
+const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, seq, tasks: state.tasks, blocks: state.blocks, pad: state.pad, scratch: state.scratch })); } catch { /* full / private */ }
+}, 300); };
+for (const evt of ['tasks', 'schedule', 'pad', 'scratch']) on(evt, save);
+addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, seq, tasks: state.tasks, blocks: state.blocks, pad: state.pad, scratch: state.scratch })); } catch { /* */ } } });
+
+export const store = { state, on, emit, actions, now, dayKey };
 export default store;

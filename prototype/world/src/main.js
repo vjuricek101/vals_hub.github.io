@@ -1,44 +1,72 @@
-// PROTOTYPE — app shell: hash router, nav chrome, panel host + morph transitions, page/ice loading.
-// Routes: #hub · #planner/today|calendar|schedule · #notes/classes|notes|formulas · #outside
+// PROTOTYPE — app shell: hash router, nav chrome, panel host + morph transitions, page/ice/pond loading.
+// Routes: #pond (landing; '#', unknown and #outside land here) · #hub · #planner/today|calendar|schedule ·
+// #notes/classes|notes|formulas. Crossing between the pond and the room is landing.enter/leave (?enter=rise|reflect).
 // Navigation IS the transition: world.go() eases the camera while the new panel morphs out of its station's
 // anchor (world.rectFor) and the old one folds back into its own. Sub-page switches call update(sub) in place.
 import { store } from './store.js';
 import { createWorld, prefersReducedMotion } from './world.js';
+import { createPond } from './pond.js';
+import { createLanding } from './landing.js';
 import hubPage from './pages/hub.js';
-import outsidePage from './world/outside-panel.js';
 
 const reducedMotion = prefersReducedMotion();
 if (reducedMotion) document.documentElement.classList.add('reduced-motion');
+const params = new URLSearchParams(location.search);
 const NAV = {
+  pond: { label: 'Pond', subs: [] },
   hub: { label: 'Hub', subs: [] },
-  planner: { label: 'Planner', subs: ['today', 'calendar', 'schedule'], subLabels: { today: 'Today', calendar: 'Calendar', schedule: 'Schedule' } },
+  planner: { label: 'Planner', subs: ['today', 'calendar', 'schedule', 'scratchpad'], subLabels: { today: 'Today', calendar: 'Calendar', schedule: 'Schedule', scratchpad: 'Scratchpad' } },
   notes: { label: 'Notes', subs: ['classes', 'notes', 'formulas'], subLabels: { classes: 'Classes', notes: 'Notes', formulas: 'Formulas' } },
-  outside: { label: 'Outside', subs: [] },
 };
 const LIGHT = { key: 'moonlight, upper-left (cool)', fill: 'lamp + candle, lower-right (warm)', rim: 'fairy lights' };
 
-// ---------- world + ice ----------
+// ---------- pond + world + landing + ice ----------
 const worldHost = document.getElementById('world');
-const world = createWorld(worldHost, { store, ice: null });
+const pond = createPond({ store, reducedMotion, mode: 'landing' });
+const world = createWorld(worldHost, { store, pond });
+world.tick((dt, now) => pond.step(dt, now));
+let enterMode = params.get('enter') === 'rise' ? 'rise' : 'reflect';   // round 4b: Val picked reflect
 let ice = null, iceModes = [];
+// the skater: on the pond it's "hi ♡" (hi pre-carved, a heart drawn each time the pond opens); inside the room it's
+// the day clock + wins. ?ice=<mode> or a pick in "little settings" pins one meaning everywhere.
+const askedIce = params.get('ice');
+let icePinned = !!askedIce, iceWhere = /^#?(pond)?$/.test(location.hash) ? 'pond' : 'room';
+const iceModeFor = (where) => (where === 'pond' ? 'hello' : 'daywins');
+function iceFor(where) {
+  iceWhere = where;
+  if (!ice || icePinned) return;
+  const m = iceModeFor(where);
+  if (ice.mode !== m) { ice.setMode(m); if (reducedMotion) ice.prime?.(10); }
+}
 const iceReady = (async () => {
-  const mode = new URLSearchParams(location.search).get('ice') || 'daywins';   // default: day clock + wins, so checking a sticky note carves into the shared ice
   try {
     const mod = await import('./ice.js');
-    ice = mod.createIce({ size: 1024, store, mode });
+    ice = mod.createIce({ size: 1024, store, mode: askedIce || iceModeFor(iceWhere) });
     iceModes = mod.MODES || [];
   } catch (e) {
     console.warn('[world] ice.js not available yet — using a local stub.', e?.message || e);
     ice = createIceStub();
-    iceModes = [{ id: 'stub', name: 'placeholder line', meaning: 'the ice desk is still carving the real meanings ✧' }];
+    iceModes = [{ id: 'stub', name: 'placeholder line', meaning: 'placeholder' }];
   }
-  world.setIce(ice);
+  if (reducedMotion) ice.prime?.(14);
+  pond.setIce(ice); window.__ice = ice;   // debug handle, like window.__pond
   world.tick((dt, now) => ice.step(dt, now));
   return ice;
 })();
+const landing = createLanding({
+  host: document.getElementById('pond'), pond, world, store, reducedMotion,
+  getEnter: () => enterMode,
+  setEnter: (m) => {
+    enterMode = m === 'reflect' ? 'reflect' : 'rise';
+    const q = new URLSearchParams(location.search); q.set('enter', enterMode);
+    history.replaceState(history.state, '', `${location.pathname}?${q}${location.hash}`);
+  },
+  iceCtx: { get ice() { return ice; }, get iceModes() { return iceModes; }, iceReady, getIceModes: () => iceModes, onPick: () => { icePinned = true; } },
+});
+
 
 // ---------- pages ----------
-const pageCache = new Map([['hub', Promise.resolve(hubPage)], ['outside', Promise.resolve(outsidePage)]]);
+const pageCache = new Map([['hub', Promise.resolve(hubPage)]]);
 function loadPage(id) {
   if (!pageCache.has(id)) {
     pageCache.set(id, (async () => {
@@ -67,7 +95,7 @@ function placeholderPage(id) {
   return {
     id, subs: n.subs, label: n.label, subLabels: n.subLabels || {},
     mount(el, ctx) {
-      el.innerHTML = `<div class="placeholder glass"><p class="eyebrow">${n.label.toLowerCase()}</p><h2 data-heading tabindex="-1"></h2><p>this corner of the room is still being built ✧<br>the ${n.label.toLowerCase()} desk is working on it right now.</p></div>`;
+      el.innerHTML = `<div class="placeholder glass"><p class="eyebrow">${n.label.toLowerCase()}</p><h2 data-heading tabindex="-1"></h2><p>not built yet</p></div>`;
       const h = el.querySelector('h2');
       const set = (sub) => { h.textContent = (n.subLabels?.[sub] || n.label).toLowerCase(); };
       set(ctx.sub);
@@ -81,7 +109,7 @@ setTimeout(() => { loadPage('planner'); loadPage('notes'); }, 400);
 // ---------- nav chrome ----------
 const navEl = document.getElementById('nav');
 function buildNav() {
-  const groups = ['planner', 'notes', 'outside'].map((id) => {
+  const groups = ['pond', 'planner', 'notes'].map((id) => {
     const n = NAV[id], first = n.subs[0];
     const subs = n.subs.length ? `<ul class="nav-subs">${n.subs.map((s) => `<li><a href="#${id}/${s}" data-station="${id}" data-sub="${s}">${n.subLabels[s]}</a></li>`).join('')}</ul>` : '';
     return `<li class="nav-group" data-group="${id}"><a class="nav-main" href="#${id}${first ? '/' + first : ''}" data-station="${id}">${n.label}</a>${subs}</li>`;
@@ -104,7 +132,7 @@ function markNav(station, sub) {
 // ---------- router ----------
 function parse(hash) {
   const [rawSt, rawSub] = (hash || '').replace(/^#\/?/, '').split('/');
-  const station = NAV[rawSt] ? rawSt : 'hub';
+  const station = rawSt === 'outside' ? 'pond' : NAV[rawSt] ? rawSt : 'pond';
   const subs = NAV[station].subs;
   const sub = subs.length ? (subs.includes(rawSub) ? rawSub : subs[0]) : null;
   return { station, sub };
@@ -112,7 +140,7 @@ function parse(hash) {
 
 const panelsEl = document.getElementById('panels');
 let current = null;   // { station, sub, el, handle, page }
-let navSeq = 0, booted = false;
+let navSeq = 0, booted = false, view = null;   // view: 'pond' | 'room' (what is showing / becoming shown)
 
 function ctxFor(station, sub) {
   return {
@@ -161,7 +189,7 @@ function morphOut(el, to, done) {
       el.style.transform = `translate(${to.left - r.left}px, ${to.top - r.top}px) scale(${Math.max(.08, to.width / r.width)}, ${Math.max(.08, to.height / r.height)})`;
     }
   }
-  setTimeout(done, reducedMotion ? 220 : 900);
+  setTimeout(done, reducedMotion ? 220 : 320);   // round 7: matches the .3s fold-out (was 900)
 }
 
 async function route() {
@@ -187,31 +215,60 @@ async function route() {
 
   const token = ++navSeq;
   const first = !booted; booted = true;   // NOT "!current": current is null mid-burst, which isn't the first load
+  // fromPond comes from the landing itself, not from the last route: a second route that lands while the first is
+  // still loading its page (landing not yet crossing) must still cross from the pond
+  const fromPond = !first && landing.shown, toPond = station === 'pond';
+  if (!first && toPond && fromPond) { view = 'pond'; store.actions.setNav(station, sub); markNav(station, sub); return; }       // e.g. '#' → '#pond'
+  view = toPond ? 'pond' : 'room';
   store.actions.setNav(station, sub); markNav(station, sub);
-  const destRect = first ? null : world.rectFor(station);     // where the new panel grows from (current view)
+  const rise = enterMode === 'rise' && !reducedMotion;
+  const destRect = first || fromPond || toPond ? null : world.rectFor(station);   // where the new panel grows from (current view)
 
-  if (current) {                                           // old panel folds back into its station
+  if (current) {                                           // old panel folds back into its station (or just fades)
     const old = current; current = null;
     const kill = () => { try { old.handle?.unmount?.(); } catch (e) { console.error(e); } old.el.remove(); };
     if (performance.now() < old.settleAt) { closeMenus(old.el); kill(); }   // still animating in: just drop it, don't fold
-    else morphOut(old.el, world.rectFor(old.station), kill);
+    else morphOut(old.el, toPond && !rise ? null : world.rectFor(old.station), kill);
   }
-  world.go(station, { instant: first });
 
-  const page = await loadPage(station);
+  if (toPond) {
+    iceFor('pond');                                         // the pond opens: "hi" is there, a fresh heart starts
+    if (first) landing.showInstant();
+    else { const ok = await landing.leave({ mode: enterMode }); if (!ok || token !== navSeq) return; }
+    if (token !== navSeq) return;
+    if (first || !landing.el.contains(document.activeElement)) landing.heading.focus({ preventScroll: true });
+    return;
+  }
+
+  const pagePromise = loadPage(station);
+  if (first) { landing.hideInstant(); world.go(station, { instant: true }); iceFor('room'); }
+  else if (!fromPond) world.go(station);
+
+  const page = await pagePromise;
   if (token !== navSeq) return;                            // user navigated again while loading
-  // defer the mount a frame (or 60 ms if rAF is throttled) so a burst of hash changes only mounts the last page
-  await new Promise((res) => { let done = false; const go = () => { if (!done) { done = true; res(); } }; requestAnimationFrame(go); setTimeout(go, 60); });
-  if (token !== navSeq) return;
+  if (!fromPond) {
+    // defer the mount a frame (or 60 ms if rAF is throttled) so a burst of hash changes only mounts the last page
+    await new Promise((res) => { let done = false; const go = () => { if (!done) { done = true; res(); } }; requestAnimationFrame(go); setTimeout(go, 60); });
+    if (token !== navSeq) return;
+  }
   const el = document.createElement('section');
   el.className = 'panel'; el.dataset.station = station;
   el.setAttribute('aria-label', NAV[station].label === 'Hub' ? "val's hub" : NAV[station].label);
   const body = document.createElement('div'); body.className = 'panel-body'; el.appendChild(body);
   panelsEl.appendChild(el);
   let handle = null;
+  // from the pond the page mounts NOW, invisible, while the opaque pond still hides the cost; it's revealed later
   try { handle = page.mount(body, ctxFor(station, sub)); } catch (e) { console.error(e); body.innerHTML = '<p class="placeholder glass">something tripped here — see the console.</p>'; }
-  current = { station, sub, el, handle, page, settleAt: performance.now() + (first || reducedMotion ? 0 : 700) };
-  if (first) { el.classList.add('is-in'); } else { morphIn(el, destRect); }
+  current = { station, sub, el, handle, page, settleAt: fromPond ? Infinity : performance.now() + (first || reducedMotion ? 0 : 420) };
+  if (fromPond) {
+    el.inert = true;
+    const ok = await landing.enter(station, { mode: enterMode, origin: landing.takeOrigin() });
+    if (!ok || token !== navSeq) return;                   // superseded: the next route drops this panel (settleAt = ∞)
+    iceFor('room');                                         // the pond is hidden now: the skater goes back to the day clock
+    el.inert = false; current.settleAt = performance.now() + (reducedMotion ? 0 : 420);
+    if (rise) morphIn(el, world.rectFor(station)); else requestAnimationFrame(() => el.classList.add('is-in'));
+  } else if (first) el.classList.add('is-in');
+  else morphIn(el, destRect);
   focusHeading(el);
 }
 
@@ -219,10 +276,13 @@ window.addEventListener('hashchange', route);
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
   const t = e.target;
-  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) { t.blur(); return; }
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) { e.preventDefault(); t.blur(); return; }   // first Esc only leaves the text (also keeps a full-screen dialog open)
   if (document.querySelector('.panel dialog[open]')) return;
-  if (parse(location.hash).station !== 'hub') location.hash = '#hub';
+  const st = parse(location.hash).station;
+  if (st !== 'hub' && st !== 'pond') location.hash = '#hub';   // on the pond, Esc does nothing
 });
+// skip link: focus the current view's heading (its href would otherwise be routed as a hash)
+document.querySelector('.skip')?.addEventListener('click', (e) => { e.preventDefault(); if (view === 'pond') landing.heading.focus(); else if (current) focusHeading(current.el); });
 route();
 
 // ---------- ice stub (only when src/ice.js is missing) ----------
@@ -248,4 +308,5 @@ function createIceStub() {
     setMode() {}, dispose() {},
   };
 }
-export { world, store, iceReady };
+export { world, store, iceReady, pond, landing };
+window.__pond = pond;

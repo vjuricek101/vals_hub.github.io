@@ -19,6 +19,17 @@ a { color: inherit; }
   background: rgba(12, 20, 48, .62); border: 1px solid rgba(255, 243, 210, .18); box-shadow: var(--shadow-1);
 }
 .world-tip.on { opacity: 1; }
+/* round 5: keyboard links to the room's things (easel, notepad, calendar, bookcase, window), laid over their
+   projected rects on the hub. Invisible until focused; never catch the pointer (the canvas picks those). */
+.room-spots { position: absolute; inset: 0; pointer-events: none; }
+.room-spot { position: absolute; left: 0; top: 0; display: block; border-radius: 14px; outline: none; text-decoration: none; }
+.room-spot-label {
+  position: absolute; left: 50%; top: 100%; transform: translate(-50%, 8px); white-space: nowrap; opacity: 0;
+  padding: 5px 11px; border-radius: 999px; font: 600 13px/1.2 var(--font-ui); color: var(--starlight);
+  background: rgba(12, 20, 48, .78); border: 1px solid rgba(255, 243, 210, .22); box-shadow: var(--shadow-1);
+}
+.room-spot:focus-visible { box-shadow: 0 0 0 2px var(--lantern), 0 0 22px rgba(245, 196, 106, .45); }
+.room-spot:focus-visible .room-spot-label { opacity: 1; }
 
 /* ---------- nav chrome ---------- */
 .chrome {
@@ -26,6 +37,9 @@ a { color: inherit; }
   display: flex; align-items: center; justify-content: space-between; gap: 12px; pointer-events: none;
 }
 .chrome > * { pointer-events: auto; }
+/* round 4f: no top bar on the landing — the pond is the whole page. It fades in once you're inside. */
+.chrome { transition: opacity .45s ease, visibility .45s; }
+:root[data-station="pond"] .chrome { opacity: 0; visibility: hidden; }
 .wordmark {
   font: 600 28px/1 var(--font-hand); color: var(--starlight); text-decoration: none; letter-spacing: .01em; white-space: nowrap;
   padding: 6px 14px 8px; border-radius: 999px; text-shadow: 0 0 18px rgba(245, 196, 106, .45);
@@ -58,15 +72,18 @@ a { color: inherit; }
 .panels { position: fixed; inset: 0; z-index: 10; pointer-events: none; outline: none; }
 .panel {
   position: absolute; pointer-events: auto; opacity: 0; will-change: transform, opacity;
-  transition: transform 1.15s var(--ease-camera), opacity .55s ease .4s;
+  transition: transform .42s var(--ease-camera), opacity .2s ease .05s;   /* round 7: fast switching (was 1.15s, fade .55s after .4s) */
 }
 .panel.is-in { opacity: 1; }
-.panel.is-out { opacity: 0; pointer-events: none; transition: transform .85s var(--ease-camera), opacity .35s ease; }
+.panel.is-out { opacity: 0; pointer-events: none; transition: transform .3s var(--ease-camera), opacity .16s ease; }
 .panel-body { position: relative; width: 100%; height: 100%; overflow: auto; overscroll-behavior: contain; }
 .panel[data-station="planner"] { top: 76px; right: 20px; bottom: 20px; width: min(56vw, 880px); }
 .panel[data-station="notes"] { top: 76px; left: 20px; bottom: 20px; width: min(56vw, 880px); }
 /* formula sheets need the full width so the 4-column table reads across rows (study-guide rule); the room frames it */
-[data-sub="formulas"] .panel[data-station="notes"] { width: min(calc(100vw - 40px), 1400px); transition: width .6s var(--ease-camera); }
+[data-sub="formulas"] .panel[data-station="notes"],
+[data-sub="notes"] .panel[data-station="notes"] { width: min(calc(100vw - 40px), 1400px); transition: width .42s var(--ease-camera), transform .42s var(--ease-camera), opacity .2s ease .05s; }
+[data-sub="formulas"] .panel.is-out[data-station="notes"],
+[data-sub="notes"] .panel.is-out[data-station="notes"] { transition: transform .3s var(--ease-camera), opacity .16s ease; }   /* round 7: keep the fast morph (QA #8) */
 [data-sub="formulas"] .panels::before { background: rgba(6, 10, 24, .45); }
 .panel[data-station="hub"] { inset: 0; pointer-events: none; }
 .panel[data-station="hub"] .panel-body { overflow: visible; }
@@ -176,3 +193,41 @@ a { color: inherit; }
 .reduced-motion .panel, .reduced-motion .panel.is-out { transition: opacity .2s ease; transform: none !important; }
 /* headings receive programmatic focus on navigation (for screen readers); they aren't controls, so no ring */
 .panel [tabindex="-1"]:focus { outline: none; }
+
+/* ---------- round 4: the moon pond (landing) — ported from R2-A ---------- */
+.pond { position: fixed; inset: 0; z-index: 5; overflow: hidden; background: var(--night-1); will-change: opacity, transform; }
+.pond.is-off { visibility: hidden; pointer-events: none; }
+.pond-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.pond-edge { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(130% 110% at 50% 54%, transparent 58%, rgba(6, 10, 24, .5)); }
+/* round 4c: the greeting block is gone (the ice floe says hi); the h1 stays for screen readers + the focus target */
+.pond-hint { position: absolute; left: 50%; bottom: max(var(--rink-b, 16px), env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 3; margin: 0;
+  font: 500 12px/1 var(--font-ui); letter-spacing: .06em; color: rgba(251, 231, 181, .78); pointer-events: none; white-space: nowrap;
+  padding: 5px 12px 5px 5px; border-radius: 999px; background: rgba(6, 10, 24, .55); box-shadow: 0 0 18px 6px rgba(6, 10, 24, .35); }   /* round 7b: on the ice above the boards, in a soft dark pill */
+.pond-hint kbd { font: 600 11px/1 var(--font-ui); letter-spacing: .08em; padding: 3px 7px; margin-right: 6px; border-radius: 6px;
+  color: var(--starlight); border: 1px solid rgba(255, 243, 210, .28); background: rgba(12, 20, 48, .4); }
+@media (pointer: coarse) { .pond-hint { display: none; } }   /* phones: tap a door tag instead */
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+.pond-hello { margin: 0; font: 600 clamp(60px, 7.4vw, 112px)/.9 var(--font-hand); color: var(--starlight); white-space: nowrap;
+  text-shadow: 0 0 30px rgba(245, 196, 106, .4), 0 2px 16px rgba(6, 10, 24, .45); pointer-events: auto; outline: none; }
+/* doors: real links riding floaters; the sprite is on the canvas, the tag is DOM */
+.pond-doors .fl { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; will-change: transform; --s: 60px; }
+/* the link IS the tag (its own box + focus ring sit on the visible tag); the sprite's round hit area is a child of it */
+.pond-doors .tag { position: absolute; left: calc(var(--s) * .34); top: calc(var(--s) * .30); transform-origin: 8.5px 50%; display: block;
+  text-decoration: none; outline: none; -webkit-tap-highlight-color: transparent;
+  padding: 6px 11px 6px 17px; border-radius: 3px 9px 9px 3px; white-space: nowrap; background: var(--cream); color: var(--sepia-deep);
+  font: 700 13px/1 var(--font-ui); letter-spacing: .06em;
+  box-shadow: 0 0 0 1px rgba(245, 196, 106, .55), 0 4px 14px rgba(6, 10, 24, .45), 0 0 18px rgba(245, 196, 106, .2); transition: box-shadow .3s; }
+.pond-doors .tag::after { content: ""; position: absolute; inset: -9px -4px; }   /* ≥ 44 px tall touch target, same look */
+.pond-doors .hit { position: absolute; left: calc(var(--s) * -.84); top: calc(var(--s) * -.8); width: var(--s); height: var(--s); border-radius: 50%; }
+.pond-doors .tag::before { content: ""; position: absolute; left: 6px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%;
+  background: var(--night-1); box-shadow: inset 0 0 0 1px rgba(58, 51, 47, .6); }
+.pond-doors .tag:hover, .pond-doors .tag:focus-visible { box-shadow: 0 0 0 2px var(--lantern), 0 4px 14px rgba(6, 10, 24, .45), 0 0 28px rgba(245, 196, 106, .6); }
+.pond-doors .tag:focus-visible { outline: 2px solid var(--starlight); outline-offset: 3px; }
+.pond.is-tall .pond-hello { font-size: clamp(54px, 15vw, 76px); }
+/* the ripple that swallows the screen (reflect crossing) */
+.ripple-rings { position: fixed; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; }
+.ripple-ring { position: absolute; width: 100px; height: 100px; border-radius: 50%; will-change: transform, opacity;
+  border: 2px solid rgba(251, 231, 181, .85); box-shadow: 0 0 22px rgba(245, 196, 106, .45), inset 0 0 22px rgba(245, 196, 106, .3); }
+/* chrome over the pond: lighter pill so the water shows */
+[data-station="pond"] .wordmark[aria-current] { background: none; }
+@media (prefers-reduced-motion: reduce) { .pond-doors .tag { transition: none; } }

@@ -6,6 +6,25 @@
 // Moves ease along a gentle curve: inside↔inside is a quadratic Bézier bowed toward the room centre; crossing the
 // window threads a Catmull-Rom spline through two waypoints either side of the glass. Reduced motion → instant cut
 // under a short CSS veil crossfade, every pending step guarded by a navigation token (no racing timeouts).
+//
+// Round 5 — path tracing (src/world/rt.js). When the camera has rested at a room station for ~0.5 s, the room is
+// progressively path-traced and the blend pass (right after the RenderPass, so bloom / tone map / grain apply to
+// both) crossfades raster → traced. Before it starts, everything that sways eases to its rest pose (`still`), so
+// the traced snapshot and the live raster agree. Any camera move, resize or nav drops straight back to raster.
+// ?rt=0, reduced motion and coarse-pointer / small screens keep it off (?rt=1 forces it on).
+//
+// Round 4 — the moon pond. Station 'pond' is a TOP-DOWN pose straight above the 3D pond, framed so the pond's
+// rectangle (viewport aspect) exactly fills the screen with screen-up = far side (−z) — the same frame as the DOM
+// landing. Leaving it ("rise") lifts off the ice while the view turns half a revolution (the up vector swings
+// from −z through ±x to +z), then pitches toward the lit window and glides in through the glass. The camera's
+// "hand-off" factor h (1 at the top-down pose) fades out everything the DOM pond doesn't have: bloom, vignette,
+// snow, pointer parallax and FOV breathing; the pond material undoes ACES, so at h = 1 the 3D frame equals the canvas.
+//
+// Round 7 — going OUT is a flight again (round 3's forward-facing swoop, longer): from the room it threads the left
+// pane, climbs over the night city looking where it's going (a slight bank into the left turn, a FOV punch at speed),
+// then glides down and pitches to look straight at the courtyard rink, the up vector easing to −z on the way, so it
+// lands exactly on the top-down pose. The rink's buildings/boards/lamps are real geometry there (outside.setRink).
+// Going in from the pond stays "reflect" (landing.js). Esc / a click → skip(): the flight jumps to its last frame.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -16,22 +35,34 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildRoom, ROOM } from './world/room.js';
 import { buildOutside, nightEnvScene, POND } from './world/outside.js';
+import { buildFacade } from './world/facade.js';
+import { SCENE } from './pond.js';
 
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 // d = desktop / landscape, m = portrait phone (panel sits in the lower ~58%, so the subject is shifted up)
 export const STATIONS = {
-  hub: { d: { p: [.15, 1.74, 2.5], t: [-.5, 1.45, -3], fov: 50, s: [0, -.02] }, m: { p: [-.35, 1.7, 3.25], t: [-.6, 1.55, -3], fov: 68, s: [0, .1] } },
-  planner: { d: { p: [-.95, 1.72, -.25], t: [.95, .95, -2.65], fov: 46, s: [-.42, 0] }, m: { p: [.15, 2.0, .45], t: [.8, .95, -2.6], fov: 62, s: [0, .52] } },
-  notes: { d: { p: [-2.3, 1.55, -.3], t: [-2.95, 1.25, -2.85], fov: 46, s: [.42, 0] }, m: { p: [-2.75, 1.6, .55], t: [-3.15, 1.3, -2.8], fov: 60, s: [0, .52] } },
-  outside: { d: { p: [POND.x, 21, POND.z + 10.5], t: [POND.x, POND.y, POND.z - .5], fov: 48, s: [.14, .02] }, m: { p: [POND.x, 30, POND.z + 16], t: [POND.x, POND.y, POND.z - 1], fov: 62, s: [0, .42] } },
+  // round 5: the hub is a close establishing shot of the desk under the big window (+ the easel and calendar), not the whole room
+  hub: { d: { p: [-.25, 1.66, 1.35], t: [-.25, 1.42, -3], fov: 46, fitW: 5.9, s: [0, .1] }, m: { p: [-.25, 1.62, 2.35], t: [-.25, 1.55, -3], fov: 64, fitW: 3.9, s: [0, .12] } },   // centred on the window + desk (x = -.25)
+  planner: { d: { p: [-1.75, 1.78, -.55], t: [.25, .92, -2.75], fov: 46, s: [-.42, 0] }, m: { p: [-.3, 2.05, .3], t: [-.05, .95, -2.7], fov: 62, s: [0, .52] } },
+  notes: { d: { p: [-1.75, 1.55, -.3], t: [-2.45, 1.3, -2.85], fov: 46, s: [.42, 0] }, m: { p: [-2.2, 1.6, .55], t: [-2.5, 1.3, -2.8], fov: 60, s: [0, .52] } },
+  outside: { d: { p: [POND.x, POND.y + 25, POND.z + 10.5], t: [POND.x, POND.y, POND.z - .5], fov: 48, s: [.14, .02] }, m: { p: [POND.x, POND.y + 34, POND.z + 16], t: [POND.x, POND.y, POND.z - 1], fov: 62, s: [0, .42] } },
 };
-const WIN_IN = new THREE.Vector3(-.6, 1.85, -2.2), WIN_OUT = new THREE.Vector3(-.6, 1.55, -5.2);
-const ROOM_MID = new THREE.Vector3(.2, 1.8, .9);
+const WIN_IN = new THREE.Vector3(-1.0, 1.85, -2.2), WIN_OUT = new THREE.Vector3(-1.0, 1.6, -5.4);   // left pane: clear of the mullion + tulle
+const UP = new THREE.Vector3(0, 1, 0), UP_POND = new THREE.Vector3(0, 0, -1), POND_FOV = SCENE.fov;
+const ROOM_MID = new THREE.Vector3(-.25, 1.8, .9);
 /** prefers-reduced-motion, or ?reduced in the URL (prototype debug switch for verifying the reduced path). */
 export const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).has('reduced');
 const easeInOut = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** path tracing wanted? OPT-IN ONLY (?rt=1), never under reduced motion. Measured on Val's Mac (round 6): ~9–12
+ *  samples/s at 40–50 % resolution, so a clean frame (≥ 96 samples) can't be reached in the 4 s budget and the traced
+ *  frame at what it can reach is grainier and darker than the raster room. The raster renderer is the default. */
+export function rtWanted(reduced) {
+  const q = new URLSearchParams(location.search).get('rt');
+  return q === '1' && !reduced;
+}
 
-export function createWorld(host, { store, ice } = {}) {
+export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   const reduced = prefersReducedMotion();
   // ---------- renderer ----------
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false });
@@ -44,7 +75,7 @@ export function createWorld(host, { store, ice } = {}) {
   host.appendChild(canvas);
 
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#060a18');
-  const camera = new THREE.PerspectiveCamera(50, 1, .03, 1500);
+  const camera = new THREE.PerspectiveCamera(50, 1, .03, 6000);   // far: the city runs ~3 km out to the horizon
 
   // ---------- environment ----------
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -53,10 +84,11 @@ export function createWorld(host, { store, ice } = {}) {
   const nightEnv = pmrem.fromScene(nightEnvScene(), .02).texture;
 
   // ---------- content ----------
-  const room = buildRoom({ reduced });
+  const room = buildRoom({ reduced, store });
   const outside = buildOutside({ reduced });
-  scene.add(room.root, outside.group);
-  outside.iceMat.envMap = nightEnv;
+  const facade = buildFacade();
+  scene.add(room.root, outside.group, facade.group);
+  void nightEnv;
 
   // ---------- lights (key = moon upper-left through the window, fill = lamp + candle, rim = fairy lights) ----------
   const moon = new THREE.DirectionalLight(0xa9bcff, 1.25);
@@ -80,11 +112,12 @@ export function createWorld(host, { store, ice } = {}) {
     notes: new THREE.Box3().setFromObject(room.anchors.shelf),
     outside: new THREE.Box3().setFromObject(outside.anchors.pond),
   };
-  const pickBoxes = [
-    { box: new THREE.Box3(new THREE.Vector3(-.5, 0, -3.1), new THREE.Vector3(2.4, 2.2, -2.1)), hash: '#planner/today', label: 'planner ✎' },
-    { box: new THREE.Box3(new THREE.Vector3(-3.9, 0, -3.1), new THREE.Vector3(-2.45, 2.45, -2.55)), hash: '#notes/classes', label: 'course notes ✦' },
-    { box: new THREE.Box3(new THREE.Vector3(ROOM.win.x0, ROOM.win.y0 + .05, -3.2), new THREE.Vector3(ROOM.win.x1, ROOM.win.y1, -3.0)), hash: '#outside', label: 'go outside ❄' },
-  ];
+  // pick targets = the room's spots (easel, notepad, calendar, bookcase, window) + the desk as a whole. Boxes are taken
+  // BEFORE mergeStatic (it removes the merged source meshes from the tree). Order = keyboard order of the spot links.
+  const SPOT_ORDER = ['easel', 'notepad', 'calendar', 'bookcase', 'window'];
+  const pickBoxes = SPOT_ORDER.filter((k) => room.spots[k]).map((k) => ({ id: k, ...room.spots[k], box: new THREE.Box3().setFromObject(room.spots[k].obj) }));
+  pickBoxes.find((p) => p.id === 'window')?.box.expandByVector(new THREE.Vector3(0, 0, .1));
+  pickBoxes.push({ id: 'desk', box: new THREE.Box3().setFromObject(room.anchors.desk).expandByVector(new THREE.Vector3(0, .06, 0)), hash: '#planner/today', label: 'planner ✎', noLink: true });
   mergeStatic(room.root);
 
   // ---------- cohesion echo: a done sticky note → the window flares gold (the pond's glint) + the fairy lights shimmer.
@@ -108,7 +141,13 @@ export function createWorld(host, { store, ice } = {}) {
 
   // ---------- pond visibility (skip ice texture uploads when it can't be seen) ----------
   const frustum = new THREE.Frustum(), _pm = new THREE.Matrix4();
-  const pondPts = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => new THREE.Vector3(POND.x + a * POND.size / 2, POND.y, POND.z + b * POND.size / 2));
+  let pondPts = [];
+  function refreshPondBounds() {
+    const { w, d } = outside.dims; outside.anchors.pond.updateMatrixWorld(true);
+    anchorBoxes.outside.setFromObject(outside.anchors.pond); anchorBoxes.pond = anchorBoxes.outside;
+    pondPts = [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => new THREE.Vector3(POND.x + a * w / 2, POND.y, POND.z + b * d / 2));
+  }
+  refreshPondBounds();
   function pondVisible() {
     camera.updateMatrixWorld();
     _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(_pm);
@@ -121,17 +160,32 @@ export function createWorld(host, { store, ice } = {}) {
   const rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .62, .55, .95);
+  // raster → path-traced crossfade (weight = fade × traced alpha; alpha 0 where rays left through the window)
+  const ptBlend = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, tPT: { value: null }, uFade: { value: 0 }, uGain: { value: 1 }, uPremul: { value: 0 }, uDebug: { value: 0 } },   // uDebug 1 = traced only, 2 = traced alpha
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform sampler2D tPT; uniform float uFade; uniform float uGain; uniform float uPremul; uniform float uDebug; varying vec2 vUv;
+      void main(){ vec4 r = texture2D(tDiffuse, vUv);
+        if (uFade <= 0.0) { gl_FragColor = r; return; }
+        vec4 p = texture2D(tPT, vUv);
+        if (uDebug > 1.5) { gl_FragColor = vec4(vec3(p.a), 1.0); return; }
+        if (uDebug > 0.5) { gl_FragColor = vec4(p.rgb * uGain, 1.0); return; }
+        float pa = clamp(p.a, 0.0, 1.0), a = uFade * pa;   // escaped rays (window) → alpha 0: the live raster shows there
+        vec3 pc = uPremul > 0.5 ? p.rgb : p.rgb * pa;
+        gl_FragColor = vec4(r.rgb * (1.0 - a) + pc * uGain * uFade, r.a); }`,
+  });
+  ptBlend.uniforms.tPT.value = new THREE.DataTexture(new Uint8Array(4), 1, 1); ptBlend.uniforms.tPT.value.needsUpdate = true;
+  composer.addPass(ptBlend);
+  const BLOOM = .62, bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), BLOOM, .55, .95);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  // vignette only. (The animated film-grain noise was removed in round 6: it made the room shimmer at rest.)
   const grain = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uAspect: { value: 1 } },
+    uniforms: { tDiffuse: { value: null }, uAspect: { value: 1 }, uVig: { value: 1 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; uniform float uAspect; varying vec2 vUv;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uTime) * 43758.5453); }
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uAspect; uniform float uVig; varying vec2 vUv;
       void main(){ vec4 c = texture2D(tDiffuse, vUv); vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0);
-        float v = smoothstep(1.15, 0.35, length(q)); c.rgb *= mix(0.62, 1.0, v);
-        c.rgb += (h(vUv * 913.0) - 0.5) * 0.025; gl_FragColor = c; }`,
+        float v = smoothstep(1.15, 0.35, length(q)); c.rgb *= mix(1.0, mix(0.62, 1.0, v), uVig); gl_FragColor = c; }`,
   });
   composer.addPass(grain);
 
@@ -141,20 +195,41 @@ export function createWorld(host, { store, ice } = {}) {
     const r = host.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height);
     portrait = W / H < .85;
     renderer.setSize(W, H, false); composer.setPixelRatio(pr); composer.setSize(W, H);
+    sinceResize = 0; tracer?.stop();
     bloom.resolution.set(W * pr / 2, H * pr / 2);
     grain.uniforms.uAspect.value = W / H;
     camera.aspect = W / H;
     const px = pr * Math.min(1.4, Math.max(.7, H / 900));
-    for (const m of [outside.group.userData.snowMat, outside.group.userData.starMat]) if (m) m.uniforms.uPx.value = px;
+    for (const m of [outside.group.userData.snowMat, outside.group.userData.starMat, ...(outside.group.userData.cityPoints || [])]) if (m) m.uniforms.uPx.value = px;
     room.root.traverse((o) => { if (o.isPoints && o.material.uniforms?.uPx) o.material.uniforms.uPx.value = px; });
     if (!anim) Object.assign(cur, viewFor(station)); // re-frame for the new aspect
+    spotsDirty = true;
     invalidate();
   }
   const ro = new ResizeObserver(resize);
 
   // ---------- camera rig ----------
-  const viewFor = (s) => { const d = (STATIONS[s] || STATIONS.hub)[portrait ? 'm' : 'd']; return { p: v3(d.p), t: v3(d.t), fov: d.fov, s: new THREE.Vector2(d.s[0], d.s[1]) }; };
-  let station = 'hub', anim = null, seq = 0;
+  const viewFor = (s) => {
+    if (s === 'pond') return pondView();
+    const d = (STATIONS[s] || STATIONS.hub)[portrait ? 'm' : 'd'];
+    // fitW: widen the FOV on narrow aspects so fitW metres (measured at the target's depth) always fit across
+    const fov = d.fitW ? Math.max(d.fov, THREE.MathUtils.radToDeg(2 * Math.atan(d.fitW / 2 / (Math.abs(d.p[2] - d.t[2]) * camera.aspect)))) : d.fov;
+    return { p: v3(d.p), t: v3(d.t), fov, s: new THREE.Vector2(d.s[0], d.s[1]), up: UP.clone() };
+  };
+  /** straight down at the pond; vertical FOV spans exactly its depth (canvas height), so width matches too (same aspect) */
+  function pondView() {
+    const hgt = (outside.dims.d / 2) / Math.tan(THREE.MathUtils.degToRad(POND_FOV / 2));
+    return { p: new THREE.Vector3(POND.x, POND.y + hgt, POND.z), t: new THREE.Vector3(POND.x, POND.y, POND.z), fov: POND_FOV, s: new THREE.Vector2(0, 0), up: UP_POND.clone() };
+  }
+  /** rise up-vector: half a turn about the vertical while looking down (−z → ±x → +z), then blend to +y as it pitches */
+  const _uh = new THREE.Vector3();
+  function riseUp(k, out) {
+    const phi = Math.PI * smooth01(0, .5, k), w = smooth01(.3, .66, k);
+    _uh.set(-Math.sin(phi), 0, -Math.cos(phi));
+    return out.copy(_uh).multiplyScalar(1 - w).addScaledVector(UP, w).normalize();
+  }
+  let station = 'hub', anim = null, seq = 0, covered = false, hand = 0, pond$ = pond0;
+  let tracer = null, still = 1, restT = 0, sinceResize = 0;   // path tracing: the tracer, motion factor (1 live → 0 rest pose), rest timer
   const cur = viewFor('hub');
   const isOut = (p) => p.z < ROOM.glassZ;
   const ptr = { x: 0, y: 0, sx: 0, sy: 0 };
@@ -162,36 +237,45 @@ export function createWorld(host, { store, ice } = {}) {
 
   function applyCamera(dt, t) {
     if (anim) {
-      anim.u = Math.min(1, (performance.now() - anim.t0) / anim.dur);
-      const k = easeInOut(anim.u);
-      anim.posAt(k, cur.p); anim.tgtAt(k, cur.t);
+      anim.u = anim.freeze ?? Math.min(1, (performance.now() - anim.t0) / anim.dur);   // freeze: debug scrub
+      const k = anim.ease(anim.u);
+      anim.posAt(k, cur.p); anim.tgtAt(k, cur.t); anim.upAt(k, cur.up);
       cur.fov = THREE.MathUtils.lerp(anim.from.fov, anim.to.fov, k) + Math.sin(Math.PI * k) * anim.bump;
       cur.s.lerpVectors(anim.from.s, anim.to.s, k);
+      hand = anim.handAt(k);
       if (anim.u >= 1) { const done = anim.resolve; Object.assign(cur, viewFor(station)); anim = null; done(); }
     }
-    camera.position.copy(cur.p); camera.lookAt(cur.t);
-    if (!reduced) {
-      ptr.sx += (ptr.x - ptr.sx) * Math.min(1, dt * 3); ptr.sy += (ptr.y - ptr.sy) * Math.min(1, dt * 3);
-      const amp = isOut(cur.p) ? .9 : .06;
+    if (!anim) hand = station === 'pond' ? 1 : 0;
+    const live = reduced ? 0 : 1 - hand;
+    camera.up.copy(cur.up); camera.position.copy(cur.p); camera.lookAt(cur.t);
+    if (live > 0) {
+      const settled = Math.abs(ptr.x - ptr.sx) < 2e-3 && Math.abs(ptr.y - ptr.sy) < 2e-3;
+      if (!(tracer?.state.phase === 'tracing' && settled)) { ptr.sx += (ptr.x - ptr.sx) * Math.min(1, dt * 3); ptr.sy += (ptr.y - ptr.sy) * Math.min(1, dt * 3); }   // frozen while tracing
+      const amp = (isOut(cur.p) ? .9 : .06) * live;
       _r.set(1, 0, 0).applyQuaternion(camera.quaternion); _u.set(0, 1, 0).applyQuaternion(camera.quaternion);
       camera.position.addScaledVector(_r, ptr.sx * amp).addScaledVector(_u, -ptr.sy * amp * .6);
       camera.lookAt(cur.t);
     }
-    camera.fov = cur.fov + (reduced ? 0 : Math.sin(t * .45) * .3);
+    camera.fov = cur.fov + (reduced ? 0 : Math.sin(t * .45) * .3 * live * still);
     camera.updateProjectionMatrix();
     const e = camera.projectionMatrix.elements; e[8] = -cur.s.x; e[9] = -cur.s.y;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     room.fogGlass.setCameraZ(camera.position.z, ROOM.glassZ);
+    // the hand-off: at h = 1 the frame is just the pond canvas (no bloom / vignette / snow)
+    bloom.strength = BLOOM * (1 - hand);   // never toggle .enabled: re-enabling compiles its shaders mid-flight (a visible stall)
+    grain.uniforms.uVig.value = 1 - hand;
+    if (outside.snowMat) outside.snowMat.uniforms.uFade.value = 1 - hand;
   }
 
   function go(next, { instant = false } = {}) {
-    if (!STATIONS[next]) next = 'hub';
+    if (next !== 'pond' && !STATIONS[next]) next = 'hub';
     const token = ++seq;
-    const from = { p: cur.p.clone(), t: cur.t.clone(), fov: cur.fov, s: cur.s.clone() };
+    const from = { p: cur.p.clone(), t: cur.t.clone(), fov: cur.fov, s: cur.s.clone(), up: cur.up.clone() };
     const to = viewFor(next);
     const prev = station; station = next;
     if (prev !== next && next === 'hub' && prev !== 'hub') room.fogGlass.rewrite?.();
-    if (instant || prev === next && !anim) {
+    const atPond = next === 'pond' && from.p.distanceTo(to.p) < .25;   // e.g. Back pressed as a rise was just leaving
+    if (instant || atPond || prev === next && !anim) {
       if (anim) { anim.resolve(); anim = null; }
       Object.assign(cur, to); invalidate(); return Promise.resolve();
     }
@@ -205,29 +289,85 @@ export function createWorld(host, { store, ice } = {}) {
       }, 170));
     }
     if (anim) anim.resolve();
-    const crossing = isOut(from.p) !== isOut(to.p);
-    let posAt, tgtAt, dur = 1400, bump = 3.5;
-    if (crossing) {
-      const goingOut = isOut(to.p);
-      const pts = goingOut ? [from.p, WIN_IN, WIN_OUT, new THREE.Vector3(POND.x, 9, POND.z + 32), to.p] : [from.p, new THREE.Vector3(POND.x, 9, POND.z + 32), WIN_OUT, WIN_IN, to.p];
-      const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', .5);
-      const tp = goingOut ? [from.t, new THREE.Vector3(-.8, 1.0, -14), new THREE.Vector3(POND.x, POND.y + 2, POND.z - 4), to.t] : [from.t, new THREE.Vector3(-.6, 1.6, -1.5), to.t];
-      const tcurve = new THREE.CatmullRomCurve3(tp, false, 'centripetal', .5);
-      posAt = (k, out) => out.copy(curve.getPointAt(k)); tgtAt = (k, out) => out.copy(tcurve.getPointAt(k));
-      dur = 2300; bump = 6;
+    if (next === 'pond' && !isOut(from.p)) return flyOut(from, to);
+    const P0 = pondView(), P1 = new THREE.Vector3(POND.x, POND.y + (P0.p.y - POND.y) * 1.22 + 3, POND.z + 5), P2 = new THREE.Vector3((POND.x + WIN_OUT.x) / 2, 6.5, -26);
+    let posAt, tgtAt, upAt = null, handAt = () => 0, dur = 700, bump = 2, ease = easeInOut;   // round 7: in-room moves were 1400 ms
+    const h0 = hand;
+    if (prev === 'pond' && next !== 'pond' && isOut(from.p) || next === 'pond') {
+      // ---- rise (pond → room) / descend (room → pond): one spline, the descent is the rise played backward
+      const rising = next !== 'pond';
+      const room$ = rising ? to : from, out$ = rising ? from : to;
+      const startOut = !rising && isOut(from.p);
+      const nearHouse = rising && from.p.z > P2.z;   // a rise that starts mid-air near the building (interrupted descent)
+      const pondC = new THREE.Vector3(POND.x, POND.y, POND.z), ahead = new THREE.Vector3(POND.x, POND.y, POND.z + 9);
+      const winLow = new THREE.Vector3(WIN_OUT.x, 1.0, -3.1), inside = new THREE.Vector3(WIN_IN.x + .3, 1.65, -.4);
+      // position + target control points pair up 1:1, so the target can follow the position SEGMENT by segment
+      let pts, tps;
+      const hop = startOut && from.p.distanceTo(P0.p) < P0.p.distanceTo(P1) * 1.2;   // interrupted early in a rise: no loop back
+      if (hop) { pts = [to.p, from.p.clone().lerp(to.p, .5), from.p]; tps = [to.t, from.t.clone().lerp(to.t, .5), from.t]; }
+      else if (startOut) { const mid = P2.clone().lerp(from.p, .4); pts = [out$.p, P1, mid, from.p]; tps = [pondC, ahead, winLow.clone().lerp(from.t, .5), from.t]; }
+      else if (nearHouse) { pts = [from.p, WIN_OUT, WIN_IN, room$.p]; tps = [from.t, new THREE.Vector3(WIN_IN.x, 1.7, -1.5), inside, room$.t]; }
+      else { pts = [out$.p, P1, P2, WIN_OUT, WIN_IN, room$.p]; tps = [out$.t, ahead, winLow, new THREE.Vector3(WIN_IN.x, 1.7, -1.6), inside, room$.t]; }
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', .5), tcurve = new THREE.CatmullRomCurve3(tps, false, 'centripetal', .5);
+      const map = (k) => (rising ? k : 1 - k);
+      posAt = (k, out) => out.copy(curve.getPointAt(map(k)));
+      tgtAt = (k, out) => out.copy(tcurve.getPoint(curve.getUtoTmapping(map(k))));
+      upAt = (k, out) => { riseUp(map(k), out); if (!rising) out.lerp(from.up, 1 - smooth01(0, .15, k)).normalize(); return out; };
+      handAt = rising ? (k) => h0 * (1 - smooth01(0, .3, k)) : (k) => Math.max(1 - smooth01(0, .3, 1 - k), h0 * (1 - smooth01(0, .2, k)));
+      dur = hop ? 500 + 700 * from.p.distanceTo(P0.p) / P0.p.distanceTo(P1) : startOut ? 1600 : 3000; bump = hop ? 0 : 2;   // round 5: a longer climb (the pond is far below)
+      if (hop) upAt = (k, out) => out.copy(from.up).lerp(to.up, smooth01(0, .8, k)).normalize();
+      ease = rising ? (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2) : easeInOut;
     } else {
-      const ctrl = from.p.clone().lerp(to.p, .5).lerp(ROOM_MID, .35); ctrl.y += .12;
-      const bez = new THREE.QuadraticBezierCurve3(from.p, ctrl, to.p);
-      posAt = (k, out) => out.copy(bez.getPoint(k)); tgtAt = (k, out) => out.lerpVectors(from.t, to.t, k);
-      if (from.p.distanceTo(to.p) < .01) dur = 600;
+      const crossing = isOut(from.p) !== isOut(to.p);
+      if (crossing) {
+        const goingOut = isOut(to.p), far = new THREE.Vector3(POND.x, POND.y + 13, POND.z + 32);
+        const pts = goingOut ? [from.p, WIN_IN, WIN_OUT, far, to.p] : [from.p, ...(from.p.z < -40 ? [far] : []), WIN_OUT, WIN_IN, to.p];
+        const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', .5);
+        const tp = goingOut ? [from.t, new THREE.Vector3(-.8, 1.0, -14), new THREE.Vector3(POND.x, POND.y + 2, POND.z - 4), to.t] : [from.t, new THREE.Vector3(-.6, 1.6, -1.5), to.t];
+        const tcurve = new THREE.CatmullRomCurve3(tp, false, 'centripetal', .5);
+        posAt = (k, out) => out.copy(curve.getPointAt(k)); tgtAt = (k, out) => out.copy(tcurve.getPointAt(k));
+        dur = 2300; bump = 6;
+      } else {
+        const ctrl = from.p.clone().lerp(to.p, .5).lerp(ROOM_MID, .35); ctrl.y += .12;
+        const bez = new THREE.QuadraticBezierCurve3(from.p, ctrl, to.p);
+        posAt = (k, out) => out.copy(bez.getPoint(k)); tgtAt = (k, out) => out.lerpVectors(from.t, to.t, k);
+        if (from.p.distanceTo(to.p) < .01) dur = 300;
+      }
+      handAt = (k) => h0 * (1 - smooth01(0, .3, k));
     }
-    return new Promise((resolve) => { anim = { from, to, posAt, tgtAt, dur, bump, t0: performance.now(), u: 0, resolve }; invalidate(); });
+    upAt ||= (k, out) => out.copy(from.up).lerp(to.up, smooth01(0, .35, k)).normalize();
+    return new Promise((resolve) => { anim = { from, to, posAt, tgtAt, upAt, handAt, ease, dur, bump, t0: performance.now(), u: 0, resolve }; invalidate(); });
+  }
+
+  /** room → rink: out of the window, over the city, down onto the top-down landing pose (~3.2 s) */
+  const _fa = new THREE.Vector3(), _fb = new THREE.Vector3(), _fq = new THREE.Quaternion(), _fd = new THREE.Vector3();
+  function flyOut(from, to) {
+    const end = to.p, pondC = to.t;
+    const pts = [from.p, WIN_IN, WIN_OUT, new THREE.Vector3(-6, 10, -45), new THREE.Vector3(-58, 50, -320),
+      new THREE.Vector3(POND.x + 4, end.y + 40, POND.z + 130), new THREE.Vector3(POND.x, end.y + 10, POND.z + 26), end];
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', .5);
+    const kLook = 2.5 / curve.getLength();   // hand the gaze from the room target to the path within the first 2.5 m (before the glass)
+    const posAt = (k, out) => out.copy(curve.getPointAt(k));
+    const tgtAt = (k, out) => {   // look where it's going (a little down over the city), then settle on the rink
+      curve.getPointAt(k, _fa); curve.getPointAt(Math.min(1, k + .035), _fb);
+      _fd.subVectors(_fb, _fa); if (_fd.lengthSq() < 1e-8) _fd.set(0, -1, -1e-3); _fd.normalize();
+      out.copy(_fa).addScaledVector(_fd, 30); out.y -= 12 * smooth01(.2, .5, k);
+      out.lerp(pondC, smooth01(.5, .95, k));
+      return out.lerp(from.t, 1 - smooth01(0, kLook, k));
+    };
+    const upAt = (k, out) => {
+      out.copy(UP).lerp(UP_POND, smooth01(.6, .97, k)).normalize();
+      const roll = .085 * Math.sin(Math.PI * smooth01(.12, .72, k));   // bank into the left turn
+      if (roll) { curve.getPointAt(k, _fa); tgtAt(k, _fb); _fd.subVectors(_fb, _fa).normalize(); out.applyQuaternion(_fq.setFromAxisAngle(_fd, roll)); }
+      return out;
+    };
+    return new Promise((resolve) => { anim = { from, to, posAt, tgtAt, upAt, handAt: (k) => smooth01(.72, 1, k), ease: easeInOut, dur: 3200, bump: 9, t0: performance.now(), u: 0, resolve }; invalidate(); });
   }
 
   // ---------- rectFor ----------
   const _c = new THREE.Vector3();
-  function rectFor(s) {
-    const box = anchorBoxes[s] || anchorBoxes.hub;
+  /** screen-space (host px) bounds of a world box, or null if it is behind the camera */
+  function projectBox(box) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     camera.updateMatrixWorld();
     for (let i = 0; i < 8; i++) {
@@ -236,7 +376,12 @@ export function createWorld(host, { store, ice } = {}) {
       const x = (_c.x * .5 + .5) * W, y = (-_c.y * .5 + .5) * H;
       x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
     }
-    if (!isFinite(x0)) { x0 = W * .4; x1 = W * .6; y0 = H * .4; y1 = H * .6; }
+    return isFinite(x0) ? { x0, y0, x1, y1 } : null;
+  }
+  function rectFor(s) {
+    if (s === 'pond') { const hr = host.getBoundingClientRect(); return new DOMRect(hr.left, hr.top, hr.width, hr.height); }
+    const box = anchorBoxes[s] || anchorBoxes.hub;
+    let { x0, y0, x1, y1 } = projectBox(box) || { x0: W * .4, x1: W * .6, y0: H * .4, y1: H * .6 };
     x0 = Math.max(0, Math.min(W - 40, x0)); y0 = Math.max(0, Math.min(H - 40, y0));
     x1 = Math.min(W, Math.max(x0 + 40, x1)); y1 = Math.min(H, Math.max(y0 + 40, y1));
     const hr = host.getBoundingClientRect();
@@ -268,24 +413,80 @@ export function createWorld(host, { store, ice } = {}) {
   window.addEventListener('pointermove', onMove, { passive: true });
   canvas.addEventListener('click', onClick);
 
+  // ---------- keyboard path to the room's things: real links laid over their projected rects (hub only) ----------
+  // Invisible until focused (then a lantern ring + label), pointer-events: none so the canvas keeps the clicks.
+  const spotNav = document.createElement('nav'); spotNav.className = 'room-spots'; spotNav.setAttribute('aria-label', 'things in the room');
+  const spotLinks = pickBoxes.filter((p) => !p.noLink).map((p) => {
+    const a = document.createElement('a'); a.className = 'room-spot'; a.href = p.hash; a.dataset.spot = p.id;
+    a.innerHTML = '<span class="room-spot-label"></span>'; spotNav.appendChild(a); return { a, p };
+  });
+  host.appendChild(spotNav);
+  const MON_L = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  function spotText() {
+    const s = store?.state || {}, open = (s.tasks || []).filter((t) => !t.done).length, now = store?.now ? store.now() : new Date();
+    const next = [...(s.deadlines || [])].filter((d) => new Date(d.due) > now).sort((a, b) => new Date(a.due) - new Date(b.due))[0];
+    return {
+      easel: [`to-do board`, `to-do board: ${open ? `${open} open sticky note${open === 1 ? '' : 's'}` : 'all clear'} (opens the planner)`],
+      notepad: ['notepad · to-dos', "notepad: today's to-do list (opens the planner)"],
+      calendar: ['calendar', `calendar: ${MON_L[now.getMonth()]}${next ? `, next deadline ${next.title}` : ''} (opens the planner calendar)`],
+      bookcase: ['course notes', 'bookcase: course notes'],
+      window: ['out to the pond', 'window: out to the pond'],
+    };
+  }
+  function labelSpots() { const t = spotText(); for (const { a, p } of spotLinks) { const [short, long] = t[p.id] || [p.label, p.label]; a.firstChild.textContent = short; a.setAttribute('aria-label', long); } }
+  labelSpots();
+  const offSpotTasks = store?.on?.('tasks', labelSpots);
+  let spotsOn = null;
+  function placeSpots() {
+    const on = station === 'hub' && !anim;
+    if (on !== spotsOn) { spotsOn = on; spotNav.hidden = !on; spotNav.inert = !on; }
+    if (!on) return;
+    for (const { a, p } of spotLinks) {
+      const r = projectBox(p.box);
+      if (!r) { a.style.display = 'none'; continue; }
+      a.style.display = ''; a.style.transform = `translate(${r.x0}px, ${r.y0}px)`; a.style.width = `${r.x1 - r.x0}px`; a.style.height = `${r.y1 - r.y0}px`;
+    }
+  }
+
   // ---------- the ONE loop ----------
   const tickers = new Set();
-  let raf = 0, last = performance.now(), time = 0, forced = true, writing = true;
+  let raf = 0, last = performance.now(), time = 0, forced = true, writing = true, warm = 3, spotsDirty = true;   // warm: render (and compile) behind the covering pond for the first frames
   const stats = { frames: 0, ms: 0 };
   function invalidate() { forced = true; if (!raf && !document.hidden) raf = requestAnimationFrame(frame); }
   function frame(now) {
     raf = 0;
     const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now; time += dt;
+    if (pond$) { pond$.visible = !covered && pondVisible(); pond$.fullRate = hand > .3; }
     for (const fn of tickers) { try { fn(dt, now); } catch (e) { console.error(e); } }
     applyCamera(dt, time);
+    stepTracer(dt);
+    if (spotsDirty || (station === 'hub' && !anim) !== spotsOn) { placeSpots(); spotsDirty = false; }
     writing = false;
     for (const u of room.updaters) { if (u(dt, time) === true) writing = true; }
     for (const u of outside.updaters) u(dt, time);
     stepEcho(dt); if (echoT !== -1) writing = true;
-    const iceChanged = outside.updateIce(dt, time, pondVisible());
-    grain.uniforms.uTime.value = reduced ? 0 : (time % 10);
+    const iceChanged = !covered && outside.updatePond(pond$?.visible, false, hand > .3);
     const live = !reduced || anim || writing;
-    if (live || forced || iceChanged) {
+    if (warm > 0 && covered) {   // compile every program + upload every texture now, not on the first crossing's frames
+      if (warm === 3) { outside.updatePond(true, true); renderer.compile(scene, camera); }
+      let hidden = null;
+      if (warm === 2) {            // once from the hub pose too, with hidden meshes shown: the room's programs, textures and buffers
+        const v = viewFor('hub');
+        camera.up.copy(v.up); camera.position.copy(v.p); camera.lookAt(v.t); camera.fov = v.fov; camera.updateProjectionMatrix();
+        hidden = []; scene.traverse((o) => { if (!o.visible && o.material) { hidden.push(o); o.visible = true; } });
+        renderer.compile(scene, camera);
+        scene.traverse((o) => {
+          for (const m of [].concat(o.material || [])) {
+            for (const k in m) { const x = m[k]; if (x && x.isTexture) renderer.initTexture(x); }
+            for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture) renderer.initTexture(u.value);
+          }
+        });
+      }
+      warm--; composer.render();
+      if (hidden) for (const o of hidden) o.visible = false;
+      if (warm === 1) applyCamera(0, time);   // back to the real pose for the last warm frame
+    }
+    if (!covered && (live || forced || iceChanged)) {
       const t0 = performance.now();
       composer.render();
       stats.frames++; stats.ms += performance.now() - t0;
@@ -293,12 +494,35 @@ export function createWorld(host, { store, ice } = {}) {
     }
     if (live && !document.hidden) raf = requestAnimationFrame(frame);
   }
+  // ---------- path tracing at rest ----------
+  function stepTracer(dt) {
+    sinceResize += dt;
+    if (!tracer) return;
+    const settled = Math.abs(ptr.x - ptr.sx) < 2e-3 && Math.abs(ptr.y - ptr.sy) < 2e-3;
+    const resting = !covered && !anim && hand === 0 && station !== 'pond' && settled && sinceResize > .3 && !document.hidden;
+    restT = resting ? restT + dt : 0;
+    still = Math.min(1, Math.max(0, still + (resting && restT > .05 ? -dt / .4 : dt / .3)));
+    room.setStill(still);
+    if (!resting) { if (tracer.state.phase === 'tracing' || tracer.state.phase === 'skipped' || tracer.state.fade > 0) tracer.stop(); }
+    else if (restT > .5 && still === 0 && (tracer.state.phase === 'ready' || tracer.state.phase === 'idle')) tracer.start();
+    if (tracer.state.phase === 'tracing') tracer.step();
+    ptBlend.uniforms.uFade.value = tracer.state.phase === 'tracing' ? tracer.state.fade : 0;
+    if (tracer.texture) { ptBlend.uniforms.tPT.value = tracer.texture; ptBlend.uniforms.uPremul.value = tracer.premultiplied ? 1 : 0; }
+  }
+  if (rtWanted(reduced)) {
+    import('./world/rt.js').then(({ createRayTracer }) => {
+      tracer = createRayTracer({ renderer, camera, room: room.root, exclude: [room.fogGlass.group], lights: [moon, fairyA, fairyB] });
+      api.rt = tracer;
+      store?.on?.('tasks', () => tracer.texturesChanged());
+    }).catch((e) => console.warn('[world] path tracer not loaded — raster only.', e));
+  }
+
   // reduced motion: no loop; step the ice on a slow cadence and render only if it changed
   const slow = reduced ? setInterval(() => { if (!document.hidden && !raf) raf = requestAnimationFrame(frame); }, 1000) : 0;
   function onVis() { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else { last = performance.now(); invalidate(); } }
   document.addEventListener('visibilitychange', onVis);
 
-  if (ice) outside.setIce(ice);
+  if (pond$) outside.setPond(pond$);
   renderer.shadowMap.needsUpdate = true;
   ro.observe(host); resize();
   applyCamera(0, 0);
@@ -306,13 +530,33 @@ export function createWorld(host, { store, ice } = {}) {
   const api = {
     go, rectFor,
     tick(fn) { tickers.add(fn); invalidate(); return () => tickers.delete(fn); },
-    setIce(i) { outside.setIce(i); invalidate(); },
+    setIce() { /* round 4: the ice is composited by pond.js */ },
+    setPond(p) { pond$ = p; outside.setPond(p); invalidate(); },
+    /** the pond's world rectangle follows the landing's aspect (W × H logical px) */
+    setPondSize(w, h) {
+      outside.setPondAspect(w / h); refreshPondBounds();
+      if (outside.setRink(pond$?.layout)) {   // round 7: the courtyard rebuilt for this aspect — upload + compile now, not mid-flight
+        outside.rinkGroup.traverse((o) => { for (const m of [].concat(o.material || [])) { if (m.map) renderer.initTexture(m.map); } });
+        try { renderer.compile(outside.rinkGroup, camera); } catch { /* compiled on first sight instead */ }
+      }
+      if (!anim) Object.assign(cur, viewFor(station)); invalidate();
+    },
+    /** jump a running camera move to its last frame (Esc / click during the flight out) */
+    skip() { if (anim && anim.freeze == null) { anim.t0 = performance.now() - anim.dur - 1; invalidate(); } },
+    /** debug: hold the running move at u (0..1); null lets it run on */
+    scrub(u) { if (!anim) return false; if (u == null) { anim.t0 = performance.now() - anim.u * anim.dur; anim.freeze = null; } else anim.freeze = u; invalidate(); return true; },
+    /** true while the full-screen DOM pond covers the view: the loop keeps ticking (pond, ice) but skips rendering */
+    setCovered(on) { covered = !!on; invalidate(); },
+    get covered() { return covered; },
+    /** force-upload the pond canvas now (before the first frame of a hand-off) */
+    syncPond() { outside.updatePond(true, true); invalidate(); },
+    get hand() { return hand; },
     get station() { return station; },
     get moving() { return !!anim; },
     get pondVisible() { return pondVisible(); },   // debug: is the ice texture being uploaded for this view
-    invalidate, stats, renderer, scene, camera,
+    invalidate, stats, renderer, scene, camera, ptBlend,
     dispose() {
-      cancelAnimationFrame(raf); clearInterval(slow); ro.disconnect(); offDone?.(); clearTimeout(echoTimer);
+      cancelAnimationFrame(raf); clearInterval(slow); ro.disconnect(); offDone?.(); offSpotTasks?.(); room.dispose?.(); clearTimeout(echoTimer); spotNav.remove();
       document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pointermove', onMove);
       composer.dispose?.(); renderer.dispose(); canvas.remove(); tip.remove();
     },

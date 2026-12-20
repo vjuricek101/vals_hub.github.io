@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>Lantern Night studio</title>
 <meta name="claude:search" content="A review page for a personal website's design phase: an illustrated night-time office showing five AI agent desks and how work flows between them, followed by five interactive mockups to open — three landing pages (foggy window, starlit pond, skate trails on ice) and two Notion-like workspace layouts (lantern desk, constellation map). Dark navy and lantern-gold storybook style, like a moodboard gallery or design studio portfolio.">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -100,6 +101,27 @@ footer{color:var(--dim);font-size:14px}
   </div>
 </header>
 
+<section class="band" style="background:linear-gradient(180deg,#0c1430,#2a1d22)">
+  <div class="wrap">
+    <p class="hand">rounds 5–7 · the office builds it</p>
+    <h2>The room, the planner, and a rink in the city</h2>
+    <p class="lede">The room is closer and cozier: the desk sits centred under a bigger window about 20 floors up, with a white sheepskin rug, tulle tied back with ivory ribbon, and a swivel tub armchair with a blanket. It stays clean at rest. Ray tracing is opt-in with <code>?rt=1</code>, because this Mac can't make it clean fast enough. Leaving the room flies you out of the window and over the city, down into a courtyard ice rink. The planner is quiet now: a typing-first today pad that becomes post-its, a to-do tray you drop into the day, blocked time, and an Apple Notes–style scratchpad.</p>
+    <div class="cards" id="cards5"></div>
+  </div>
+</section>
+
+<section class="band" style="background:linear-gradient(180deg,#0c1430,#2a1d22)">
+  <div class="wrap">
+    <p class="hand">round 4 · the moon pond is the front door</p>
+    <h2>Land on the pond, then cross into the room</h2>
+    <p class="lede">The moon pond is now both the landing page and the pond outside the room's window. One renderer draws it in both places, so what you see from inside matches where you started. The skater does the drawing on the ice, never your mouse. The tags on the floaters are the doors, and there are two ways to cross over. Compare them with "little settings" on the pond.</p>
+    <p class="lede"><b>Round 4b (picked):</b> Reflect is the way in. The pond fills the whole screen, and the ice is one chunk floating on top of it, with thickness and a shadow in the water. "hi" is already carved into it in the skater's handwriting, and every time you open the pond the skater draws a heart beside it. Inside the room the skater goes back to the day clock.</p>
+    <p class="lede"><b>Round 4c:</b> no text block on the landing; the ice says hi. The floe sits in the middle of the pond, the doors float around it, and the stars, planets and jars drift across the whole screen.</p>
+    <p class="lede"><b>Round 4g:</b> the ice is now a big, thin stretch of frozen river: angular with a broken edge, smoky and see-through, with frost, bubbles and cracks, and two chips that broke off. The skater keeps to the ice, skating laps, spins, crossovers and figure-eights between hearts, and kicks up a little snow. No top bar and no settings. The four tags are calendar, planner, notes and office, and Space takes you inside.</p>
+    <div class="cards" id="cards4"></div>
+  </div>
+</section>
+
 <section class="band" style="background:linear-gradient(180deg,#2a1d22,#1a1520)">
   <div class="wrap">
     <p class="hand">round 3 · val's hub</p>
@@ -156,7 +178,7 @@ footer{color:var(--dim);font-size:14px}
   </div>
 </section>
 
-<footer class="band"><div class="wrap">Files: CLAUDE.md, docs/office.md, docs/design/brief.md, .claude/agents/*.md, prototype/mockups/ in the personal_web repo. Nothing committed yet.</div></footer>
+<footer class="band"><div class="wrap">Files: CLAUDE.md, docs/office.md, docs/design/brief.md, .claude/agents/*.md, prototype/mockups/ and prototype/world/ in the personal_web repo, branch design/office-and-mockups.</div></footer>
 
 <script>
 {
@@ -192,6 +214,24 @@ footer{color:var(--dim);font-size:14px}
     ['R3 · Ice meanings','Six ways the ice can mean something','../world/ice-concepts.html','Every meaning side by side, live: day clock, done flourishes, deadline constellation, formula cursive, where you\'ve been, focus spiral, plus the recommended "day + wins" hybrid.','Use each tile\'s buttons to complete a note, change page, start a focus session or speed up the clock.','radial-gradient(circle at 50% 50%,#18214a,#060a18 75%)','rink'],
   ];
   document.getElementById('cards3').innerHTML = M3.map(card).join('');
+  art.rise = art.moon + '<rect x="250" y="96" width="34" height="44" rx="2" fill="#f5c46a" opacity=".55"/><path d="M267 90v-30M259 68l8-8 8 8" stroke="#fff3d2" stroke-width="2" fill="none"/>';
+  art.reflect = art.moon + '<rect x="250" y="100" width="34" height="40" rx="2" fill="#f5c46a" opacity=".45"/><g fill="none" stroke="#fbe7b5"><ellipse cx="267" cy="120" rx="30" ry="10" opacity=".6"/><ellipse cx="267" cy="120" rx="52" ry="18" opacity=".35"/><ellipse cx="267" cy="120" rx="78" ry="26" opacity=".18"/></g>';
+  art.floe = art.moon + '<g transform="translate(92 112)"><ellipse cx="2" cy="7" rx="62" ry="30" fill="#060a18" opacity=".55"/><ellipse cx="0" cy="4" rx="58" ry="28" fill="#8a7d72"/><ellipse cx="0" cy="0" rx="58" ry="28" fill="#3a332f" stroke="#fbe7b5" stroke-width="1.4"/><path d="M-30 6c4-14 6-20 4-22s-4 6-4 22c2-8 6-10 8-8s0 8 2 8M-12 6c1-4 2-8 3-10M-9 -10v1" stroke="#f5c46a" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M18 -4c-4-6-12-2-8 4l8 8 8-8c4-6-4-10-8-4z" stroke="#f5c46a" stroke-width="1.6" fill="none"/></g>';
+  const M5 = [
+    ['R7 · Landing','A city ice rink, from above','../world/index.html#pond','A drone shot straight down into a courtyard rink. The river-ice floe still carries "hi ♡" and the skater, surrounded by boards, lamp pools, bare trees in fairy lights, a skate hut and lit facades.','Wait for the heart. Press Space to step inside.','radial-gradient(circle at 50% 50%,#3a332f,#0c1430 70%)','floe'],
+    ['R7 · Fly out','Room → pond: the original flight','../world/index.html#hub','Click Pond. The camera leaves through the window, sweeps over the night city toward the moon, and drops into the rink.','Click Pond in the nav. Esc or a click skips the flight.','radial-gradient(circle at 60% 40%,#3a332f,#0c1430 75%)','rise'],
+    ['R6 · Room','The cozy desk','../world/index.html#hub','The desk is centred under a big window, with the city far below. There is a white rug, a tub armchair with a blanket, and the to-dos on the easel. The fog on the window reads the number of open tasks.','Leave it alone for 10 s: no grain.','radial-gradient(circle at 50% 40%,#5a4236,#1a1520 75%)','room'],
+    ['R6 · Today','Type it; post-its appear','../world/index.html#planner/today','A typing-first pad. Lines become post-its after a second idle, with the course, due words ("by fri", "tomorrow") and "!" read for you. Ticking works both ways.','Type "CS 217 lab writeup by fri !" on a new line.','radial-gradient(circle at 50% 40%,#5a4236,#1a1520 75%)','world'],
+    ['R6 · Schedule','Drop to-dos into the day','../world/index.html#planner/schedule','A to-do tray next to the day grid. Drag a chip onto a time, or press Enter for the next free slot. Drag on empty space to block time, and repeat it weekly.','Drag a to-do onto 3pm, then block 5–6pm on the calendar.','radial-gradient(circle at 50% 40%,#5a4236,#1a1520 75%)','world'],
+    ['R6 · Scratchpad','Apple Notes, not a planner','../world/index.html#planner/scratchpad','Notes listed with pinned ones first, search, checklists and Recently Deleted. Nothing here feeds the planner.','Press ⌘⌥N (or the pencil) and start typing.','radial-gradient(circle at 50% 40%,#5a4236,#1a1520 75%)','world'],
+  ];
+  document.getElementById('cards5').innerHTML = M5.map(card).join('');
+  const M4 = [
+    ['R4g · Landing ✓','A frozen stretch of river, and hi ♡','../world/index.html#pond','The pond covers the whole background. The ice is one chunk floating on it, lit by the moon from the upper left, with a side wall and a shadow pool so it sits in the water. "hi" is already carved in the skater\'s cursive, and the skater draws a heart beside it every time the pond opens.','Open it and watch the heart. Go inside and come back out through Pond, and a fresh heart gets drawn.','radial-gradient(circle at 30% 70%,#3a332f,#0c1430 70%)','floe'],
+    ['R4 · Reflect ✓','Pond → room: through the reflection (picked)','../world/index.html#pond','The room\'s warm window is reflected in the water. Tap the reflection, a ripple swallows the screen, and you surface inside the room.','Tap the glowing window reflection in the water, or any door tag.','radial-gradient(circle at 60% 40%,#3a332f,#0c1430 75%)','reflect'],
+    ['R4 · Rise','Pond → room: rise','../world/index.html?enter=rise#pond','The full-screen pond hands off to a 3D camera straight above the same pond. It lifts off the ice, turns toward the lit window and glides in through the glass.','Tap "come inside", "planner" or "notes" on a floater. Pond in the nav takes you back down.','radial-gradient(circle at 60% 40%,#3a332f,#0c1430 75%)','rise'],
+  ];
+  document.getElementById('cards4').innerHTML = M4.map(card).join('');
   document.getElementById('cards').innerHTML = M.map(([k,t,href,d,tr,bg,a]) =>
     `<article class="card"><div class="sky" style="background:${bg}"><svg viewBox="0 0 340 150" width="100%" height="150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art[a]}</svg></div>
      <div class="body"><div class="k">${esc(k)}</div><h3>${esc(t)}</h3><p>${esc(d)}</p><p class="try">${esc(tr)}</p><a class="open" href="${href}">Open ${esc(t)} →</a></div></article>`).join('');

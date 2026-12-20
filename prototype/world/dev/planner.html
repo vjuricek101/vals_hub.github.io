@@ -24,8 +24,8 @@
   /* fairy-light string across the top */
   .fairy { position: fixed; inset: 0 0 auto; height: 40px; pointer-events: none;
     background: radial-gradient(circle, #fff1c8 0 2px, rgba(245, 196, 106, .55) 3px, transparent 8px) 0 14px / 64px 30px repeat-x; opacity: .85; }
-  .harness { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr; }
-  .tabs { display: flex; gap: 6px; justify-content: center; padding: 10px 16px 0; z-index: 2; }
+  .harness { position: fixed; inset: 0; display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; padding: 10px 16px 0; z-index: 2; }
   .tabs button { font: 600 13px var(--font-ui); color: var(--cream); background: rgba(30, 20, 16, .66); border: 1px solid rgba(251, 231, 181, .25);
     border-radius: 999px; padding: 6px 14px; cursor: pointer; min-height: 32px; }
   .tabs button[aria-selected="true"] { background: var(--lantern); color: #2b211c; border-color: transparent; }
@@ -43,6 +43,7 @@
   import { store } from '../src/store.js';
   import planner from '../src/pages/planner.js';
 
+  if (/[?&]fresh\b/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);   // the store already reset; a reload keeps what you do next
   const stage = document.getElementById('stage');
   const tabs = document.querySelector('.tabs');
   const initial = (location.hash.split('/')[1]) || 'today';
@@ -53,7 +54,7 @@
     if (!planner.subs.includes(sub)) sub = 'today';
     handle.update(sub);
     store.actions.setNav('planner', sub);
-    history.replaceState(null, '', `#planner/${sub}`);
+    history.replaceState(null, '', `${location.pathname}#planner/${sub}`);
     tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.sub === sub)));
   }
   for (const s of planner.subs) {
@@ -62,6 +63,11 @@
     b.addEventListener('click', () => select(s));
     tabs.append(b);
   }
+  // harness only: wipe the saved planner (localStorage) back to the sample
+  const reset = document.createElement('button');
+  reset.type = 'button'; reset.textContent = 'reset sample'; reset.style.opacity = '.7';
+  reset.addEventListener('click', () => { store.actions.resetPlanner(); location.replace(`${location.pathname}?fresh${location.hash}`); });
+  tabs.append(reset);
   handle = planner.mount(stage, { store, sub: initial, go, reducedMotion, light: null });
   select(initial);
   // debug hooks for the harness only

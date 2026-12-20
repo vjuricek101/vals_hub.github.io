@@ -49,6 +49,8 @@ export const MODES = [
     meaning: 'Each area of the site is a region of the rink. The skater arcs to wherever you go and lingers there, so the session leaves a memory map.' },
   { id: 'spiral', name: 'Focus spiral', ties: 'Focus timer (hub / planner)',
     meaning: 'Starting a focus session makes the skater carve a spiral inward that closes exactly when the timer ends. If you stop early, the spiral stays partial.' },
+  { id: 'hello', name: 'hi ♡', ties: 'The pond (landing)',
+    meaning: 'A little “hi” is already carved into the ice floe, and every time you open the pond the skater draws a heart beside it.' },
   { id: 'daywins', name: 'Day clock + wins', ties: 'Planner › Schedule + Today', hybrid: true,
     meaning: 'Hybrid: today’s schedule is the clock face, and each finished sticky note is pinned as a flourish at the time you did it.' },
 ];
@@ -255,12 +257,26 @@ export function createIce({ size = 1024, store = null, mode = 'daywins', clock =
 
   const ice = {
     canvas, dirty: true, pen, mode: null, timeLapse,
+    setBounds: (f) => { bound = typeof f === 'function' ? f : null; },
     step, setMode, dispose, resurface, prime, setClock: (min, d) => { pinned = true; setClock(min, d); }, status: () => M?.status?.() ?? '', skip: () => M?.skip?.(),
     get clock() { return { min: clockMin, day }; },
   };
 
   /* ---------- carving ---------- */
+  /* bounds (set by the pond): every path point is kept ≥ EDGE inside the ice, pulled straight toward the rink centre */
+  let bound = null; const EDGE = .03;
+  function keepIn(xy) {
+    if (!bound) return xy;
+    const out = Array.from(xy), cx = .5, cy = .49;
+    for (let i = 0; i < out.length; i += 2) {
+      const x = out[i], y = out[i + 1]; if (bound(x, y) >= EDGE) continue;
+      let lo = 0, hi = 1; for (let k = 0; k < 12; k++) { const t = (lo + hi) / 2; if (bound(x + (cx - x) * t, y + (cy - y) * t) >= EDGE) hi = t; else lo = t; }
+      out[i] = x + (cx - x) * hi; out[i + 1] = y + (cy - y) * hi;
+    }
+    return out;
+  }
   function makePath(xy, o = {}) {
+    xy = keepIn(xy);
     const n = xy.length / 2, pts = Float32Array.from(xy), cum = new Float32Array(n);
     for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
     return { pts, cum, n, len: cum[n - 1] || 0, gold: o.gold ?? 0, gArr: o.gArr || null, frost: o.frost ?? 1, fArr: o.fArr || null,
@@ -690,8 +706,74 @@ function cursiveMode(I) {
   };
 }
 
+/* ---------- 0 · hi ♡ (the landing) ----------
+   "hi" is pre-carved: it lives in the FROZEN layer, so it is there the instant the mode starts and never heals.
+   The skater starts where the "i" leaves off and carves one heart beside it (one continuous stroke from the top
+   dip), finishes with a few sparkles, then waits in slow small loops under the word. Entering the mode again
+   (the pond opening again) wipes the heart and draws a fresh one. */
+function helloMode(I) {
+  const SC = .05, HS = .14, GAP = .07, wHi = glyphW('hi') * SC, total = wHi + GAP + HS * 1.9;
+  const ox = .5 - total / 2, oy = .68, hx = ox + wHi + GAP + HS * .95, hy = .6;
+  const toRink = (st) => { const xy = []; for (let i = 0; i < st.pts.length; i += 2) xy.push(ox + (st.pts[i] + SLANT * st.pts[i + 1]) * SC, oy - st.pts[i + 1] * SC); return st.sharp ? linear(xy, 6) : catmull(xy, 7); };
+  const hi = textStrokes('hi').map(toRink);
+  const exit = hi[0].slice(-2);   // where the joined h-i stroke leaves off (the i-dot comes after it)
+  let state = 'draw';
+  const col = (hex, a) => { const [r, g, b] = rgb(hex); return `rgba(${r},${g},${b},${a})`; };
+  function frozen(g) {   // the same three passes as a live carving, plus a little seeded glitter
+    const { S, k, T, SP } = I, r = mulberry32(7);
+    g.lineCap = 'butt'; g.lineJoin = 'round';
+    for (const [w, c, a] of [[11, T.lantern, .1], [3.2, T.frost, .6], [1.8, T.lantern, .95], [1.8, T.lantern, .6]]) {   // a live carving overlaps itself; one extra gold pass matches its weight
+      g.lineWidth = w * k; g.strokeStyle = col(c, a);
+      for (const xy of hi) { g.beginPath(); g.moveTo(xy[0] * S, xy[1] * S); for (let i = 2; i < xy.length; i += 2) g.lineTo(xy[i] * S, xy[i + 1] * S); g.stroke(); }
+    }
+    for (const xy of hi) for (let i = 0; i < xy.length; i += 2) if (r() < .05) {
+      const big = r() < .15, s = (big ? 10 + r() * 8 : 3 + r() * 4) * k; g.globalAlpha = .45 + r() * .5;
+      g.drawImage(big ? SP.spark : SP.dot, xy[i] * I.S - s / 2, xy[i + 1] * I.S - s / 2, s, s);
+    }
+    g.globalAlpha = 1;
+  }
+  /* figures (rink units, y down), kept off the writing box (.1–.9 × .25–.72) except the big lap, which circles it */
+  let moveIx = 0;
+  const from = (cx, cy) => Math.atan2(I.pen.y - cy, I.pen.x - cx);
+  const lap = () => { const cx = .5, cy = .49, a0 = from(cx, cy), out = []; for (let i = 0; i <= 120; i++) { const a = a0 + TAU * i / 120; out.push(cx + Math.cos(a) * .44, cy + Math.sin(a) * .31); } return out; };
+  lap.speed = .2;
+  const eight = () => { const out = [], cx = .5, cy = .83; for (let i = 0; i <= 140; i++) { const t = TAU * i / 140; out.push(cx + Math.sin(t) * .26, cy + Math.sin(t) * Math.cos(t) * .09); } return out; };
+  eight.speed = .17;
+  const SPOTS = [[.22, .82], [.8, .82], [.5, .15]];
+  const spin = () => {   // glide in, wind a tight spiral (the blade sprays snow on the turns), then exit straight
+    const [cx, cy] = SPOTS[(I.rnd() * SPOTS.length) | 0], out = [], turns = 3.2, a0 = from(cx, cy), dir = I.rnd() < .5 ? 1 : -1;
+    for (let i = 0; i <= 160; i++) { const u = i / 160, a = a0 + dir * TAU * turns * u, rr = .075 - .06 * Math.sqrt(u); out.push(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * .85); }
+    const [ex, ey] = out.slice(-2), [px, py] = out.slice(-4, -2), dl = Math.hypot(ex - px, ey - py) || 1;
+    for (let i = 1; i <= 14; i++) out.push(ex + (ex - px) / dl * .01 * i, ey + (ey - py) / dl * .01 * i);
+    return out;
+  };
+  spin.speed = .15;
+  const cross = () => {   // crossovers: a sinuous glide across the top band, left→right or back
+    const out = [], ltr = I.pen.x < .5, y0 = .19; for (let i = 0; i <= 120; i++) { const u = i / 120, x = ltr ? .12 + .76 * u : .88 - .76 * u; out.push(x, y0 + Math.sin(u * TAU * 2.5) * .03); } return out;
+  };
+  cross.speed = .22;
+  const MOVES = [lap, spin, cross, eight, spin];
+  function heart() {
+    const xy = shapeAt('heart', hx, hy, HS, 0);
+    I.enqueue(I.path(catmull(xy, 2), { gold: 1, frost: 1, speed: .2, glit: 1, conn: { frost: .14, speed: .22 }, onEnd: () => {
+      for (let i = 0; i < 7; i++) { const a = -Math.PI / 2 + (i - 3) * .5, d = HS * (1.25 + (i % 2) * .2); I.stamp(hx + Math.cos(a) * d, hy - HS * .1 + Math.sin(a) * d, i % 3 === 0); }
+      state = 'done';
+    } }), { interrupt: true });
+  }
+  return {
+    heal: 1800,
+    frozen,
+    enter() { state = 'draw'; I.pen.x = exit[0]; I.pen.y = exit[1]; I.pen.angle = -Math.PI / 5; heart(); },
+    next() {   // between hearts the skater skates figures around the word (faint frost, no gold): never just circles
+      const k = moveIx++ % MOVES.length;
+      return I.path(MOVES[k](), { frost: .2, gold: 0, speed: MOVES[k].speed, idle: true, glit: 0, conn: { frost: .12, speed: .16 } });
+    },
+    status() { return state === 'draw' ? 'drawing a heart beside “hi”' : 'skating figures around “hi ♡”'; },
+  };
+}
+
 /* ---------- 5 · Where you've been ---------- */
-const REGIONS = { hub: { x: .5, y: .5, label: 'hub' }, planner: { x: .23, y: .26, label: 'planner' }, notes: { x: .77, y: .26, label: 'notes' }, outside: { x: .5, y: .8, label: 'outside' } };
+const REGIONS = { hub: { x: .5, y: .5, label: 'hub' }, planner: { x: .23, y: .26, label: 'planner' }, notes: { x: .77, y: .26, label: 'notes' }, pond: { x: .5, y: .8, label: 'pond' } };
 const SUBS = { planner: ['today', 'calendar', 'schedule'], notes: ['classes', 'notes', 'formulas'] };
 function trailMode(I) {
   let here = 'hub', sub = null, side = 1, visits = 0;
@@ -785,4 +867,5 @@ const FACTORIES = {
   trail: trailMode,
   spiral: spiralMode,
   daywins: (I) => clockMode(I, { wins: true }),
+  hello: helloMode,
 };

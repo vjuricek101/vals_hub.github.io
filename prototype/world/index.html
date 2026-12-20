@@ -1,8 +1,10 @@
 <!doctype html>
-<!-- PROTOTYPE — throwaway. Round 3 "One world": Val's hub as one continuous three.js room at night.
+<!-- PROTOTYPE — throwaway. Round 3 "One world" + Round 4 "the moon pond is the landing pad": Val's hub as one
+     continuous three.js room at night, entered from the moon pond outside its window (#pond).
      Run: npx serve prototype → /world/   (ES modules + import map; file:// will not work) -->
 <html lang="en">
 <head>
+  <script>/* landing: mark the pond before first paint so the top bar never flashes */ if (/^#?(pond)?$/.test(location.hash)) document.documentElement.dataset.station = 'pond';</script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>val's hub</title>
@@ -17,7 +19,10 @@
   <script type="importmap">
     { "imports": {
         "three": "./vendor/three/build/three.module.min.js",
-        "three/addons/": "./vendor/three/examples/jsm/"
+        "three/addons/": "./vendor/three/examples/jsm/",
+        "three/examples/jsm/": "./vendor/three/examples/jsm/",
+        "three-mesh-bvh": "./vendor/three-mesh-bvh/index.module.js",
+        "three-gpu-pathtracer": "./vendor/three-gpu-pathtracer/index.module.js"
     } }
   </script>
 </head>
@@ -28,6 +33,7 @@
     <a class="wordmark" href="#hub">val's hub<span aria-hidden="true"> ✧</span></a>
     <nav id="nav" aria-label="sections"></nav>
   </header>
+  <div id="pond" class="pond"></div>
   <main id="panels" class="panels" tabindex="-1"></main>
   <noscript><p class="noscript">val's hub is a little 3D room — it needs JavaScript (and WebGL) to light the fairy lights.</p></noscript>
   <script type="module" src="src/main.js"></script>

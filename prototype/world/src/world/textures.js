@@ -247,3 +247,57 @@ export function sheerTexture(size = 128) {
   });
   return tex(c, { repeat: [4, 4] });
 }
+
+// ---------------------------------------------------------------- round 5: the cozy pass (rug, tulle, boucle)
+/** Rug fibres for shell texturing: grey = strand height 0..1 in 2×2-texel strands, clumped into curly locks
+ *  (sheepskin). Used as alphaMap on every shell layer; layer k keeps texels whose height ≥ k. No mipmaps (the
+ *  strands must stay crisp, or the top shells vanish at a distance). */
+export function rugFibreTexture(size = 256, repeat = [5, 4]) {
+  const c = mk(size), g = c.getContext('2d'), img = g.createImageData(size, size), d = img.data;
+  for (let y = 0; y < size; y += 2) for (let x = 0; x < size; x += 2) {
+    const lock = fbm(x / size * 14, y / size * 14, 3);                  // locks of fibre
+    const curl = .5 + .5 * Math.sin((x + y * .6) * .35 + lock * 9);     // curls inside a lock
+    let hgt = Math.min(1, Math.max(0, .25 + lock * .65 + curl * .22 + (hash(x, y) - .5) * .55));
+    if (hash(y, x) < .12) hgt *= .35;                                    // gaps between strands
+    const v = Math.round(hgt * 255);
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const i = ((y + dy) * size + x + dx) * 4; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+  }
+  g.putImageData(img, 0, 0);
+  const t = tex(c, { srgb: false, repeat, aniso: 1 });
+  t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
+  return t;
+}
+/** Rug colour + alpha: a soft sheepskin outline (wobbly ellipse) in the alpha, so the pile rolls off at the edge. */
+export function rugShapeTexture({ base = '#fbe7b5', size = 512 } = {}) {
+  const B = rgb(base);
+  const c = paint(size, size, (u, v) => {
+    const x = (u - .5) * 2, y = (v - .5) * 2, a = Math.atan2(y, x);
+    const edge = .86 + .05 * Math.sin(a * 5 + 1.3) + .035 * Math.sin(a * 11) + (fbm(Math.cos(a) * 3 + 5, Math.sin(a) * 3, 3) - .5) * .12;
+    const r = Math.hypot(x, y) / edge;
+    const alpha = Math.max(0, Math.min(1, (1.0 - r) / .16));             // 1 inside, soft fade over the rim
+    const k = .9 + fbm(u * 12, v * 12, 3) * .14;
+    return [Math.min(255, B[0] * k), Math.min(255, B[1] * k), Math.min(255, B[2] * k), Math.round(255 * alpha)];
+  });
+  const t = tex(c); return t;
+}
+/** Tulle: a fine hexagonal net (alpha) with slubs, plus a faint vertical selvedge rhythm. */
+export function tulleTexture(size = 256, repeat = [9, 9]) {
+  const c = paint(size, size, (u, v) => {
+    const s = 10, x = u * s, y = v * s * 1.1547;                         // hex grid
+    const r = y - Math.floor(y), row = Math.floor(y), xo = x + (row % 2 ? .5 : 0), cx = xo - Math.floor(xo);
+    const thread = Math.max(Math.max(0, 1 - Math.abs(cx - .5) * 10), Math.max(0, 1 - Math.min(r, 1 - r) * 12));
+    const k = Math.min(1, .34 + thread * .8 + (fbm(u * 40, v * 3, 2) - .5) * .25);
+    return [255 * k, 255 * k, 255 * k, 255];
+  });
+  return tex(c, { srgb: false, repeat });
+}
+/** Boucle: little loops as a tangent-space normal map (from a lumpy height field). */
+export function boucleNormalTexture(size = 256, repeat = [3, 3]) {
+  const hgt = (x, y) => { const u = x / size, v = y / size; return fbm(u * 38, v * 38, 2) * .7 + Math.abs(Math.sin(u * 140 + fbm(u * 9, v * 9) * 6) * Math.sin(v * 140)) * .4; };
+  const c = paint(size, size, (u, v, x, y) => {
+    const dx = hgt(x + 1, y) - hgt(x - 1, y), dy = hgt(x, y + 1) - hgt(x, y - 1);
+    const n = new THREE.Vector3(-dx * 3, -dy * 3, 1).normalize();
+    return [(n.x * .5 + .5) * 255, (n.y * .5 + .5) * 255, (n.z * .5 + .5) * 255];
+  });
+  return tex(c, { srgb: false, repeat });
+}

@@ -173,20 +173,52 @@ const sheetFor = (cid) => store.state.formulas[cid] || [];
 const courseById = (cid) => store.state.courses.find((c) => c.id === cid);
 const GLASS_NAME = { frosted: 'frosted glass', smoked: 'smoked glass', fluted: 'fluted glass' };
 
-// UI state survives sub switches (and remounts) for the session.
+// UI state survives sub switches (and remounts) for the session. ui.note[course] = a note id, or 'page' (the full course page).
 const ui = { course: null, note: {}, block: {}, pane: 'list', lastSub: null };
+
+/* ------------------------------------------------------------------ full course pages (copied by tools/sync-courses.sh) */
+const CONTENT = new URL('../../content/', import.meta.url);
+const pageUrl = (cid) => new URL(`${cid}/${cid}_coursepage.html`, CONTENT).href;
+const SYNC_CMD = 'prototype/world/tools/sync-courses.sh';
+const haveCopy = new Map(); // course id → Promise<boolean>; only a found copy is cached, so a later sync shows up on remount
+function checkCopy(cid) {
+  if (haveCopy.has(cid)) return haveCopy.get(cid);
+  const p = fetch(pageUrl(cid), { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => false);
+  p.then((ok) => { if (!ok) haveCopy.delete(cid); });
+  haveCopy.set(cid, p);
+  return p;
+}
+
+/* ------------------------------------------------------------------ folder positions (per viewer; optional) */
+const POS_KEY = 'val.notes.folders.v2';
+// one set of positions per shelf layout: 'row' (side by side) and 'col' (stacked, phone) — a desktop arrangement
+// would only pile the folders on top of each other in a single column
+function loadPos() {
+  const out = { row: {}, col: {} };
+  try {
+    const raw = JSON.parse(localStorage.getItem(POS_KEY) || '{}') || {};
+    for (const lay of ['row', 'col']) {
+      for (const [k, v] of Object.entries(raw[lay] && typeof raw[lay] === 'object' ? raw[lay] : {})) {
+        if (v && Number.isFinite(v.x) && Number.isFinite(v.y)) out[lay][k] = { x: v.x, y: v.y, z: Number.isFinite(v.z) ? v.z : 0 };
+      }
+    }
+  } catch { /* unreadable or blocked: start tidy */ }
+  return out;
+}
+function savePos() { try { localStorage.setItem(POS_KEY, JSON.stringify(pos)); } catch { /* private window / blocked storage: positions last for the session */ } }
+let pos = loadPos(); // { row|col: { [courseId]: { x, y, z } } } — px offsets from the folder's place on the shelf
 
 /* ------------------------------------------------------------------ renderers */
 function folderHTML(c) {
   const notes = notesFor(c.id);
   const sheets = sheetFor(c.id);
   const peek = notes.slice(0, 3);
-  const count = notes.length + (sheets.length ? 1 : 0);
+  const count = 1 + notes.length + (sheets.length ? 1 : 0); // course page + notes + sheet
   const files = `<span class="nt-file nt-file--sheet" style="--i:3"><span class="nt-file__title">formula sheet</span><span class="nt-file__grid"></span></span>`
     + peek.map((n, i) => `<span class="nt-file nt-file--note" style="--i:${i}"><span class="nt-file__title">${n.short}</span><span class="nt-file__lines"></span></span>`).join('');
   return `
   <button class="nt-folder" type="button" data-glass="${c.glass}" data-tint="${c.tint}" data-open-course="${c.id}"
-    aria-label="${c.code}, ${c.title}. ${notes.length} notes and a formula sheet. Open">
+    aria-label="${c.code}, ${c.title}. Course page, ${notes.length} notes and a formula sheet. Open" aria-describedby="nt-drag-hint">
     <span class="nt-folder__tilt" aria-hidden="true">
       <span class="nt-folder__back"><span class="nt-folder__tab">${c.code}</span></span>
       <span class="nt-folder__files">${files}</span>
@@ -212,13 +244,49 @@ function folderHTML(c) {
 function classesHTML() {
   return `
   <section class="nt-view nt-classes" aria-labelledby="nt-h-classes">
-    <header class="nt-head">
+    <header class="nt-head nt-head--row">
       <h2 id="nt-h-classes" class="nt-head__title">classes</h2>
-      <p class="nt-head__sub">three folders on the shelf · pick one to open</p>
+      <button type="button" class="nt-tidy" data-tidy aria-label="Tidy up: put the folders back in a row">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        tidy
+      </button>
     </header>
+    <p id="nt-drag-hint" class="nt-sr">Drag a folder, or focus it and use the arrow keys, to move it. Enter opens it.</p>
     <div class="nt-shelf">${store.state.courses.map(folderHTML).join('')}</div>
   </section>`;
 }
+
+// "← classes": back to the folder shelf (top-left of every open page; also inside the full-screen view)
+const shelfBackHTML = (extra = '') => `<button type="button" class="nt-shelfback${extra}" data-shelf aria-label="Back to classes"><span aria-hidden="true">←</span> classes</button>`;
+
+function coursePageHTML(c) {
+  const url = pageUrl(c.id);
+  return `
+  <dialog class="nt-cp" data-cp-course="${c.id}" aria-label="${c.code} course page">
+    <div class="nt-cp__bar">
+      ${shelfBackHTML()}
+      <span class="nt-chip" data-tone="${c.tint}">${c.code}</span>
+      <span class="nt-cp__title">course page</span>
+      <a class="nt-cp__btn nt-cp__btn--ghost" href="${url}" target="_blank" rel="noopener">new tab <span aria-hidden="true">↗</span></a>
+      <button type="button" class="nt-cp__btn nt-cp__btn--go" data-cp="expand" aria-label="Expand the ${c.code} course page to full screen">
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        expand
+      </button>
+      <button type="button" class="nt-cp__btn nt-cp__btn--go" data-cp="close" aria-label="Close full screen and go back to the notes">
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        close <kbd>esc</kbd>
+      </button>
+    </div>
+    <div class="nt-cp__body"><p class="nt-cp__wait">opening the ${c.code} course page…</p></div>
+  </dialog>`;
+}
+
+const copyMissingHTML = (c) => `
+  <div class="nt-cp__empty">
+    <p class="nt-cp__empty-title">The ${c.code} course page isn’t copied over yet.</p>
+    <p>It comes from your classes folder. Run this from the repo, then reload:</p>
+    <code>${SYNC_CMD}</code>
+  </div>`;
 
 function tabsHTML(active, view) {
   return `<div class="nt-tabs" role="tablist" aria-label="Course">
@@ -250,37 +318,50 @@ function paperHTML(c, n) {
   return `
   <article class="nt-paper" aria-labelledby="nt-note-title">
     <header class="nt-paper__head">
+      ${shelfBackHTML()}
       <span class="nt-chip" data-tone="${c.tint}">${c.code}</span>
       <span class="nt-paper__date">updated ${fmtDate(n.updated)}</span>
     </header>
     <h3 id="nt-note-title" class="nt-paper__title">${n.title}</h3>
     <div class="nt-paper__body">${n.blocks.map(blockHTML).join('')}</div>
-    <footer class="nt-paper__foot">full course page lives at <code>${c.page}</code></footer>
+    <footer class="nt-paper__foot"><button type="button" class="nt-linkbtn" data-note="page">open the full ${c.code} course page →</button></footer>
   </article>`;
 }
+
+const docFor = (cid) => {
+  const id = ui.note[cid];
+  return id && id !== 'page' && notesFor(cid).some((n) => n.id === id) ? id : 'page';
+};
+const deskHTML = (c, doc) => (doc === 'page' ? coursePageHTML(c) : paperHTML(c, notesFor(c.id).find((n) => n.id === doc)));
 
 function notesHTML(fan) {
   const c = courseById(ui.course);
   const list = notesFor(c.id);
-  const sel = list.find((n) => n.id === ui.note[c.id]) || list[0];
-  if (sel) ui.note[c.id] = sel.id;
+  const doc = docFor(c.id);
+  ui.note[c.id] = doc;
+  const sel = list.find((n) => n.id === doc);
   return `
-  <section class="nt-view nt-notes" data-pane="${ui.pane}" aria-labelledby="nt-h-notes">
+  <section class="nt-view nt-notes" data-pane="${ui.pane}" data-doc="${doc === 'page' ? 'page' : 'note'}" aria-labelledby="nt-h-notes">
     <h2 id="nt-h-notes" class="nt-sr">notes · ${c.code}</h2>
     <div class="nt-rail">
+      ${shelfBackHTML(' nt-shelfback--room')}
       ${tabsHTML(c.id, 'notes')}
       <div class="nt-openfolder" id="nt-notes-panel" role="tabpanel" data-glass="${c.glass}" data-tint="${c.tint}">
         <div class="nt-openfolder__head">
           <span class="nt-openfolder__code">${c.code}</span>
           <span class="nt-openfolder__title">${c.title}</span>
         </div>
-        <ul class="nt-filelist ${fan ? 'is-fanning' : ''}" aria-label="${c.code} notes">
-          ${list.map((n, i) => `<li style="--i:${i}"><button type="button" class="nt-filecard" data-note="${n.id}" aria-current="${n.id === sel?.id}">
+        <ul class="nt-filelist ${fan ? 'is-fanning' : ''}" aria-label="${c.code} files">
+          <li style="--i:0"><button type="button" class="nt-filecard nt-filecard--page" data-note="page" aria-current="${doc === 'page'}">
+            <span class="nt-filecard__title">course page</span>
+            <span class="nt-filecard__date">the whole thing · tabs, concept map, clips</span>
+          </button></li>
+          ${list.map((n, i) => `<li style="--i:${i + 1}"><button type="button" class="nt-filecard" data-note="${n.id}" aria-current="${n.id === sel?.id}">
             <span class="nt-filecard__title">${n.title}</span>
             <span class="nt-filecard__date">updated ${fmtDate(n.updated)}</span>
             <span class="nt-filecard__line">${firstLine(n)}</span>
           </button></li>`).join('')}
-          <li style="--i:${list.length}"><button type="button" class="nt-filecard nt-filecard--sheet" data-goto="formulas">
+          <li style="--i:${list.length + 1}"><button type="button" class="nt-filecard nt-filecard--sheet" data-goto="formulas">
             <span class="nt-filecard__title">formula sheet</span>
             <span class="nt-filecard__date">${sheetFor(c.id).length} topic blocks</span>
           </button></li>
@@ -288,8 +369,8 @@ function notesHTML(fan) {
       </div>
     </div>
     <div class="nt-desk">
-      <button type="button" class="nt-back" data-pane-to="list">← all ${c.code} notes</button>
-      <div class="nt-paperwrap">${paperHTML(c, sel)}</div>
+      <button type="button" class="nt-back" data-pane-to="list">← ${c.code} folder</button>
+      <div class="nt-paperwrap">${deskHTML(c, doc)}</div>
     </div>
   </section>`;
 }
@@ -331,6 +412,7 @@ function formulasHTML() {
     ${tabsHTML(c.id, 'formulas')}
     <article class="nt-sheet" id="nt-formulas-panel" role="tabpanel">
       <header class="nt-sheet__head">
+        ${shelfBackHTML()}
         <div>
           <p class="nt-sheet__kicker">${c.code} · formula sheet</p>
           <h3 class="nt-sheet__title">${c.title}</h3>
@@ -341,7 +423,7 @@ function formulasHTML() {
         </nav>
       </header>
       <div class="nt-sheet__blocks">${shown.map(([b, i]) => formulaBlockHTML(b, i)).join('')}</div>
-      <footer class="nt-paper__foot">full course page lives at <code>${c.page}</code></footer>
+      <footer class="nt-paper__foot"><button type="button" class="nt-linkbtn" data-open-page>open the full ${c.code} course page →</button></footer>
     </article>
   </section>`;
 }
@@ -360,14 +442,25 @@ export default {
     const root = document.createElement('div');
     root.className = 'nt';
     root.dataset.reduced = reduced ? 'true' : 'false';
-    root.innerHTML = '<div class="nt-stage"></div><p class="nt-sample">sample content</p>';
+    root.innerHTML = '<div class="nt-stage"></div><p class="nt-sample">sample content</p><p class="nt-sr" role="status" aria-live="polite"></p>';
     el.appendChild(root);
     const stage = root.firstElementChild;
-    const cleanups = [];
+    const live = root.lastElementChild;
+    const say = (msg) => { live.textContent = ''; requestAnimationFrame(() => { live.textContent = msg; }); };
+    const cleanups = [];   // per render
+    const deskOffs = [];   // per course-page frame
     let sub = null;
+    let suppressClick = false;
 
+    // ctx.go pushes a hash (a history entry, so browser Back works). Right after our own push we note on that entry how
+    // many steps back the shelf is, so "← classes" can step back in history instead of piling up entries.
     const go = (s) => {
+      const depth = sub === 'classes' ? 0 : history.state?.ntShelf;
+      const before = location.href;
       if (typeof ctx.go === 'function') ctx.go('notes', s);
+      if (s !== 'classes' && location.href !== before && Number.isInteger(depth)) {
+        try { history.replaceState({ ...(history.state || {}), ntShelf: depth + 1 }, ''); } catch { /* history locked: the button just pushes */ }
+      }
       if (sub !== s) render(s); // in case the host doesn't call update synchronously
     };
 
@@ -389,43 +482,266 @@ export default {
       });
     }
 
+    /* ---------- drag the glass folders (pointer: 6px threshold; touch: press-and-hold; keys: arrows) */
+    function bindDrag() {
+      const shelf = stage.querySelector('.nt-shelf');
+      if (!shelf) return;
+      const folders = [...shelf.querySelectorAll('.nt-folder')];
+      const shown = new Map(); // folder → offset currently applied
+      const lay = () => (getComputedStyle(shelf).flexDirection === 'column' ? 'col' : 'row');
+      const here = () => pos[lay()];
+      let topZ = 0;
+      const PAD = 4, BELOW = 34; // keep the handwritten glass name under the folder on the shelf too
+
+      // bounds come from layout (offset*), never from transformed rects, so tilt/tidy transitions can't skew them
+      const clamp = (f, x, y) => {
+        const fit = (v, lo, hi) => (hi < lo ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)));
+        return {
+          x: Math.round(fit(x, PAD - f.offsetLeft, shelf.clientWidth - PAD - f.offsetLeft - f.offsetWidth)),
+          y: Math.round(fit(y, PAD - f.offsetTop, shelf.clientHeight - BELOW - f.offsetTop - f.offsetHeight)),
+        };
+      };
+      const apply = (f, x, y) => { shown.set(f, { x, y }); f.style.translate = x || y ? `${x}px ${y}px` : ''; };
+      const raise = (f) => { topZ += 1; f.style.zIndex = topZ; return topZ; };
+      const remember = (f) => { const s = shown.get(f); here()[f.dataset.openCourse] = { x: s.x, y: s.y, z: +f.style.zIndex || 0 }; savePos(); };
+      const layout = () => {
+        const saved = here();
+        topZ = Math.max(0, ...Object.values(saved).map((p) => p.z));
+        folders.forEach((f) => {
+          const p = saved[f.dataset.openCourse];
+          const c = p ? clamp(f, p.x, p.y) : { x: 0, y: 0 };
+          apply(f, c.x, c.y);
+          f.style.zIndex = p?.z ? p.z : '';
+        });
+      };
+      layout();
+      const ro = new ResizeObserver(layout); // re-fit on resize without overwriting what Val saved
+      ro.observe(shelf);
+      cleanups.push(() => ro.disconnect());
+
+      folders.forEach((f) => {
+        let st = null; // { id, sx, sy, ox, oy, type, drag, timer }
+        const begin = () => {
+          st.drag = true;
+          try { f.setPointerCapture(st.id); } catch { /* pointer already gone */ }
+          f.classList.add('is-dragging');
+          raise(f);
+        };
+        const end = () => {
+          if (!st) return;
+          clearTimeout(st.timer);
+          try { if (f.hasPointerCapture?.(st.id)) f.releasePointerCapture(st.id); } catch { /* fine */ }
+          f.classList.remove('is-dragging');
+          st = null;
+          removeEventListener('pointermove', move);
+          removeEventListener('pointerup', up);
+          removeEventListener('pointercancel', cancel);
+        };
+        const down = (e) => {
+          if (e.button !== 0 || st) return;
+          const s = shown.get(f) || { x: 0, y: 0 };
+          st = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: s.x, oy: s.y, type: e.pointerType, drag: false, timer: 0 };
+          // touch: a quick swipe still scrolls the panel; press-and-hold picks the folder up
+          if (e.pointerType === 'touch') st.timer = setTimeout(() => { if (st && !st.drag) begin(); }, 260);
+          // follow the gesture on window: a quick flick leaves the folder before the threshold is crossed
+          addEventListener('pointermove', move);
+          addEventListener('pointerup', up);
+          addEventListener('pointercancel', cancel);
+        };
+        const move = (e) => {
+          if (!st || e.pointerId !== st.id) return;
+          const dx = e.clientX - st.sx, dy = e.clientY - st.sy;
+          if (!st.drag) {
+            if (Math.hypot(dx, dy) < (st.type === 'touch' ? 10 : 6)) return;
+            if (st.type === 'touch') { end(); return; } // moved before the hold: that's a scroll
+            begin();
+          }
+          e.preventDefault();
+          const c = clamp(f, st.ox + dx, st.oy + dy);
+          apply(f, c.x, c.y);
+        };
+        const up = (e) => {
+          if (!st || e.pointerId !== st.id) return;
+          const dragged = st.drag;
+          end();
+          if (dragged) {
+            remember(f);
+            suppressClick = true; // the click that follows this pointerup must not open the folder
+            setTimeout(() => { suppressClick = false; }, 0);
+          }
+        };
+        const cancel = (e) => { if (st && e.pointerId === st.id) { const dragged = st.drag; end(); if (dragged) remember(f); } };
+        const touchmove = (e) => { if (st?.drag) e.preventDefault(); };   // holds the page still while a folder is up
+        const menu = (e) => { if (st && st.type === 'touch') e.preventDefault(); }; // no long-press menu
+        const key = (e) => {
+          const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+          if (!d || e.altKey || e.metaKey || e.ctrlKey) return;
+          e.preventDefault();
+          const step = e.shiftKey ? 48 : 16;
+          const s = shown.get(f) || { x: 0, y: 0 };
+          const c = clamp(f, s.x + d[0] * step, s.y + d[1] * step);
+          if (c.x === s.x && c.y === s.y) { say('folder is at the edge of the shelf'); return; }
+          apply(f, c.x, c.y);
+          raise(f);
+          remember(f);
+        };
+        f.addEventListener('pointerdown', down);
+        f.addEventListener('touchmove', touchmove, { passive: false });
+        f.addEventListener('contextmenu', menu);
+        f.addEventListener('keydown', key);
+        cleanups.push(() => {
+          end();
+          f.removeEventListener('pointerdown', down);
+          f.removeEventListener('touchmove', touchmove); f.removeEventListener('contextmenu', menu);
+          f.removeEventListener('keydown', key);
+        });
+      });
+
+      stage.querySelector('[data-tidy]')._tidy = () => {
+        pos[lay()] = {}; savePos(); topZ = 0;
+        if (!reduced) { root.classList.add('is-tidying'); setTimeout(() => root.classList.remove('is-tidying'), 650); }
+        folders.forEach((f) => { apply(f, 0, 0); f.style.zIndex = ''; });
+        say('folders tidied back into a row');
+      };
+    }
+
+    /* ---------- the full course page: same-origin iframe of content/<course>/, expandable to the whole screen */
+    const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+    function deskOff() { while (deskOffs.length) deskOffs.pop()(); }
+
+    function backToShelf() {
+      deskOff(); // collapse the full-screen view (and leave fullscreen) first: back in one step
+      const d = history.state?.ntShelf;
+      if (Number.isInteger(d) && d > 0 && d < history.length) history.go(-d); // the router's hashchange → update('classes')
+      else go('classes');
+    }
+
+    function wireCoursePage() {
+      deskOff();
+      const dlg = stage.querySelector('.nt-cp');
+      if (!dlg) return;
+      const c = courseById(dlg.dataset.cpCourse);
+      const body = dlg.querySelector('.nt-cp__body');
+      const expandBtn = dlg.querySelector('[data-cp="expand"]');
+      let alive = true, sawFull = false, frameWin = null;
+
+      const close = () => {
+        if (dlg.open) dlg.close(); // → 'close' handler restores focus and leaves fullscreen
+        else if (sawFull && fsEl()) leaveFull();
+      };
+      const leaveFull = () => {
+        sawFull = false;
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (fsEl() && exit) { try { const p = exit.call(document); p?.catch?.(() => {}); } catch { /* not ours */ } }
+      };
+      const onFrameKey = (e) => { if (e.key === 'Escape' && dlg.open) { e.preventDefault(); close(); } };
+
+      dlg._expand = () => {
+        if (dlg.open || dlg.dataset.missing) return;
+        dlg.showModal(); // top layer: escapes the panel's transform, makes the room behind inert
+        root.dataset.expanded = 'true';
+        dlg.querySelector('[data-cp="close"]').focus({ preventScroll: true });
+        const de = document.documentElement;
+        const req = de.requestFullscreen || de.webkitRequestFullscreen;
+        if (req && (document.fullscreenEnabled || document.webkitFullscreenEnabled) && !fsEl()) {
+          try { const p = req.call(de); p?.catch?.(() => {}); } catch { /* the full-viewport dialog is enough */ }
+        }
+      };
+      dlg._close = close;
+
+      const onClose = () => {
+        root.dataset.expanded = 'false';
+        if (sawFull) leaveFull();
+        if (alive) expandBtn.focus({ preventScroll: true });
+      };
+      const onFs = () => {
+        if (fsEl()) { if (dlg.open) sawFull = true; return; }
+        if (sawFull) { sawFull = false; if (dlg.open) dlg.close(); } // Esc left fullscreen → come all the way back
+      };
+      dlg.addEventListener('close', onClose);
+      document.addEventListener('fullscreenchange', onFs);
+      document.addEventListener('webkitfullscreenchange', onFs);
+
+      checkCopy(c.id).then((ok) => {
+        if (!alive) return;
+        if (!ok) { dlg.dataset.missing = 'true'; body.innerHTML = copyMissingHTML(c); return; }
+        const f = document.createElement('iframe');
+        f.className = 'nt-cp__frame';
+        f.title = `${c.code} course page`;
+        f.src = pageUrl(c.id);
+        f.addEventListener('load', () => {
+          try { frameWin = f.contentWindow; frameWin.addEventListener('keydown', onFrameKey); } catch { frameWin = null; }
+        });
+        body.replaceChildren(f);
+      });
+
+      deskOffs.push(() => {
+        alive = false;
+        try { frameWin?.removeEventListener('keydown', onFrameKey); } catch { /* frame gone */ }
+        dlg.removeEventListener('close', onClose);
+        document.removeEventListener('fullscreenchange', onFs);
+        document.removeEventListener('webkitfullscreenchange', onFs);
+        if (dlg.open) dlg.close();
+        if (sawFull) leaveFull();
+        root.dataset.expanded = 'false';
+      });
+    }
+
+    function showDoc(id) {
+      const c = courseById(ui.course);
+      ui.note[c.id] = id;
+      ui.pane = 'paper';
+      const section = stage.querySelector('.nt-notes');
+      stage.querySelector('.nt-filelist')?.classList.remove('is-fanning');
+      stage.querySelectorAll('.nt-filecard[data-note]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.note === id)));
+      deskOff();
+      stage.querySelector('.nt-paperwrap').innerHTML = deskHTML(c, id);
+      section.dataset.doc = id === 'page' ? 'page' : 'note';
+      section.dataset.pane = 'paper';
+      wireCoursePage();
+      if (stage.querySelector('.nt-rail').offsetParent === null) root.scrollTop = 0; // phone: list hid, paper took its place
+      const back = stage.querySelector('.nt-back');
+      if (getComputedStyle(back).display !== 'none') back.focus({ preventScroll: true });
+    }
+
     function render(s, { fan = false, focus = null } = {}) {
       const prev = sub;
       sub = ['classes', 'notes', 'formulas'].includes(s) ? s : 'classes';
+      deskOff();
       while (cleanups.length) cleanups.pop()();
       root.dataset.sub = sub;
       if (sub === 'classes') stage.innerHTML = classesHTML();
       else if (sub === 'notes') stage.innerHTML = notesHTML(fan || (prev === 'classes' && !reduced));
       else stage.innerHTML = formulasHTML();
       bindFolders();
+      bindDrag();
+      wireCoursePage();
+      // coming back to the shelf (button or browser Back): land on the folder you just left
+      if (!focus && sub === 'classes' && prev && prev !== 'classes' && ui.course) focus = `.nt-folder[data-open-course="${ui.course}"]`;
       if (focus) stage.querySelector(focus)?.focus({ preventScroll: true });
       ui.lastSub = sub;
       // tell the world which class is open (the ice's cursive mode writes that class's formula)
       if (store.state.nav?.station === 'notes') store.actions.setNav?.('notes', sub, { course: sub === 'classes' ? null : ui.course });
     }
 
+    // a finished drag swallows its own click (capture, before the open-folder handler)
+    const onClickCapture = (e) => { if (suppressClick) { suppressClick = false; e.preventDefault(); e.stopPropagation(); } };
+
     const onClick = (e) => {
       const t = e.target.closest('button');
       if (!t || !stage.contains(t)) return;
-      if (t.dataset.openCourse) { ui.course = t.dataset.openCourse; ui.pane = 'list'; go('notes'); return; }
+      if (t.dataset.shelf !== undefined) { backToShelf(); return; }
+      if (t.dataset.openCourse) { ui.course = t.dataset.openCourse; ui.pane = 'paper'; go('notes'); return; } // narrow panels open straight onto the course page
+      if (t.dataset.tidy !== undefined) { t._tidy?.(); return; }
+      if (t.dataset.cp) { const dlg = t.closest('.nt-cp'); if (t.dataset.cp === 'expand') dlg?._expand?.(); else dlg?._close?.(); return; }
       if (t.dataset.course) {
         if (t.dataset.course === ui.course) return;
         ui.course = t.dataset.course; ui.pane = 'list';
         render(sub, { fan: !reduced, focus: `[data-course="${ui.course}"]` });
         return;
       }
-      if (t.dataset.note) {
-        ui.note[ui.course] = t.dataset.note; ui.pane = 'paper';
-        const list = stage.querySelector('.nt-filelist');
-        list?.classList.remove('is-fanning');
-        stage.querySelectorAll('.nt-filecard[data-note]').forEach((b) => b.setAttribute('aria-current', String(b === t)));
-        const c = courseById(ui.course);
-        stage.querySelector('.nt-paperwrap').innerHTML = paperHTML(c, notesFor(c.id).find((n) => n.id === t.dataset.note));
-        stage.querySelector('.nt-notes').dataset.pane = 'paper';
-        if (stage.querySelector('.nt-rail').offsetParent === null) root.scrollTop = 0; // phone: list hid, paper took its place
-        if (getComputedStyle(stage.querySelector('.nt-back')).display !== 'none') stage.querySelector('.nt-back').focus({ preventScroll: true });
-        return;
-      }
+      if (t.dataset.note) { showDoc(t.dataset.note); return; }
+      if (t.dataset.openPage !== undefined) { ui.note[ui.course] = 'page'; ui.pane = 'paper'; go('notes'); return; }
       if (t.dataset.paneTo) {
         ui.pane = 'list'; stage.querySelector('.nt-notes').dataset.pane = 'list';
         stage.querySelector(`.nt-filecard[data-note="${ui.note[ui.course]}"]`)?.focus();
@@ -449,6 +765,7 @@ export default {
       tabs[i].click();
     };
 
+    root.addEventListener('click', onClickCapture, true);
     root.addEventListener('click', onClick);
     root.addEventListener('keydown', onKey);
     render(ctx.sub || 'classes');
@@ -456,7 +773,9 @@ export default {
     return {
       update(s) { if (s !== sub) render(s); },
       unmount() {
+        deskOff();
         while (cleanups.length) cleanups.pop()();
+        root.removeEventListener('click', onClickCapture, true);
         root.removeEventListener('click', onClick);
         root.removeEventListener('keydown', onKey);
         root.remove();
