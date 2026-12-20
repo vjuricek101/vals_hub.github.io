@@ -33,6 +33,14 @@ A five-desk studio of Claude subagents (definitions in `.claude/agents/`). The m
 4. **Fix**: findings go back to the desk that owns the file. Repeat 3–4 until QA comes back clean.
 5. **Decide**: you pick; the decision goes in `docs/design/decisions.md`; losing prototypes leave main.
 
+## Contract-first parallel builds (used in round 3)
+
+When several desks build one connected thing, the producer first writes a `CONTRACT.md` with the interfaces,
+the events and who owns which file, plus the shared `store.js` and `tokens.css`. Then each desk builds only its
+own files and tests them on its own `dev/` harness. QA then hunts the **seams**: missing events, unused
+fields, leaks across mount and unmount. One integration fixer, not the separate desks, applies the cross-file fixes.
+See `prototype/world/CONTRACT.md`.
+
 ## Calling a desk
 
 In a new Claude Code session in this repo the agents load automatically — ask for them by name:

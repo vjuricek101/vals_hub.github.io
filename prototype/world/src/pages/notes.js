@@ -1,0 +1,466 @@
+// Notes desk — glass folders, course notes on paper, table-style formula sheets.
+// PROTOTYPE (throwaway). Owns: notes.js, notes.css, dev/notes.html. Content paraphrased from Val's course pages.
+import { store } from '../store.js';
+
+/* ------------------------------------------------------------------ content (sample) */
+const on = (m, day) => new Date(2026, m, day, 21, 30).toISOString();
+
+const NOTES = [
+  /* CS 217 · Hardware Accelerators for ML */
+  { id: 'n-cs-roof', course: 'cs217', short: 'Roofline', title: 'Roofline and the ridge point', updated: on(11, 17), blocks: [
+    { type: 'p', text: 'One <b>min()</b> tells you whether a kernel is starved for data or for math. Arithmetic intensity (AI) is FLOPs divided by the bytes that move to and from DRAM.' },
+    { type: 'flow', items: [{ t: 'FLOPs ÷ bytes', s: 'arithmetic intensity' }, { t: 'BW × AI', s: 'memory roof' }, { t: 'min(peak, BW × AI)', s: 'attainable FLOP/s' }] },
+    { type: 'h', text: 'The ridge' },
+    { type: 'p', text: 'The corner where the slanted roof meets the flat one sits at peak ÷ bandwidth (machine balance). A100 FP16: 312 TF ÷ 1.935 TB/s ≈ 161 FLOP/B. Tensor cores and lower precision push the ridge right, so more kernels end up memory-bound.' },
+    { type: 'therefore', text: 'a kernel can only hit peak if its data reuse (AI) sits to the right of the ridge.' },
+  ] },
+  { id: 'n-cs-gemm', course: 'cs217', short: 'GEMM AI', title: 'Is this GEMM memory- or compute-bound?', updated: on(11, 15), blocks: [
+    { type: 'p', text: 'For Y = WᵀX with W (N×K) and X (K×M): K is the input dim, N the output dim, M is batch × sequence.' },
+    { type: 'bracket', label: 'per GEMM', items: ['FLOPs = 2·M·N·K (2 per MAC)', 'bytes = 2·(MK + KN + MN) in FP16', 'AI = MNK / (MK + KN + MN)'] },
+    { type: 'p', text: 'HW1’s GPT-3 1.3B QKV layer (M = 2048, K = 2048, N = 6144) lands at AI ≈ 878, well right of the A100 ridge. Drop M to 1 (decode) and AI collapses to about 1.' },
+    { type: 'therefore', text: 'token batching (M) is the main lever that moves a layer across the ridge.' },
+  ] },
+  { id: 'n-cs-quant', course: 'cs217', short: 'Quantization', title: 'Quantization: scale and zero-point', updated: on(11, 11), blocks: [
+    { type: 'p', text: 'Two numbers define the whole mapping from reals to N-bit integers: a scale S (step size) and a zero-point Z (which integer means 0).' },
+    { type: 'flow', items: [{ t: 'r', s: 'real value' }, { t: 'q = round(r/S) + Z', s: 'quantize' }, { t: 'r̂ = S(q − Z)', s: 'dequantize' }] },
+    { type: 'p', text: 'Symmetric weights (Z = 0) keep W·X free of cross terms; asymmetric activations add a bias you can precompute. Rescale with an integer multiply and shift (K / 2<sup>s</sup>) instead of a divide.' },
+    { type: 'therefore', text: 'symmetric W, zero-points folded into a precomputed bias, and a wide multiply-and-shift to requantize.' },
+  ] },
+  { id: 'n-cs-sys', course: 'cs217', short: 'Systolic', title: 'Systolic arrays: D² MACs from D ports', updated: on(11, 8), blocks: [
+    { type: 'p', text: 'Data pulses neighbour-to-neighbour instead of going back to SRAM. In a weight-stationary array (TPU v1 is 256×256, 8-bit):' },
+    { type: 'bracket', label: 'weight stationary', items: ['weights stay put in the PEs', 'inputs flow right, staggered 1 cycle per row', 'partial sums flow down and exit the bottom'] },
+    { type: 'p', text: 'So a D×D array does D² MACs per cycle with only D reads and D writes. Utilization is mapping efficiency × activity, and odd or sparse shapes leave PEs idle.' },
+    { type: 'therefore', text: 'O(D²) compute from O(D) SRAM ports is the reuse that makes the array worth building.' },
+  ] },
+  { id: 'n-cs-itl', course: 'cs217', short: 'Decode ITL', title: 'Why decode is a bandwidth problem', updated: on(11, 4), blocks: [
+    { type: 'p', text: 'Prefill is compute-bound. Decode makes one token at a time and has to stream the whole model plus the KV cache through memory for each one.' },
+    { type: 'flow', items: [{ t: 'Model + B·KV$', s: 'bytes per step' }, { t: '÷ memory BW', s: 'HBM' }, { t: 'ITL', s: 'inter-token latency' }] },
+    { type: 'p', text: 'Levers: shrink bytes (quantize, MoE, GQA, FP8 KV) or share them across users by batching. Long contexts make the KV term dominate again.' },
+    { type: 'therefore', text: 'tokens per second comes from fewer bytes per token, not more FLOPs.' },
+  ] },
+
+  /* EE 180 · Digital Systems Architecture */
+  { id: 'n-ee180-cpu', course: 'ee180', short: 'CPU time', title: 'CPU time is a product', updated: on(11, 18), blocks: [
+    { type: 'p', text: 'Run time = instruction count × cycles per instruction × clock period. Each term belongs to a different layer of the stack.' },
+    { type: 'bracket', label: 'who sets it', items: ['IC: ISA and compiler', 'CPI: organization and instruction mix', 'T<sub>clk</sub>: technology and organization'] },
+    { type: 'p', text: 'Same ISA, same IC: A at 10 ns × CPI 2.0 = 20 ns per instruction beats B at 20 ns × 1.2 = 24 ns, by 1.2×. MIPS hides this and can even rise while run time gets worse.' },
+    { type: 'therefore', text: 'only the full product IC × CPI × T<sub>clk</sub> predicts time; never compare one term alone.' },
+  ] },
+  { id: 'n-ee180-amdahl', course: 'ee180', short: 'Amdahl', title: 'Amdahl: make the common case fast', updated: on(11, 16), blocks: [
+    { type: 'p', text: 'Split the run into the part you speed up (fraction f) and the part you don’t. Only the first shrinks.' },
+    { type: 'flow', items: [{ t: '(1 − f)', s: 'untouched' }, { t: '+ f / s', s: 'sped up by s' }, { t: '1 / (…)', s: 'overall speedup' }] },
+    { type: 'p', text: 'Book: 80 s of a 100 s run is multiplies. A 16× faster multiplier buys only 4×, and 5× is impossible because the other 20 s never move.' },
+    { type: 'therefore', text: 'spend effort in proportion to time consumed; a huge speedup on a small fraction is nearly worthless.' },
+  ] },
+  { id: 'n-ee180-pipe', course: 'ee180', short: 'Pipelining', title: 'Pipelining: throughput, not latency', updated: on(11, 13), blocks: [
+    { type: 'flow', items: [{ t: 'IF', s: 'fetch' }, { t: 'ID', s: 'decode' }, { t: 'EX', s: 'execute' }, { t: 'MEM', s: 'memory' }, { t: 'WB', s: 'write back' }] },
+    { type: 'p', text: 'Five stages, up to five instructions in flight. The clock follows the slowest stage: 10/5/10/10/5 ns gives 10 ns, not the ideal 8.' },
+    { type: 'p', text: '1003 instructions: 40,120 ns single-cycle vs 10,070 ns pipelined, about 3.98×. Each individual lw now takes 50 ns instead of 40.' },
+    { type: 'therefore', text: 'ideal speedup equals the stage count; imbalance, register overhead and hazards eat into it.' },
+  ] },
+  { id: 'n-ee180-fwd', course: 'ee180', short: 'Forwarding', title: 'Forwarding and the load-use bubble', updated: on(11, 10), blocks: [
+    { type: 'p', text: 'A 3:1 mux on each ALU input grabs a result before write-back: from EX/MEM at distance 1, from MEM/WB at distance 2. Always check RegWrite = 1 and the register isn’t $0.' },
+    { type: 'h', text: 'Where forwarding fails' },
+    { type: 'p', text: 'A load’s data only exists after MEM, but the next instruction wants it in EX in the same cycle. No wire runs backward in time, so the hazard unit stalls one cycle.' },
+    { type: 'therefore', text: 'forwarding kills ALU-to-ALU hazards for free; loads still cost one bubble unless the compiler schedules around them.' },
+  ] },
+  { id: 'n-ee180-cache', course: 'ee180', short: 'Cache split', title: 'Caches: tag | index | offset', updated: on(11, 6), blocks: [
+    { type: 'p', text: 'A 64 KB direct-mapped cache with 16-byte blocks splits a 32-bit address like this:' },
+    { type: 'bits', segments: [{ label: 'tag', bits: 16, tone: 'lavender' }, { label: 'index', bits: 12, tone: 'sky' }, { label: 'offset', bits: 4, tone: 'mint' }] },
+    { type: 'p', text: 'Offset = log₂(block bytes). Sets = cache bytes ÷ (block × ways), and index = log₂(sets). The tag is whatever is left, and it has to be stored and compared.' },
+    { type: 'therefore', text: 'block size sets the offset, the set count sets the index, and the tag is the remainder.' },
+  ] },
+
+  /* EE 292A · Digital Design Flow */
+  { id: 'n-292-flow', course: 'ee292a', short: 'The flow', title: 'Stratus → Genus → Innovus', updated: on(11, 18), blocks: [
+    { type: 'flow', items: [{ t: 'SystemC', s: 'hl5 model' }, { t: 'Stratus', s: 'HLS → RTL' }, { t: 'Genus', s: 'netlist + SDC' }, { t: 'Innovus', s: 'layout + PPA' }] },
+    { type: 'p', text: 'Stratus decides the architecture (scheduling, pipelining) and is slow, so it runs once. Genus maps RTL onto 45 nm standard cells; Innovus floorplans, places, builds the clock tree and routes, then writes area, timing and power reports.' },
+    { type: 'therefore', text: 'every lab is the same loop: edit design_knobs.tcl → rerun Genus + Innovus → read the PPA reports.' },
+  ] },
+  { id: 'n-292-slack', course: 'ee292a', short: 'Slack', title: 'Slack, and why negative slack is a bug', updated: on(11, 14), blocks: [
+    { type: 'p', text: 'For every timing path, slack = required arrival − actual arrival. Positive is early enough; negative means the data may not settle before the next edge.' },
+    { type: 'bracket', label: 'setup check', items: ['launch: t<sub>clk→q</sub>', 'travel: t<sub>comb</sub> through the logic', 'land: t<sub>setup</sub> before the next edge at T<sub>clk</sub>'] },
+    { type: 'p', text: 'Only the worst path matters. Lab 2 sweeps the period from 20 to 50 ns to find the smallest one where worst slack is still ≥ 0.' },
+    { type: 'therefore', text: 'the fastest legal clock is the smallest period whose worst path still has slack ≥ 0.' },
+  ] },
+  { id: 'n-292-cts', course: 'ee292a', short: 'CTS & skew', title: 'Clock trees and skew', updated: on(11, 9), blocks: [
+    { type: 'p', text: 'Until CTS the clock is ideal: zero delay, same arrival at every flop. A real clock runs through wires and buffers, so edges arrive at slightly different times (skew).' },
+    { type: 'p', text: 'Lab 2 handout: FF1/FF2/FF3 see the edge at 0 / 20 / 50 ps before CTS, and 30 / 32 / 31 ps after. CTS adds about 30 ps everywhere but squeezes the spread to ≤ 2 ps.' },
+    { type: 'therefore', text: 'CTS makes the reports honest but adds buffer area and clock-net power, and it can shift the minimum period.' },
+  ] },
+  { id: 'n-292-effort', course: 'ee292a', short: 'Effort knobs', title: 'Genus effort knobs (Lab 3)', updated: on(11, 5), blocks: [
+    { type: 'bracket', label: 'three stages', items: ['generic: tech-independent clean-up', 'map: picks real library cells', 'opt: resizes and re-buffers the mapped netlist'] },
+    { type: 'p', text: 'Clock fixed at 25 ns, CTS on, Stratus not rerun. Opt effort tends to move slack the most, sometimes by buying bigger cells. More effort always costs runtime and never promises every metric improves.' },
+    { type: 'therefore', text: 'sweep one knob at a time from the medium baseline so each change maps to one stage.' },
+  ] },
+];
+
+const FORMULAS = {
+  cs217: [
+    { tag: 'L1', title: '1. What is a roofline?', chips: 'BANDWIDTH · COMPUTE', rows: [
+      { name: 'Arithmetic intensity', formula: 'AI = FLOPs ÷ bytes<sub>DRAM</sub>', intuition: 'How much math each byte you fetch buys you.', application: 'Classify a kernel before optimizing it.', example: 'Decode GEMM (M = 1) → AI ≈ 1 FLOP/B.' },
+      { name: 'Attainable throughput', formula: 'P = min(P<sub>peak</sub>, BW × AI)', intuition: 'A slanted memory roof meets a flat compute roof.', application: 'Predict the FLOP/s a kernel can actually reach.', example: 'A100: min(312, 1.935 × 50) = 96.8 TF → 31% of peak.' },
+      { name: 'Ridge point', formula: 'AI<sub>ridge</sub> = P<sub>peak</sub> ÷ BW', intuition: 'Machine balance: left of it you are memory-bound.', application: 'Decide whether more FLOPs would help at all.', example: 'A100 FP16: 312 ÷ 1.935 ≈ 161 FLOP/B.' },
+      { name: 'GEMM intensity', formula: 'AI = MNK ÷ (MK + KN + MN)', intuition: 'Reuse grows with all three dims; bytes count each matrix once.', application: 'Place a layer on the roofline (FP16: FLOPs = 2MNK, bytes = 2·(…)).', example: 'M = K = 2048, N = 6144 → AI ≈ 878 > 161, compute-bound.', warn: 'Low precision moves the ridge right, so more layers turn memory-bound.' },
+    ], therefore: 'a kernel reaches peak only right of the ridge; batching (M) is the main lever that moves it there.' },
+    { tag: 'L4', title: '2. Linear quantization', chips: 'INT8 · SCALE · ZERO-POINT', rows: [
+      { name: 'Affine mapping', formula: 'r = S (q − Z)', intuition: 'An integer grid, stretched by S and shifted by Z.', application: 'Dequantize, or reason about rounding error.', example: 'Error ≤ S/2 inside the range; values outside clip.' },
+      { name: 'Scale', formula: 'S = (r<sub>max</sub> − r<sub>min</sub>) ÷ (q<sub>max</sub> − q<sub>min</sub>)', intuition: 'Step size between neighbouring representable values.', application: 'Pick from the calibration range.', example: '−5…10 in INT8: S = 15/255 ≈ 0.0588.' },
+      { name: 'Zero-point', formula: 'Z = round(q<sub>min</sub> − r<sub>min</sub> ÷ S)', intuition: 'Which integer stands for real 0.', application: 'Asymmetric activations (ReLU outputs, softmax).', example: 'round(−128 + 5/0.0588) = −43 ✓' },
+      { name: 'Symmetric', formula: 'Z = 0, S = max|r| ÷ 127', intuition: 'No cross terms: WX ≈ s<sub>W</sub>s<sub>X</sub>·W<sub>int</sub>X<sub>int</sub>.', application: 'Weights.', example: 'W = [0.45, −1.1, 0.82, −0.05] → q = [52, −127, 95, −6].', warn: 'Asymmetric W adds a data-dependent z<sub>W</sub>·X term per output.' },
+      { name: 'Requantize', formula: 'S ≈ K ÷ 2<sup>s</sup>', intuition: 'Multiply and shift instead of divide.', application: 'Rescale INT32 accumulators back to INT8.', example: '79 / 2<sup>6</sup> = 1.234375 for 1.2346 (0.016% off).' },
+    ], therefore: 'symmetric weights, zero-points folded into a precomputed bias, and a wide integer multiply-and-shift.' },
+    { tag: 'L5', title: '3. Systolic arrays & efficiency', chips: 'REUSE · ENERGY · DECODE', rows: [
+      { name: 'Per cycle', formula: 'D² MACs · D reads · D writes', intuition: 'Operands pulse between neighbours, not back to SRAM.', application: 'Size a weight-stationary array.', example: 'D = 256: 65,536 MACs from 256 reads → 256 : 1 reuse.' },
+      { name: 'Utilization', formula: 'U = mapping efficiency × activity', intuition: 'Idle PEs (shape) times stalled PEs (memory).', application: 'Estimate real throughput on a given layer.', example: '4×4 array, 8×2 · 2×8 → only 2 of 4 rows busy → 50%.' },
+      { name: 'Energy', formula: 'E = P × t,  TOPS/W = 1 ÷ (pJ/op)', intuition: 'Finishing faster can save energy even at higher power.', application: 'Compare accelerators on energy per task.', example: '1 TOPS/W ⇔ 1 pJ per op.' },
+      { name: 'Decode latency', formula: 'ITL ≅ (Model + B·KV$) ÷ BW', intuition: 'Every token streams the weights and the cache.', application: 'Tokens/s for LLM inference (per user: 1 ÷ ITL).', example: '2 GB of weights at 2 TB/s → ≈ 1 ms per token.' },
+    ], therefore: 'reuse (D², batching) and fewer bytes per op are what turn peak numbers into delivered work.' },
+  ],
+  ee180: [
+    { tag: 'L5', title: '1. CPU time & Amdahl', chips: 'PERFORMANCE · SPEEDUP', rows: [
+      { name: 'CPU time', formula: 'T = IC × CPI × T<sub>clk</sub> = IC × CPI ÷ f', intuition: 'Three levers; only their product is time.', application: 'Compare two designs running the same program.', example: 'A: 10 ns × 2.0 = 20 ns/instr; B: 20 ns × 1.2 = 24 → A is 1.2× faster.' },
+      { name: 'Average CPI', formula: 'CPI = Σ CPI<sub>i</sub> · C<sub>i</sub> ÷ IC', intuition: 'Weighted average over instruction classes.', application: 'Turn an instruction mix into cycles.', example: 'Counts (2,1,2), CPIs 1/2/3 → 10 cycles ÷ 5 = 2.0.', warn: 'MIPS can rise while run time gets longer — never rank by MIPS.' },
+      { name: 'Amdahl’s law', formula: 'S = 1 ÷ ((1 − f) + f ÷ s)', intuition: 'Only the improved fraction shrinks.', application: 'Is speeding up this part worth it?', example: 'f = 0.8, s = 16 → 1 ÷ (0.2 + 0.05) = 4×.' },
+      { name: 'Ceiling', formula: 'S<sub>max</sub> = 1 ÷ (1 − f)', intuition: 'The untouched part caps everything.', application: 'Bound any optimization before starting.', example: 'f = 0.8 → 5× at most; no finite s reaches it.' },
+      { name: 'Dynamic power', formula: 'P ≈ ½ · C · V² · f', intuition: 'V² is why voltage scaling mattered so much.', application: 'Explain the power wall and the move to multicore.', example: 'Halve V at the same f → ¼ the dynamic power.' },
+    ], therefore: 'spend effort where the time goes — IC, CPI and clock trade off, and only their product predicts time.' },
+    { tag: 'L8', title: '2. Pipelining & hazards', chips: 'THROUGHPUT · HAZARDS', rows: [
+      { name: 'Cycles for n instr', formula: 'cycles = k + n − 1', intuition: 'Fill the pipe once, then one finishes per cycle.', application: 'Pipelined run time for a short sequence.', example: '3 × lw, k = 5: 7 cycles × 10 ns = 70 ns (vs 120 ns).' },
+      { name: 'Clock period', formula: 'T<sub>clk</sub> = max(stage) + t<sub>reg</sub>', intuition: 'The slowest stage sets the beat.', application: 'Balance stages.', example: '10/5/10/10/5 ns → 10 ns (ideal 40/5 = 8).' },
+      { name: 'Speedup', formula: 'S → T<sub>single</sub> ÷ T<sub>clk,pipe</sub> ≤ k', intuition: 'Throughput improves; latency doesn’t.', application: 'Long instruction streams.', example: '1003 instr: 40,120 ÷ 10,070 ns ≈ 3.98×.', warn: 'Each instruction’s latency gets longer: 40 → 50 ns.' },
+      { name: 'Forwarding', formula: 'EX/MEM @ 1 · MEM/WB @ 2', intuition: 'Grab the result before write-back.', application: 'ALU-to-ALU dependencies.', example: 'Check RegWrite = 1 and rd ≠ $0; newest value wins.' },
+      { name: 'Load-use stall', formula: 'ID/EX.MemRead ∧ ID/EX.rt ∈ {IF/ID.rs, IF/ID.rt}', intuition: 'Load data exists only after MEM.', application: 'Hazard unit inserts one bubble.', example: 'lw $2 … then and $4,$2,$5 → 1 stall, then forward.' },
+    ], therefore: 'ideal speedup equals the stage count; imbalance, register overhead and hazards eat into it.' },
+    { tag: 'L11', title: '3. Caches & AMAT', chips: 'LOCALITY · MISS PENALTY', rows: [
+      { name: 'Address split', formula: 'offset = log₂B,  index = log₂(C ÷ (B·A)),  tag = rest', intuition: 'Block size, then set count, then whatever is left.', application: 'Find where an address lives.', example: '64 KB, 16 B blocks, direct-mapped → 16 | 12 | 4.' },
+      { name: 'AMAT', formula: 'AMAT = H + m × P', intuition: 'Average cost of one access.', application: 'Compare cache designs.', example: '1 + 0.05 × 20 = 2 cycles.', warn: 'A slower hit can stretch the clock — AMAT alone can mislead.' },
+      { name: 'Two-level', formula: 'H₁ + m₁ (H₂ + m₂ · P<sub>mem</sub>)', intuition: 'L2 only shortens L1’s miss penalty.', application: 'Keep L1 small and fast, L2 big.', example: '1 + 0.05 (10 + 0.2 × 100) = 2.5 cycles.' },
+      { name: 'CPI with misses', formula: 'CPI = CPI<sub>base</sub> + Σ refs/instr × m × P', intuition: 'Memory stalls add straight onto CPI.', application: 'Cost of misses in run time.', example: '4 + 1 × 0.05 × 12 + 0.33 × 0.10 × 12 ≈ 5.0.' },
+    ], therefore: 'a lower base CPI or a faster clock makes the same misses cost more.' },
+  ],
+  ee292a: [
+    { tag: 'LAB2', title: '1. Slack & the clock', chips: 'TIMING · SLACK', rows: [
+      { name: 'Slack', formula: 'slack = t<sub>required</sub> − t<sub>arrival</sub>', intuition: 'How early the signal shows up.', application: 'Read timing.rpt.', example: '25 − 22 = +3 ns.' },
+      { name: 'Setup slack', formula: 'T<sub>clk</sub> − (t<sub>clk→q</sub> + t<sub>comb</sub> + t<sub>setup</sub>)', intuition: 'Launch, travel, land before the next edge.', application: 'Hand-check one flop-to-flop path.', example: '25 − (0.4 + 22.1 + 0.5) = +2.0 ns.' },
+      { name: 'Meets timing', formula: 'worst slack ≥ 0', intuition: 'The slowest path decides for the whole chip.', application: 'Find the minimum legal period.', example: 'Sweep 20–50 ns, keep the smallest T with WNS ≥ 0.', warn: 'Negative slack = a flop can capture the wrong value. A functional bug.' },
+      { name: 'Frequency', formula: 'f = 1 ÷ T', intuition: 'Period and frequency are the same knob.', application: 'Report clock speed.', example: '25 ns → 40 MHz.' },
+    ], therefore: 'the fastest legal clock is the smallest period at which the worst path still has slack ≥ 0.' },
+    { tag: 'LAB2', title: '2. Clock tree & skew', chips: 'CTS · SKEW · POWER', rows: [
+      { name: 'Skew', formula: 'skew = t<sub>clk,capture</sub> − t<sub>clk,launch</sub>', intuition: 'A late capture edge gives the data extra time.', application: 'Why CTS changes slack.', example: 'Before CTS 0 / 20 / 50 ps → after 30 / 32 / 31 ps.' },
+      { name: 'Slack with skew', formula: '(T + t<sub>capture</sub>) − (t<sub>launch</sub> + d)', intuition: 'Shift each edge by when it really arrives.', application: 'Re-check a path after CTS.', example: '(25 + 0.05) − (0 + 24.0) = +1.05 ns.' },
+      { name: 'Dynamic power', formula: 'P ≈ α · C · V² · f', intuition: 'Faster clock → more switching per second.', application: 'Area/power vs period plot.', example: 'Halve T with the same cells → ≈ 2× power.', warn: 'Near the limit area climbs too: tools upsize cells and add buffers.' },
+    ], therefore: 'CTS makes the reports realistic but adds area and power, and it can shift the minimum period.' },
+    { tag: 'LAB4', title: '3. Hitting the PPA target', chips: 'POWER × AREA', rows: [
+      { name: 'Score', formula: 'minimize P × A', intuition: 'Power and area both count, equally.', application: 'Rank Lab 4 configurations.', example: 'Report ≥ 3 configs with T, slack, P, A, P×A.' },
+      { name: 'Window', formula: '0 ns < worst slack < 1 ns', intuition: 'Slack above 1 ns means the clock is too loose.', application: 'Tune T until slack lands inside.', example: 'Slack 1.4 ns → shorten T by ~0.5 ns and rerun.' },
+      { name: 'Effort knobs', formula: 'SYN_{GENERIC, MAP, OPT}_EFFORT ∈ {low, medium, high}', intuition: 'Opt effort usually moves slack the most.', application: 'Buy timing without bloating area.', example: 'Lab 3: T = 25 ns, CTS on, one knob at a time.' },
+      { name: 'Rerun loop', formula: 'design_knobs.tcl → Genus → Innovus → .rpt', intuition: 'Architecture is fixed after Stratus.', application: 'Every experiment.', example: 'Never rerun Stratus for a knob change.' },
+    ], therefore: 'pick the effort settings with the best timing per area first, then tune the clock into the 0–1 ns window.' },
+  ],
+};
+
+if (!store.state.notes?.length) store.state.notes = NOTES;
+if (!store.state.formulas || !Object.keys(store.state.formulas).length) store.state.formulas = FORMULAS;
+
+/* ------------------------------------------------------------------ helpers */
+const TONES = ['lavender', 'sky', 'mint', 'peach', 'rose'];
+const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const plain = (html) => html.replace(/<[^>]+>/g, '');
+const firstLine = (n) => plain((n.blocks.find((b) => b.type === 'p') || { text: '' }).text);
+const notesFor = (cid) => store.state.notes.filter((n) => n.course === cid);
+const sheetFor = (cid) => store.state.formulas[cid] || [];
+const courseById = (cid) => store.state.courses.find((c) => c.id === cid);
+const GLASS_NAME = { frosted: 'frosted glass', smoked: 'smoked glass', fluted: 'fluted glass' };
+
+// UI state survives sub switches (and remounts) for the session.
+const ui = { course: null, note: {}, block: {}, pane: 'list', lastSub: null };
+
+/* ------------------------------------------------------------------ renderers */
+function folderHTML(c) {
+  const notes = notesFor(c.id);
+  const sheets = sheetFor(c.id);
+  const peek = notes.slice(0, 3);
+  const count = notes.length + (sheets.length ? 1 : 0);
+  const files = `<span class="nt-file nt-file--sheet" style="--i:3"><span class="nt-file__title">formula sheet</span><span class="nt-file__grid"></span></span>`
+    + peek.map((n, i) => `<span class="nt-file nt-file--note" style="--i:${i}"><span class="nt-file__title">${n.short}</span><span class="nt-file__lines"></span></span>`).join('');
+  return `
+  <button class="nt-folder" type="button" data-glass="${c.glass}" data-tint="${c.tint}" data-open-course="${c.id}"
+    aria-label="${c.code}, ${c.title}. ${notes.length} notes and a formula sheet. Open">
+    <span class="nt-folder__tilt" aria-hidden="true">
+      <span class="nt-folder__back"><span class="nt-folder__tab">${c.code}</span></span>
+      <span class="nt-folder__files">${files}</span>
+      <span class="nt-folder__flap">
+        <span class="nt-folder__blur"><span class="nt-folder__files nt-folder__files--copy">${files}</span></span>
+        <span class="nt-folder__glass"></span>
+        <span class="nt-folder__sheen"></span>
+        <span class="nt-folder__glint"></span>
+        <span class="nt-folder__label">
+          <span class="nt-folder__code">${c.code}</span>
+          <span class="nt-folder__title">${c.title}</span>
+          <span class="nt-folder__meta">
+            <span class="nt-folder__count">${count} files</span>
+            <span class="nt-folder__pips">${notes.map(() => '<i></i>').join('')}${sheets.length ? '<i class="sq"></i>' : ''}</span>
+          </span>
+        </span>
+      </span>
+    </span>
+    <span class="nt-folder__glassname">${GLASS_NAME[c.glass] || ''}</span>
+  </button>`;
+}
+
+function classesHTML() {
+  return `
+  <section class="nt-view nt-classes" aria-labelledby="nt-h-classes">
+    <header class="nt-head">
+      <h2 id="nt-h-classes" class="nt-head__title">classes</h2>
+      <p class="nt-head__sub">three folders on the shelf · pick one to open</p>
+    </header>
+    <div class="nt-shelf">${store.state.courses.map(folderHTML).join('')}</div>
+  </section>`;
+}
+
+function tabsHTML(active, view) {
+  return `<div class="nt-tabs" role="tablist" aria-label="Course">
+    ${store.state.courses.map((c) => `<button type="button" role="tab" class="nt-tab" data-tint="${c.tint}" data-glass="${c.glass}"
+      data-course="${c.id}" aria-selected="${c.id === active}" aria-controls="nt-${view}-panel" tabindex="${c.id === active ? 0 : -1}">${c.code}</button>`).join('')}
+  </div>`;
+}
+
+function blockHTML(b) {
+  switch (b.type) {
+    case 'h': return `<h4 class="nt-b-h">${b.text}</h4>`;
+    case 'p': return `<p class="nt-b-p">${b.text}</p>`;
+    case 'therefore': return thereforeHTML(b.text);
+    case 'flow': return `<div class="nt-b-flow" role="img" aria-label="${plain(b.items.map((i) => i.t).join(' then '))}">${b.items.map((it, i) =>
+      `${i ? '<span class="nt-b-flow__arrow" aria-hidden="true">→</span>' : ''}<span class="nt-b-flow__node"><b>${it.t}</b>${it.s ? `<small>${it.s}</small>` : ''}</span>`).join('')}</div>`;
+    case 'bracket': return `<div class="nt-b-bracket"><span class="nt-b-bracket__label">${b.label}</span><span class="nt-b-bracket__brace" aria-hidden="true"></span><ul>${b.items.map((i) => `<li>${i}</li>`).join('')}</ul></div>`;
+    case 'bits': {
+      const total = b.segments.reduce((s, x) => s + x.bits, 0);
+      return `<div class="nt-b-bits" role="img" aria-label="${b.segments.map((s) => `${s.label} ${s.bits} bits`).join(', ')}">${b.segments.map((s) =>
+        `<span class="nt-b-bits__seg" data-tone="${s.tone}" style="flex:${s.bits}"><b>${s.label}</b><small>${s.bits} bits</small></span>`).join('')}<span class="nt-b-bits__total">${total}-bit address</span></div>`;
+    }
+    default: return '';
+  }
+}
+const thereforeHTML = (t) => `<p class="nt-therefore"><span class="nt-therefore__arrow" aria-hidden="true">↳</span><span><b>therefore</b> ${t}</span></p>`;
+
+function paperHTML(c, n) {
+  if (!n) return `<article class="nt-paper nt-paper--empty"><p>no notes in this folder yet</p></article>`;
+  return `
+  <article class="nt-paper" aria-labelledby="nt-note-title">
+    <header class="nt-paper__head">
+      <span class="nt-chip" data-tone="${c.tint}">${c.code}</span>
+      <span class="nt-paper__date">updated ${fmtDate(n.updated)}</span>
+    </header>
+    <h3 id="nt-note-title" class="nt-paper__title">${n.title}</h3>
+    <div class="nt-paper__body">${n.blocks.map(blockHTML).join('')}</div>
+    <footer class="nt-paper__foot">full course page lives at <code>${c.page}</code></footer>
+  </article>`;
+}
+
+function notesHTML(fan) {
+  const c = courseById(ui.course);
+  const list = notesFor(c.id);
+  const sel = list.find((n) => n.id === ui.note[c.id]) || list[0];
+  if (sel) ui.note[c.id] = sel.id;
+  return `
+  <section class="nt-view nt-notes" data-pane="${ui.pane}" aria-labelledby="nt-h-notes">
+    <h2 id="nt-h-notes" class="nt-sr">notes · ${c.code}</h2>
+    <div class="nt-rail">
+      ${tabsHTML(c.id, 'notes')}
+      <div class="nt-openfolder" id="nt-notes-panel" role="tabpanel" data-glass="${c.glass}" data-tint="${c.tint}">
+        <div class="nt-openfolder__head">
+          <span class="nt-openfolder__code">${c.code}</span>
+          <span class="nt-openfolder__title">${c.title}</span>
+        </div>
+        <ul class="nt-filelist ${fan ? 'is-fanning' : ''}" aria-label="${c.code} notes">
+          ${list.map((n, i) => `<li style="--i:${i}"><button type="button" class="nt-filecard" data-note="${n.id}" aria-current="${n.id === sel?.id}">
+            <span class="nt-filecard__title">${n.title}</span>
+            <span class="nt-filecard__date">updated ${fmtDate(n.updated)}</span>
+            <span class="nt-filecard__line">${firstLine(n)}</span>
+          </button></li>`).join('')}
+          <li style="--i:${list.length}"><button type="button" class="nt-filecard nt-filecard--sheet" data-goto="formulas">
+            <span class="nt-filecard__title">formula sheet</span>
+            <span class="nt-filecard__date">${sheetFor(c.id).length} topic blocks</span>
+          </button></li>
+        </ul>
+      </div>
+    </div>
+    <div class="nt-desk">
+      <button type="button" class="nt-back" data-pane-to="list">← all ${c.code} notes</button>
+      <div class="nt-paperwrap">${paperHTML(c, sel)}</div>
+    </div>
+  </section>`;
+}
+
+function formulaBlockHTML(b, i) {
+  const tone = TONES[i % TONES.length];
+  const cols = ['Formula / Rule', 'Intuition', 'Application', 'Example / Check'];
+  return `
+  <section class="nt-fblock" data-tone="${tone}" aria-labelledby="nt-fb-${i}">
+    <header class="nt-fblock__band">
+      <span class="nt-fblock__tag">${b.tag}</span>
+      <h3 id="nt-fb-${i}" class="nt-fblock__title">${b.title}</h3>
+      <span class="nt-fblock__chips">${b.chips}</span>
+    </header>
+    <table class="nt-ftable">
+      <colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c4"></colgroup>
+      <thead><tr>${cols.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead>
+      <tbody>${b.rows.map((r) => `
+        <tr${r.warn ? ' class="has-warn"' : ''}>
+          <th scope="row" data-label="${cols[0]}"><span class="nt-ftable__name">${r.name}</span><span class="nt-ftable__formula">${r.formula}</span></th>
+          <td data-label="${cols[1]}">${r.intuition}</td>
+          <td data-label="${cols[2]}">${r.application}</td>
+          <td data-label="${cols[3]}">${r.example}${r.warn ? `<span class="nt-trap"><b>trap</b> ${r.warn}</span>` : ''}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+    ${b.therefore ? thereforeHTML(b.therefore) : ''}
+  </section>`;
+}
+
+function formulasHTML() {
+  const c = courseById(ui.course);
+  const blocks = sheetFor(c.id);
+  const cur = ui.block[c.id] ?? 0; // index, or 'all'
+  const shown = cur === 'all' ? blocks.map((b, i) => [b, i]) : [[blocks[cur], cur]].filter(([b]) => b);
+  return `
+  <section class="nt-view nt-formulas" aria-labelledby="nt-h-formulas">
+    <h2 id="nt-h-formulas" class="nt-sr">formula sheet · ${c.code}</h2>
+    ${tabsHTML(c.id, 'formulas')}
+    <article class="nt-sheet" id="nt-formulas-panel" role="tabpanel">
+      <header class="nt-sheet__head">
+        <div>
+          <p class="nt-sheet__kicker">${c.code} · formula sheet</p>
+          <h3 class="nt-sheet__title">${c.title}</h3>
+        </div>
+        <nav class="nt-pager" aria-label="Topic blocks">
+          ${blocks.map((b, i) => `<button type="button" class="nt-pager__btn" data-block="${i}" aria-pressed="${cur === i}"><span>${b.tag}</span> ${b.title.replace(/^\d+\.\s*/, '')}</button>`).join('')}
+          <button type="button" class="nt-pager__btn nt-pager__btn--all" data-block="all" aria-pressed="${cur === 'all'}">whole sheet</button>
+        </nav>
+      </header>
+      <div class="nt-sheet__blocks">${shown.map(([b, i]) => formulaBlockHTML(b, i)).join('')}</div>
+      <footer class="nt-paper__foot">full course page lives at <code>${c.page}</code></footer>
+    </article>
+  </section>`;
+}
+
+/* ------------------------------------------------------------------ module */
+export default {
+  id: 'notes',
+  subs: ['classes', 'notes', 'formulas'],
+  label: 'Course notes',
+  subLabels: { classes: 'Classes', notes: 'Notes', formulas: 'Formula sheets' },
+
+  mount(el, ctx = {}) {
+    const reduced = !!ctx.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!ui.course) ui.course = store.state.courses[0]?.id;
+
+    const root = document.createElement('div');
+    root.className = 'nt';
+    root.dataset.reduced = reduced ? 'true' : 'false';
+    root.innerHTML = '<div class="nt-stage"></div><p class="nt-sample">sample content</p>';
+    el.appendChild(root);
+    const stage = root.firstElementChild;
+    const cleanups = [];
+    let sub = null;
+
+    const go = (s) => {
+      if (typeof ctx.go === 'function') ctx.go('notes', s);
+      if (sub !== s) render(s); // in case the host doesn't call update synchronously
+    };
+
+    function bindFolders() {
+      if (reduced) return;
+      stage.querySelectorAll('.nt-folder').forEach((f) => {
+        let raf = 0, px = 0, py = 0;
+        const apply = () => { raf = 0; f.style.setProperty('--px', px.toFixed(3)); f.style.setProperty('--py', py.toFixed(3)); };
+        const move = (e) => {
+          const r = f.getBoundingClientRect();
+          px = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+          py = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+          if (!raf) raf = requestAnimationFrame(apply); // coalesce to the next frame; not a loop
+        };
+        const leave = () => { px = 0; py = 0; if (!raf) raf = requestAnimationFrame(apply); };
+        f.addEventListener('pointermove', move);
+        f.addEventListener('pointerleave', leave);
+        cleanups.push(() => { f.removeEventListener('pointermove', move); f.removeEventListener('pointerleave', leave); cancelAnimationFrame(raf); });
+      });
+    }
+
+    function render(s, { fan = false, focus = null } = {}) {
+      const prev = sub;
+      sub = ['classes', 'notes', 'formulas'].includes(s) ? s : 'classes';
+      while (cleanups.length) cleanups.pop()();
+      root.dataset.sub = sub;
+      if (sub === 'classes') stage.innerHTML = classesHTML();
+      else if (sub === 'notes') stage.innerHTML = notesHTML(fan || (prev === 'classes' && !reduced));
+      else stage.innerHTML = formulasHTML();
+      bindFolders();
+      if (focus) stage.querySelector(focus)?.focus({ preventScroll: true });
+      ui.lastSub = sub;
+      // tell the world which class is open (the ice's cursive mode writes that class's formula)
+      if (store.state.nav?.station === 'notes') store.actions.setNav?.('notes', sub, { course: sub === 'classes' ? null : ui.course });
+    }
+
+    const onClick = (e) => {
+      const t = e.target.closest('button');
+      if (!t || !stage.contains(t)) return;
+      if (t.dataset.openCourse) { ui.course = t.dataset.openCourse; ui.pane = 'list'; go('notes'); return; }
+      if (t.dataset.course) {
+        if (t.dataset.course === ui.course) return;
+        ui.course = t.dataset.course; ui.pane = 'list';
+        render(sub, { fan: !reduced, focus: `[data-course="${ui.course}"]` });
+        return;
+      }
+      if (t.dataset.note) {
+        ui.note[ui.course] = t.dataset.note; ui.pane = 'paper';
+        const list = stage.querySelector('.nt-filelist');
+        list?.classList.remove('is-fanning');
+        stage.querySelectorAll('.nt-filecard[data-note]').forEach((b) => b.setAttribute('aria-current', String(b === t)));
+        const c = courseById(ui.course);
+        stage.querySelector('.nt-paperwrap').innerHTML = paperHTML(c, notesFor(c.id).find((n) => n.id === t.dataset.note));
+        stage.querySelector('.nt-notes').dataset.pane = 'paper';
+        if (stage.querySelector('.nt-rail').offsetParent === null) root.scrollTop = 0; // phone: list hid, paper took its place
+        if (getComputedStyle(stage.querySelector('.nt-back')).display !== 'none') stage.querySelector('.nt-back').focus({ preventScroll: true });
+        return;
+      }
+      if (t.dataset.paneTo) {
+        ui.pane = 'list'; stage.querySelector('.nt-notes').dataset.pane = 'list';
+        stage.querySelector(`.nt-filecard[data-note="${ui.note[ui.course]}"]`)?.focus();
+        return;
+      }
+      if (t.dataset.goto) { go(t.dataset.goto); return; }
+      if (t.dataset.block) {
+        ui.block[ui.course] = t.dataset.block === 'all' ? 'all' : +t.dataset.block;
+        render(sub, { focus: `[data-block="${t.dataset.block}"]` });
+      }
+    };
+
+    // Arrow keys move between course tabs (ARIA tabs pattern).
+    const onKey = (e) => {
+      const tab = e.target.closest?.('.nt-tab');
+      if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      const tabs = [...stage.querySelectorAll('.nt-tab')];
+      let i = tabs.indexOf(tab);
+      i = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+      e.preventDefault();
+      tabs[i].click();
+    };
+
+    root.addEventListener('click', onClick);
+    root.addEventListener('keydown', onKey);
+    render(ctx.sub || 'classes');
+
+    return {
+      update(s) { if (s !== sub) render(s); },
+      unmount() {
+        while (cleanups.length) cleanups.pop()();
+        root.removeEventListener('click', onClick);
+        root.removeEventListener('keydown', onKey);
+        root.remove();
+      },
+    };
+  },
+};

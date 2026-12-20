@@ -1,0 +1,1283 @@
+<!doctype html>
+<!-- PROTOTYPE — throwaway. R2-B "Cozy room" (merges L1 foggy window + W1 lantern desk). The site is one illustrated
+     room; navigation moves a camera between stations (#desk #window #outside #workspace #shelf, plus #about).
+     Sample content only. Editing ops are pure functions between MODEL-START / MODEL-END (copied from W1). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cozy room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --night-0:#060a18;--night-1:#0c1430;--night-2:#18214a;--dusk:#3b2b5e;--dusk-glow:#c79ac4;
+  --frost:#cdd8ec;--frost-dim:#8e9bb8;--glass:rgba(205,216,236,.10);--lantern:#f5c46a;--ember:#e88f4a;--starlight:#fff3d2;
+  --sepia:#8a7d72;--sepia-deep:#3a332f;--cream:#fbe7b5;
+  --paper:color-mix(in srgb,var(--cream) 40%,var(--starlight));
+  --paper-2:color-mix(in srgb,var(--cream) 84%,var(--sepia));
+  --ink:var(--sepia-deep);--ink-2:color-mix(in srgb,var(--sepia-deep) 74%,var(--sepia));
+  --rust:color-mix(in srgb,var(--ember) 52%,var(--sepia-deep));
+  --rule:rgba(58,51,47,.14);
+  --spring:cubic-bezier(.34,1.45,.64,1);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--night-0);color:var(--frost)}
+body{font:400 16px/1.55 Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--lantern);outline-offset:3px;border-radius:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ── the room: exterior canvas → back layer (wall with a window hole) → front layer (desk) → light canvas ── */
+.stage{position:fixed;inset:0;overflow:hidden;transition:opacity .22s ease;user-select:none;-webkit-user-select:none}
+.stage.fade{opacity:0}
+.stage.grab{touch-action:none}
+#ext,#light{position:absolute;inset:0;width:100%;height:100%;display:block}
+#light{pointer-events:none}
+.layer{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.layer>.art>svg{position:absolute;overflow:visible}
+.note{position:absolute;padding:22px 24px 20px;color:var(--ink);background:var(--paper);border-radius:3px 4px 3px 5px;transform:rotate(-2.2deg);
+  box-shadow:0 18px 30px -14px rgba(6,10,24,.8),inset 0 0 40px rgba(138,125,114,.22)}
+.note::before{content:"";position:absolute;left:50%;top:-12px;width:86px;height:24px;transform:translateX(-50%) rotate(3deg);background:rgba(199,154,196,.45)}
+.note .hello{margin:0;font:600 22px/1 Caveat,cursive;color:var(--ink-2)}
+.note h1{margin:2px 0 6px;font:700 64px/1 Caveat,cursive;letter-spacing:.01em}
+.note .intro{margin:0;font:italic 400 21px/1.32 Fraunces,Georgia,serif;font-variation-settings:"opsz" 30}
+.note .sig{margin:12px 0 0;font:600 20px/1 Caveat,cursive;color:var(--rust)}
+.tall .note{padding:20px 24px}.tall .note .hello{font-size:26px}.tall .note h1{font-size:58px;margin:0 0 4px}.tall .note .intro{font-size:28px;line-height:1.25}.tall .note .sig{font-size:24px;margin-top:8px}
+.tall .hot[data-t=book] .tag{top:auto;bottom:-42px}
+.shelf-items{position:absolute}
+.item{position:absolute;padding:0;border:0;background:none;cursor:pointer;transform-origin:50% 100%;transform:rotate(var(--lean,0deg));transition:transform .55s var(--spring)}
+.item svg{display:block;width:100%;height:auto;position:relative}
+.item .glow{position:absolute;left:-60%;right:-60%;top:-30%;bottom:-20%;border-radius:50%;background:radial-gradient(closest-side,rgba(245,196,106,.5),rgba(245,196,106,0));opacity:.28;transition:opacity .4s;pointer-events:none}
+.item.book .glow{opacity:0}
+.item:hover,.item:focus-visible,.item.sel{transform:rotate(calc(var(--lean,0deg) - 6deg)) translateY(-4%)}
+.item:hover .glow,.item:focus-visible .glow,.item.sel .glow{opacity:1}
+.item:focus-visible{outline-offset:4px;border-radius:6px}
+
+/* ── station UI (screen space) ── */
+.ui{transition:opacity .25s ease,visibility 0s .25s;opacity:0;visibility:hidden}
+.ui.on{opacity:1;visibility:visible;transition:opacity .5s ease}
+.hots{position:fixed;inset:0;z-index:10;pointer-events:none}
+.hot{position:absolute;left:0;top:0;pointer-events:auto;border-radius:16px;color:var(--ink);text-decoration:none;transition:box-shadow .3s}
+.hot:hover{box-shadow:inset 0 0 0 1.5px rgba(251,231,181,.35)}
+.hot:focus-visible{outline:2px solid var(--lantern);outline-offset:4px;border-radius:16px}
+.tag{position:absolute;left:50%;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;padding:5px 13px 5px 10px;transform:translateX(-50%);
+  font:700 21px/1.1 Caveat,cursive;background:var(--paper);border-radius:999px;box-shadow:0 8px 20px -8px rgba(6,10,24,.85);transition:transform .35s var(--spring)}
+.tag i{position:relative;width:9px;height:9px;border-radius:50%;background:var(--lantern);box-shadow:0 0 0 2px rgba(232,143,74,.35)}
+.tag i::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:1.5px solid var(--lantern);opacity:0;animation:beacon 6.5s ease-out infinite}
+.hot:nth-child(2) .tag i::after{animation-delay:-1.6s}.hot:nth-child(3) .tag i::after{animation-delay:-3.2s}.hot:nth-child(4) .tag i::after{animation-delay:-4.8s}
+@keyframes beacon{0%{transform:scale(.4);opacity:.9}40%,100%{transform:scale(1.5);opacity:0}}
+.hot:hover .tag,.hot:focus-visible .tag{transform:translateX(-50%) translateY(-3px)}
+.hot[data-t=glass] .tag{bottom:9%}.hot[data-t=book] .tag{top:-40px}.hot[data-t=shelf] .tag{bottom:-14px}.hot[data-t=frame] .tag{bottom:-40px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:999px;border:1px solid rgba(251,231,181,.35);cursor:pointer;
+  background:rgba(6,10,24,.72);color:var(--starlight);font:600 15px/1 Manrope,sans-serif;text-decoration:none;box-shadow:0 10px 24px -10px rgba(6,10,24,.9);transition:border-color .25s,transform .3s var(--spring)}
+.btn:hover{border-color:var(--lantern);transform:translateY(-2px)}
+.btn.gold{background:var(--lantern);color:var(--night-0);border-color:var(--lantern)}
+.bar{position:fixed;z-index:12;left:50%;bottom:calc(30px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px;width:max-content;max-width:calc(100vw - 32px)}
+.bar .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.hint{margin:0;font:600 22px/1.2 Caveat,cursive;color:var(--starlight);text-shadow:0 0 12px rgba(6,10,24,.9),0 1px 2px rgba(6,10,24,.8);text-align:center}
+.back-in{position:fixed;z-index:12;left:20px;top:18px}
+.ph{position:fixed;z-index:12;right:16px;bottom:14px;margin:0;font:500 13px/1.3 Manrope,sans-serif;color:var(--frost-dim)}
+.card{position:fixed;z-index:12;right:max(24px,5vw);top:50%;width:min(360px,40vw);transform:translateY(-50%);padding:24px 26px 22px;color:var(--ink);background:var(--paper);
+  border-radius:6px;box-shadow:0 30px 60px -20px rgba(6,10,24,.9),inset 0 0 50px rgba(138,125,114,.2)}
+.card .kind{margin:0 0 2px;font:700 20px/1 Caveat,cursive;color:var(--rust)}
+.card h2{margin:0 0 8px;font:500 30px/1.12 Fraunces,serif;font-variation-settings:"opsz" 72;outline-offset:4px}
+.card p{margin:0 0 10px;font-size:16px;line-height:1.55}
+.card .meta{font-size:13.5px;color:var(--ink-2);margin:0}
+.card a{color:var(--rust);font-weight:600}
+.card :focus-visible{outline-color:var(--rust)}
+.sitenav{position:fixed;z-index:30;top:14px;right:16px;display:flex;gap:2px;padding:4px;border-radius:999px;background:rgba(6,10,24,.7);border:1px solid rgba(251,231,181,.16)}
+.sitenav a{padding:7px 12px;border-radius:999px;color:var(--frost);text-decoration:none;font:600 13.5px/1 Manrope,sans-serif;white-space:nowrap}
+.sitenav a:hover{background:rgba(251,231,181,.1)}
+.sitenav a[aria-current]{background:var(--lantern);color:var(--night-0)}
+.sample{position:fixed;z-index:9;left:16px;bottom:12px;margin:0;font:500 13px/1.2 Manrope,sans-serif;color:var(--frost-dim)}
+
+/* ── workspace: the notebook's pages (W1 editor, re-inked for warm paper) ── */
+.ws-scrim{position:fixed;inset:0;z-index:14;pointer-events:none;background:radial-gradient(90% 80% at 50% 55%,rgba(6,10,24,.15),rgba(6,10,24,.7))}
+.paper{position:fixed;z-index:20;left:max(16px,calc(50vw - 540px));right:max(16px,calc(50vw - 540px));top:66px;bottom:22px;display:grid;grid-template-columns:250px minmax(0,1fr);
+  color:var(--ink);background:var(--paper);border-radius:6px 10px 10px 6px;overflow:hidden;box-shadow:0 40px 90px -24px rgba(6,10,24,.95),0 0 0 1px rgba(58,51,47,.3)}
+.paper::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 80% at 92% 108%,rgba(245,196,106,.2),rgba(245,196,106,0) 60%),radial-gradient(60% 50% at 0% 0%,rgba(138,125,114,.12),transparent)}
+.paper :focus-visible{outline-color:var(--rust)}
+.tree-panel{position:relative;z-index:1;display:flex;flex-direction:column;min-height:0;padding:20px 8px 12px 12px;background:var(--paper-2);box-shadow:inset -22px 0 26px -22px rgba(58,51,47,.55)}
+.leaf-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 2px 8px}
+.brand{margin:0;font:500 22px/1.1 Fraunces,serif;color:var(--ink)}
+.tree-toggle{display:none}
+.wsample{font:600 18px/1.2 Caveat,cursive;color:var(--ink-2);margin:0 0 12px 8px}
+.tbody{display:flex;flex-direction:column;flex:1;min-height:0}
+.tree-scroll{flex:1;overflow:auto;padding:6px 4px 20px}
+.tree,.sub{list-style:none;margin:0;padding:0;position:relative}
+.tree::before,.sub::before{content:"";position:absolute;left:9px;top:-8px;bottom:22px;width:3px;border-radius:3px;background:linear-gradient(var(--sepia),rgba(138,125,114,.3))}
+.sub{margin-left:26px}.sub::before{width:2px;top:-12px}
+.hang{position:relative;padding-left:22px;transform-origin:10px 6px}
+.hang::before{content:"";position:absolute;left:10px;top:5px;width:24px;height:10px;border-top:2px solid var(--sepia);border-top-right-radius:12px}
+.row{display:flex;align-items:flex-start;min-height:46px}
+.plain{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.jar-btn{display:flex;align-items:flex-start;gap:10px;flex:1;min-width:0;padding:0 6px 4px 0;border-radius:10px}
+.jar-wrap{position:relative;flex:none;width:24px;height:40px;margin-top:6px}
+.jar{width:24px;height:40px;display:block;transform-origin:12px 0;opacity:.7;transition:opacity .35s}
+.halo{position:absolute;left:50%;top:66%;width:60px;height:60px;margin:-30px 0 0 -30px;border-radius:50%;pointer-events:none;background:radial-gradient(rgba(245,196,106,.55),rgba(245,196,106,0) 65%);opacity:0;transition:opacity .45s}
+.jar-btn:hover .jar,.jar-btn[aria-current] .jar{opacity:1}
+.jar-btn:hover .halo{opacity:.6}.jar-btn[aria-current] .halo{opacity:1}
+.jar-btn:hover .jar{animation:sway 1.9s ease-out}
+.label{padding-top:17px;font-size:14.5px;line-height:1.3;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jar-btn[aria-current] .label{color:var(--ink);font-weight:700}
+.mini{flex:none;width:28px;height:28px;margin-top:12px;display:grid;place-items:center;border-radius:8px;color:var(--ink-2);text-align:center}
+.mini:hover{background:rgba(58,51,47,.08);color:var(--ink)}
+.mini svg{width:12px;height:12px;transition:transform .3s var(--spring)}
+.kids[aria-expanded=false] svg{transform:rotate(-90deg)}
+.add-sub{opacity:0;font-size:17px}.row:hover .add-sub,.add-sub:focus-visible{opacity:1}
+@media (hover:none){.add-sub{opacity:.6}}
+@keyframes sway{0%{transform:rotate(0)}16%{transform:rotate(7deg)}36%{transform:rotate(-4.5deg)}56%{transform:rotate(2.6deg)}76%{transform:rotate(-1.1deg)}100%{transform:rotate(0)}}
+.swing{animation:sway 1.7s ease-out both;animation-delay:calc(var(--i)*80ms)}
+.side-foot{border-top:1px solid var(--rule);padding-top:8px}
+.new-page{display:flex;width:100%;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:var(--rust);font-weight:700;font-size:14px}
+.new-page:hover{background:rgba(232,143,74,.1)}
+.hints{font-size:13px;color:var(--ink-2);margin:6px 12px 2px;line-height:1.75}
+kbd{font:600 12px/1 Manrope,sans-serif;padding:2px 5px;border-radius:5px;background:rgba(58,51,47,.09);color:var(--ink)}
+.right{position:relative;z-index:1;overflow-y:auto;overflow-x:hidden;min-width:0;box-shadow:inset 22px 0 26px -22px rgba(58,51,47,.45)}
+.count{position:sticky;top:0;z-index:2;margin:0;padding:14px 22px 6px;text-align:right;font:600 19px/1 Caveat,cursive;color:var(--ink-2);background:linear-gradient(var(--paper) 60%,transparent)}
+.count b{color:var(--rust);font-weight:700}
+.page{position:relative;max-width:700px;margin:0 20px 0 max(8px,calc(6% - 10px));padding:4px 0 40vh}
+.crumbs{padding-left:30px;font-size:13px;color:var(--ink-2);min-height:20px}
+.crumb{color:var(--ink-2);font-size:13px;border-radius:6px}.crumb:hover{color:var(--ink)}
+.title{font:400 clamp(30px,4.4vw,44px)/1.12 Fraunces,serif;font-variation-settings:"opsz" 144;letter-spacing:-.01em;color:var(--ink);
+  margin:4px 0 14px;padding:4px 10px 4px 30px;border-radius:12px;white-space:pre-wrap;word-break:break-word;caret-color:var(--rust)}
+.title:focus{outline:none;background:rgba(58,51,47,.04);box-shadow:inset 2px 0 var(--rust)}
+.title:empty::before{content:"Untitled";color:var(--sepia)}
+[contenteditable]:focus{outline:none}
+.blocks,.kids-list{display:flex;flex-direction:column;gap:2px}
+.block{position:relative;padding:3px 10px 3px 30px;border-radius:12px;border:1px solid transparent;font-size:17px;line-height:1.6;
+  transition:transform .4s var(--spring),background .3s,border-color .3s,box-shadow .3s}
+.block:hover:not(:has(.block:hover)),.block:focus-within:not(:has(.block:focus-within)){background:rgba(58,51,47,.045);border-color:rgba(58,51,47,.1);
+  box-shadow:0 10px 22px -18px rgba(58,51,47,.8);transform:translateY(-1px)}
+.block:focus-within:not(:has(.block:focus-within)){border-color:rgba(157,103,64,.45)}
+.block.dragging{transition:none;z-index:3;background:var(--paper);border-color:var(--rust);box-shadow:0 18px 36px -12px rgba(58,51,47,.6)}
+.is-dragging,.is-dragging *{cursor:grabbing!important;user-select:none}
+.handle{position:absolute;left:3px;top:5px;width:24px;height:28px;display:grid;place-items:center;border:0;padding:0;border-radius:7px;background:none;color:var(--ink-2);opacity:0;cursor:grab;touch-action:none;font-size:13px;letter-spacing:-3px;transition:opacity .2s}
+.handle:hover{background:rgba(58,51,47,.08);color:var(--ink)}
+.block:hover>.handle,.block:focus-within>.handle,.dragging>.handle{opacity:1}
+@media (hover:none){.handle{opacity:.45}}
+.body{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.text{flex:1;min-width:0;min-height:1.6em;white-space:pre-wrap;word-break:break-word;caret-color:var(--rust)}
+.text:empty::before{content:attr(data-ph);color:var(--sepia);opacity:0;pointer-events:none}
+.text:focus:empty::before,.b-h .text:empty::before{opacity:1}
+.b-h{margin-top:12px}.b-h .text{font:500 25px/1.3 Fraunces,serif;color:var(--ink)}.b-h>.handle{top:9px}
+.check{flex:none;width:20px;height:20px;margin-top:4px;padding:2px;border-radius:6px;border:1.5px solid var(--ink-2);background:none;cursor:pointer;color:var(--ink);transition:background .25s,border-color .25s}
+.check svg{opacity:0;transform:scale(.3);transition:transform .35s var(--spring),opacity .2s}
+.check[aria-checked=true]{background:var(--lantern);border-color:var(--rust)}
+.check[aria-checked=true] svg{opacity:1;transform:none}
+.done .text{color:var(--ink-2);text-decoration:line-through;text-decoration-color:rgba(157,103,64,.7)}
+.disc{flex:none;width:24px;height:24px;margin-top:2px;border-radius:6px;display:grid;place-items:center;color:var(--ink-2);text-align:center;transition:transform .35s var(--spring)}
+.disc:hover{background:rgba(58,51,47,.08);color:var(--ink)}
+.disc[aria-expanded=true]{transform:rotate(90deg)}
+.kids-list{margin:2px 0 6px 22px;padding-left:2px;border-left:1px solid var(--rule)}
+.empty-kid{color:var(--ink-2);font-size:14px;padding:5px 12px 5px 30px;border-radius:8px}.empty-kid:hover{color:var(--ink)}
+.b-callout>.body{padding:14px 16px;border-radius:12px;background:rgba(245,196,106,.2);border:1px solid rgba(232,143,74,.35)}
+.c-icon{flex:none;width:18px;height:18px;margin-top:4px;color:var(--rust)}
+.b-quote .text{border-left:2px solid var(--rust);padding-left:16px;font:italic 300 21px/1.5 Fraunces,serif}
+.b-divider>.body{height:30px;align-items:center;gap:12px;border-radius:8px}
+.b-divider>.body::before,.b-divider>.body::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(58,51,47,.3),transparent)}
+.b-divider>.body svg{width:12px;height:12px;color:var(--rust)}
+.b-image figure{margin:6px 0 2px;flex:1;min-width:0}
+.illo{display:block;width:100%;height:auto;border-radius:10px;box-shadow:0 8px 20px -12px rgba(58,51,47,.8)}
+.b-image figcaption .text{font:600 20px/1.3 Caveat,cursive;color:var(--ink-2);text-align:center;margin-top:6px}
+.check svg,.c-icon svg,.flyer svg{width:100%;height:100%;display:block}
+.slash{position:fixed;z-index:40;width:250px;max-height:330px;overflow:auto;padding:6px;border-radius:14px;color:var(--ink);background:var(--paper);border:1px solid rgba(58,51,47,.2);box-shadow:0 22px 50px -12px rgba(6,10,24,.8)}
+.slash-head{font:600 18px/1 Caveat,cursive;color:var(--ink-2);padding:6px 10px 4px}
+.opt{display:flex;gap:10px;align-items:center;padding:6px 10px;border-radius:9px;cursor:pointer;font-size:14px;line-height:1.25}
+.opt i{flex:none;font-style:normal;width:30px;height:30px;display:grid;place-items:center;border-radius:8px;background:rgba(58,51,47,.07);color:var(--rust)}
+.opt small{display:block;color:var(--ink-2);font-size:13px}
+.opt[aria-selected=true]{background:rgba(245,196,106,.32)}
+.slash-empty{padding:8px 10px;color:var(--ink-2);font-size:13px}
+.flyer{position:fixed;z-index:45;width:20px;height:20px;margin:-10px 0 0 -10px;color:var(--lantern);pointer-events:none}
+.flyer::after{content:"";position:absolute;inset:-16px;border-radius:50%;background:radial-gradient(rgba(255,243,210,.55),rgba(245,196,106,0) 70%)}
+
+@media (max-width:760px){
+  .sitenav{top:auto;bottom:calc(10px + env(safe-area-inset-bottom));left:8px;right:8px;justify-content:space-between}
+  .sitenav a{padding:8px 8px;font-size:12.5px;flex:1;text-align:center}
+  .bar{bottom:calc(74px + env(safe-area-inset-bottom))}
+  .card{left:12px;right:12px;top:auto;bottom:calc(68px + env(safe-area-inset-bottom));width:auto;transform:none;padding:18px 20px 16px;max-height:42svh;overflow:auto}
+  .card h2{font-size:25px}
+  .ph,.sample{display:none}
+  .tag{font-size:19px;padding:4px 11px 4px 9px}
+  .paper{left:8px;right:8px;top:8px;bottom:calc(64px + env(safe-area-inset-bottom));grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);border-radius:8px}
+  .tree-panel{z-index:3;padding:12px 10px 8px;box-shadow:inset 0 -18px 22px -20px rgba(58,51,47,.55)}
+  .tree-toggle{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid rgba(58,51,47,.25);background:var(--paper);cursor:pointer;font-size:14px;font-weight:700;color:var(--ink)}
+  .wsample{margin-bottom:0}
+  .tbody{display:none}.tree-open .tbody{display:flex;position:absolute;left:0;right:0;top:100%;max-height:min(60svh,460px);padding:4px 10px 10px;background:var(--paper-2);box-shadow:0 24px 40px -18px rgba(58,51,47,.7);border-radius:0 0 12px 12px}
+  .right{box-shadow:none}.count{padding:10px 14px 4px}
+  .page{margin:0 6px 0 0}
+  .block{font-size:16.5px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}
+  .stage,.ui{transition:opacity .22s ease!important} /* camera moves become crossfades */}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <radialGradient id="jarglow" cx=".5" cy=".62" r=".6"><stop offset="0" style="stop-color:var(--starlight)"/><stop offset=".45" style="stop-color:var(--lantern);stop-opacity:.9"/><stop offset="1" style="stop-color:var(--ember);stop-opacity:.35"/></radialGradient>
+    <radialGradient id="moon" cx=".42" cy=".4"><stop offset="0" style="stop-color:var(--starlight)"/><stop offset="1" style="stop-color:var(--lantern);stop-opacity:.9"/></radialGradient>
+    <radialGradient id="moonhalo"><stop offset="0" style="stop-color:var(--lantern);stop-opacity:.3"/><stop offset="1" style="stop-color:var(--lantern);stop-opacity:0"/></radialGradient>
+    <linearGradient id="nightsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--night-0)"/><stop offset=".7" style="stop-color:var(--night-2)"/><stop offset="1" style="stop-color:var(--dusk)"/></linearGradient>
+    <symbol id="star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5l2.7 6.1 6.6.6-5 4.4 1.5 6.5L12 16.8 6.2 20.1l1.5-6.5-5-4.4 6.6-.6z"/></symbol>
+    <symbol id="spark" viewBox="-6 -6 12 12"><path fill="currentColor" d="M0-6L1.4-1.4 6 0 1.4 1.4 0 6-1.4 1.4-6 0-1.4-1.4z"/></symbol>
+    <symbol id="jar" viewBox="0 0 24 40"><line x1="12" y1="0" x2="12" y2="8" style="stroke:var(--sepia)" stroke-width=".9"/>
+      <rect x="7" y="8" width="10" height="4" rx="1.2" style="fill:var(--sepia-deep)"/>
+      <path d="M6.5 13h11c1.6 0 2.8 1.2 2.8 2.8V35c0 2-1.6 3.6-3.6 3.6H7.3c-2 0-3.6-1.6-3.6-3.6V15.8C3.7 14.2 4.9 13 6.5 13z" fill="url(#jarglow)" style="stroke:var(--sepia)" stroke-width=".9"/>
+      <path d="M12 31.5s-4.2-2.7-4.2-5.4a2.2 2.2 0 0 1 4.2-1 2.2 2.2 0 0 1 4.2 1c0 2.7-4.2 5.4-4.2 5.4z" style="fill:var(--starlight)"/>
+      <path d="M6 17v12" stroke="rgba(255,243,210,.7)" stroke-width="1" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<div class="stage" id="stage">
+  <canvas id="ext" aria-hidden="true"></canvas>
+  <div class="layer" id="back">
+    <div class="art" id="backArt" aria-hidden="true"></div>
+    <article class="note" id="note" aria-labelledby="name">
+      <p class="hello">hello, I'm</p>
+      <h1 id="name">Your Name</h1>
+      <p class="intro">Student, builder, collector of small lights.</p>
+      <p class="sig">pull up a chair, look around ✦</p>
+    </article>
+    <div class="shelf-items" id="shelfItems" data-st="shelf" role="group" aria-label="Projects and writing"></div>
+  </div>
+  <div class="layer" id="front"><div class="art" id="frontArt" aria-hidden="true"></div></div>
+  <canvas id="light" aria-hidden="true"></canvas>
+</div>
+
+<nav class="hots ui" data-st="desk" aria-label="Things in the room">
+  <a class="hot" href="#window" data-t="glass"><span class="tag"><i></i>Look outside</span></a>
+  <a class="hot" href="#workspace" data-t="book"><span class="tag"><i></i>Workspace</span></a>
+  <a class="hot" href="#shelf" data-t="shelf"><span class="tag"><i></i>Projects &amp; writing</span></a>
+  <a class="hot" href="#about" data-t="frame"><span class="tag"><i></i>About</span></a>
+</nav>
+<div class="bar ui" data-st="window">
+  <p class="hint">drag across the glass to wipe the fog</p>
+  <div class="row"><button class="btn" id="wipeBtn" type="button">Wipe a clear patch</button><a class="btn gold" href="#outside" data-focus>Step outside →</a></div>
+</div>
+<div class="ui" data-st="outside">
+  <a class="btn back-in" href="#desk" data-focus>← Back inside</a>
+  <div class="bar"><p class="hint">drag across the ice to skate · arrow keys work too</p></div>
+  <p class="ph">placeholder · the Moon pond scene will live here</p>
+</div>
+<aside class="card ui" data-st="shelf" id="card" aria-live="polite">
+  <p class="kind" id="cKind">The shelf</p><h2 id="cTitle" tabindex="-1" data-focus>Projects &amp; writing</h2>
+  <p id="cLine">Jars hold projects, books hold writing. Hover or focus one to read its label.</p>
+  <p class="meta" id="cMeta">Sample content</p>
+</aside>
+<section class="card ui" data-st="about" aria-labelledby="aboutH">
+  <p class="kind">About</p><h2 id="aboutH" tabindex="-1" data-focus>Hi, I'm Your Name.</h2>
+  <p>I study things, build small quiet tools for the web, and keep a notebook of everything I want to make next: windows you can wipe, pages that hang like jars of light.</p>
+  <p class="meta">Sample bio · say hello at <a href="#about">name@example.com</a></p>
+</section>
+<div class="ws-scrim ui" data-st="workspace"></div>
+<section class="paper ui" id="ws" data-st="workspace" aria-label="Workspace notebook">
+  <nav class="tree-panel" id="tpanel" aria-label="Pages">
+    <div class="leaf-head"><p class="brand">Notebook</p>
+      <button class="tree-toggle" id="treeToggle" type="button" aria-expanded="false" aria-controls="tbody"><svg width="12" height="20" viewBox="0 0 24 40" aria-hidden="true"><use href="#jar"/></svg>Pages</button></div>
+    <p class="wsample">sample pages · nothing is saved</p>
+    <div class="tbody" id="tbody">
+      <div class="tree-scroll"><ul class="tree" id="tree"></ul></div>
+      <div class="side-foot">
+        <button class="new-page plain" id="newPage" type="button"><span aria-hidden="true">+</span> New page</button>
+        <p class="hints"><kbd>/</kbd> blocks · <kbd>Alt ↑↓</kbd> move<br><kbd>⌘Z</kbd> undo · <kbd>⇧⌘Z</kbd> redo<br><kbd>Esc</kbd> back to the desk</p>
+      </div>
+    </div>
+  </nav>
+  <div class="right" id="wsMain">
+    <p class="count" id="skyCount" role="status"></p>
+    <article class="page" id="page" aria-labelledby="title">
+      <div class="crumbs" id="crumbs"></div>
+      <h2 class="title" id="title" data-id="title" spellcheck="true"></h2>
+      <div class="blocks" id="blocks"></div>
+    </article>
+  </div>
+</section>
+<div class="slash" id="slash" role="listbox" aria-label="Block types" hidden></div>
+<nav class="sitenav" aria-label="Rooms">
+  <a href="#desk">Desk</a><a href="#window">Window</a><a href="#outside">Outside</a><a href="#workspace">Workspace</a><a href="#shelf">Shelf</a>
+</nav>
+<p class="sample ui" data-st="desk">Sample content · R2-B cozy room</p>
+<p class="sr" id="live" aria-live="polite"></p>
+
+<script>
+/* ════════ Room engine — how it works ════════
+   Camera: the room is a 2.5D illustration in "world" units (1600×1000 wide, 720×1560 tall/phone). A station is a
+   world rect fitted into a screen box; the camera {x,y,s,o} eases between stations (log-space zoom, a slight
+   zoom-out dip on long zoomed hops; o = how far we have pushed through the glass). Two DOM layers (back: wall,
+   window frame, shelf, note · front: desk) take the camera transform; the front layer leads a little while moving
+   and both drift with the pointer → parallax. Canvases are screen-space so they stay crisp at any zoom:
+   #ext (behind the room, seen through the window hole) draws the night — a cached city/park/pond texture whose own
+   camera zooms only ~√s (distant things move less), live skaters + gold trails, twinkles, snow, then the fog
+   buffer (L1's fog, now glass-local) mapped onto the glass. #light (above the room) draws every warm light:
+   fairy-light bulbs on catenary strings, wall washes, candle flame, cat night-light, steam — all pre-rendered sprites.
+   One rAF loop; DPR ≤ 2 (ext ≤ 1.5); stops when hidden, at the workspace, and under reduced motion (then it renders
+   single still frames on demand). Only the current/adjacent station's effects step. */
+const Room = (() => {
+'use strict';
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const root = document.documentElement, stage = $('#stage'), extC = $('#ext'), litC = $('#light'), back = $('#back'), front = $('#front');
+const ex = extC.getContext('2d'), lx = litC.getContext('2d');
+const mq = matchMedia('(prefers-reduced-motion: reduce)'); let RM = mq.matches;
+const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, sstep = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+function rng(seed) { return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function mk(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
+const KEYS = ['night-0', 'night-1', 'night-2', 'dusk', 'dusk-glow', 'frost', 'frost-dim', 'lantern', 'ember', 'starlight', 'sepia', 'sepia-deep', 'cream'], P = {};
+(() => { const cs = getComputedStyle(root); for (const k of KEYS) { const n = parseInt(cs.getPropertyValue('--' + k).trim().slice(1), 16) || 0; P[k] = [n >> 16 & 255, n >> 8 & 255, n & 255]; } })();
+const C = (k, a = 1) => `rgba(${P[k]},${a})`;
+const M = (k1, k2, t, a = 1) => { const A = P[k1], B = P[k2]; return `rgba(${A.map((v, i) => Math.round(v + (B[i] - v) * t))},${a})`; };
+
+// ---- layouts (world units) ----
+const LAY = {
+  wide: { W: 1600, H: 1000, win: [430, 58, 740, 486], note: [44, 120, 296, 268], frame: [128, 452, 160, 128], shelf: [1236, 112, 320, 448], desk: [20, 640, 1560, 360], items: [300, 500, 1000], view: [60, 20, 1480, 960] },
+  tall: { W: 720, H: 1560, win: [50, 64, 620, 520], note: [24, 626, 372, 300], frame: [240, 986, 140, 106], shelf: [414, 628, 282, 392], desk: [0, 1130, 720, 430], items: [0, 1029, 720], view: [0, 20, 720, 1520] }
+};
+const IT = { book: [332, 198, 380, 126], candle: [240, 199], cat: [930, 250], mug: [796, 214] }; // items-group coords (1000 wide)
+const EW = 2000, EH = 1100, HZ = 600, VE = [450, 40, 1100, 760], PE = [600, 520, 800, 420], POND = [1000, 790, 330, 96];
+const VEc = [VE[0] + VE[2] / 2, VE[1] + VE[3] / 2], PEc = [PE[0] + PE[2] / 2, PE[1] + PE[3] / 2];
+let L = LAY.wide, kind = '', glass = [0, 0, 1, 1], bookR = [0, 0, 1, 1], itK = 1, Vw = 1, Vh = 1, dpr = 1, dprE = 1, ECS = 1, kExt = 1, sDesk = 1;
+let cam = { x: 0, y: 0, s: 1, o: 0 }, anim = null, station = 'desk', prevSt = 'desk', arrived = false, lead = [0, 0], roomA = 1;
+const par = { x: 0, y: 0, tx: 0, ty: 0 };
+let T = 0, last = 0, raf = 0, dirty = true, hot = null, B0 = null, F0 = null, X0 = null, GS = null, lastXf = '';
+const ip = (x, y) => [L.items[0] + x * itK, L.items[1] + y * itK];
+
+// ---- camera ----
+function box(st) {
+  const m = Vw <= 760, top = m ? 12 : 64, bot = m ? 80 : 20, bx = [12, top, Vw - 24, Vh - top - bot];
+  if (st === 'shelf' || st === 'about') return m ? [12, 12, Vw - 24, (Vh - 80) * .54] : [Vw * .07, 64, Vw * .56, Vh - 84];
+  if (st === 'workspace') { const r = $('#ws').getBoundingClientRect(); return r.width ? [r.left, r.top, r.width, r.height] : bx; }
+  return bx;
+}
+const grow = (r, k) => [r[0] - r[2] * (k - 1) / 2, r[1] - r[3] * (k - 1) / 2, r[2] * k, r[3] * k];
+function fit(r, b, cover, s0) {
+  const s = s0 || (cover ? Math.max(b[2] / r[2], b[3] / r[3]) : Math.min(b[2] / r[2], b[3] / r[3]));
+  return { x: r[0] + r[2] / 2 - (b[0] + b[2] / 2 - Vw / 2) / s, y: r[1] + r[3] / 2 - (b[1] + b[3] / 2 - Vh / 2) / s, s, o: 0 };
+}
+function camFor(st) {
+  if (st === 'desk') {
+    const c = fit(L.view, box('desk')); c.s = Math.max(c.s, .72 * Math.max(Vw / L.W, Vh / L.H));
+    if (kind === 'wide') c.s = Math.min(c.s, (Vw - 24) / 1530);   // near-square screens: keep the note and shelf in view
+    const hw = Vw / 2 / c.s, hh = Vh / 2 / c.s; c.x = clamp(c.x, Math.min(hw, L.W / 2), Math.max(L.W - hw, L.W / 2)); c.y = clamp(c.y, Math.min(hh, L.H / 2), Math.max(L.H - hh, L.H / 2)); return c;
+  }
+  if (st === 'window') { const b = box(st), r = grow(glass, 1.07); return fit(r, b, 0, Math.max(Math.min(b[2] / r[2], b[3] / r[3]), Math.min(b[3] * .68 / glass[3], Math.max(b[2] / glass[2], b[3] / glass[3])), sDesk * 1.3)); }
+  if (st === 'outside') return { x: glass[0] + glass[2] / 2, y: glass[1] + glass[3] / 2, s: 1.5 * Math.max(Vw / glass[2], Vh / glass[3]), o: 1 };
+  if (st === 'workspace') return fit(grow(bookR, 1.25), box(st));
+  if (st === 'shelf') return fit(grow(L.shelf, 1.12), box(st));
+  return fit(grow(L.frame, 2.7), box(st));
+}
+function layerXf(c, depth, px, py, ld) {
+  return { s: c.s, tx: Vw / 2 - c.x * c.s - px * (10 + depth * 9) + (depth ? ld[0] : 0), ty: Vh / 2 - c.y * c.s - py * (7 + depth * 6) + (depth ? ld[1] : 0) };
+}
+const glassOn = B => ({ x: glass[0] * B.s + B.tx, y: glass[1] * B.s + B.ty, w: glass[2] * B.s, h: glass[3] * B.s });
+function extFor(c, gs, px, py) { // exterior transform: screen = E*s + t
+  const sIn = kExt * Math.sqrt(c.s), sOut = Math.max(Math.min(Vw / PE[2], Vh / PE[3]), Vw / EW, Vh / EH), o = c.o;
+  const rx = lerp(gs.x + gs.w / 2 + (PEc[0] - VEc[0]) * sIn - px * 4, Vw / 2 - px * 3, o), ry = lerp(gs.y + gs.h / 2 + (PEc[1] - VEc[1]) * sIn - py * 3, Vh / 2 - py * 2, o);
+  let s = Math.exp(lerp(Math.log(sIn), Math.log(sOut), o)), tx = rx - PEc[0] * s, ty = ry - PEc[1] * s;
+  const F = { x: lerp(gs.x, 0, o), y: lerp(gs.y, 0, o), w: lerp(gs.w, Vw, o), h: lerp(gs.h, Vh, o) }, sMin = Math.max(F.w / EW, F.h / EH) * 1.002;
+  if (s < sMin) { const cx = (F.x + F.w / 2 - tx) / s, cy = (F.y + F.h / 2 - ty) / s; s = sMin; tx = F.x + F.w / 2 - cx * s; ty = F.y + F.h / 2 - cy * s; }
+  return { s, tx: clamp(tx, F.x + F.w - EW * s, F.x), ty: clamp(ty, F.y + F.h - EH * s, F.y) };
+}
+function stepCam(dt) {
+  if (!anim) return false;
+  anim.t = Math.min(1, anim.t + dt / anim.d); const e = ease(anim.t), A = anim.from, Z = anim.to;
+  cam.x = lerp(A.x, Z.x, e); cam.y = lerp(A.y, Z.y, e);
+  cam.s = Math.exp(lerp(Math.log(A.s), Math.log(Z.s), e)) * (1 - anim.dip * Math.sin(Math.PI * e));
+  cam.o = Z.o > A.o ? lerp(A.o, Z.o, sstep(.3, 1, anim.t)) : lerp(A.o, Z.o, sstep(0, .65, anim.t));
+  lead = [clamp(-(Z.x - cam.x) * cam.s * .045, -40, 40), clamp(-(Z.y - cam.y) * cam.s * .045, -30, 30)];
+  if (anim.t >= 1) { anim = null; lead = [0, 0]; arrive(); }
+  return true;
+}
+const HOT = $$('.hot').map(el => ({ el, t: el.dataset.t }));
+const rectOf = t => t === 'glass' ? glass : t === 'book' ? bookR : t === 'shelf' ? L.shelf : L.frame;
+function applyCam() {
+  B0 = layerXf(cam, 0, par.x, par.y, lead); F0 = layerXf(cam, 1, par.x, par.y, lead); GS = glassOn(B0); X0 = extFor(cam, GS, par.x, par.y);
+  const key = [B0.tx, B0.ty, B0.s, F0.tx, F0.ty, cam.o].map(v => v.toFixed(2)).join();
+  if (key === lastXf) return false; lastXf = key;
+  back.style.transform = `translate(${B0.tx}px,${B0.ty}px) scale(${B0.s})`; front.style.transform = `translate(${F0.tx}px,${F0.ty}px) scale(${F0.s})`;
+  roomA = 1 - sstep(.55, .95, cam.o);
+  for (const el of [back, front, litC]) { el.style.opacity = roomA; el.style.visibility = roomA > 0 ? '' : 'hidden'; }
+  if (station === 'desk' || anim) for (const h of HOT) {
+    const r = rectOf(h.t), X = h.t === 'book' ? F0 : B0;
+    h.el.style.transform = `translate(${r[0] * X.s + X.tx}px,${r[1] * X.s + X.ty}px)`; h.el.style.width = r[2] * X.s + 'px'; h.el.style.height = r[3] * X.s + 'px';
+  }
+  return true;
+}
+
+// ---- stations / routing ----
+const ST = ['desk', 'window', 'outside', 'workspace', 'shelf', 'about'];
+function setUI() {
+  for (const el of $$('[data-st]')) { const on = arrived && el.dataset.st === station; el.classList.toggle('on', on); el.inert = !on; }
+  for (const a of $$('.sitenav a')) a.toggleAttribute('aria-current', a.hash === '#' + station), a.getAttribute('aria-current') === '' && a.setAttribute('aria-current', 'page');
+  stage.classList.toggle('grab', arrived && (station === 'window' || station === 'outside'));
+}
+let rmTimer = 0;
+function go(st, instant) {
+  if (!ST.includes(st)) st = 'desk';
+  if (st === station && arrived && !instant) return;
+  prevSt = station; station = st; arrived = false; setUI(); hot = null;
+  if (prevSt === 'workspace' && st !== 'workspace') { try { Editor.onLeave(); } catch (_) {} }
+  clearTimeout(rmTimer);
+  const to = camFor(st);
+  if (instant) { cam = { ...to }; anim = null; dirty = true; arrive(); return; }
+  if (RM) { stage.classList.add('fade'); rmTimer = setTimeout(() => { cam = { ...camFor(station) }; anim = null; dirty = true; arrive(); stage.classList.remove('fade'); }, 220); return; }
+  const far = Math.hypot(to.x - cam.x, to.y - cam.y) > 260 / Math.min(1, sDesk);
+  anim = { from: { ...cam }, to, t: 0, d: st === 'outside' || prevSt === 'outside' ? 1.45 : 1.2, dip: cam.s > sDesk * 1.25 && to.s > sDesk * 1.25 && far ? .22 : 0 };
+  kick();
+}
+function arrive() {
+  arrived = true; setUI(); dirty = true;
+  for (const el of [back, front]) el.style.willChange = 'auto';
+  requestAnimationFrame(() => { for (const el of [back, front]) el.style.willChange = 'transform'; }); // re-raster crisp at the new zoom
+  requestAnimationFrame(() => { const a = document.activeElement;
+  if (arrived && (!a || a === document.body || a.closest('[inert]'))) {
+    if (station === 'desk') ($(`.hot[href="#${prevSt === 'outside' ? 'window' : prevSt}"]`) || $('.hot'))?.focus({ preventScroll: true });
+    else if (station === 'workspace') Editor.focusTitle();
+    else if (station === 'shelf') $('.item')?.focus({ preventScroll: true });
+    else $(`[data-st="${station}"] [data-focus],[data-st="${station}"][data-focus]`)?.focus({ preventScroll: true });
+  } });
+  if (station === 'workspace' && !RM && F0) {
+    const p = $('#ws').getBoundingClientRect(), b = { x: bookR[0] * F0.s + F0.tx, y: bookR[1] * F0.s + F0.ty, w: bookR[2] * F0.s, h: bookR[3] * F0.s };
+    $('#ws').animate([{ transformOrigin: '0 0', transform: `translate(${b.x - p.left}px,${b.y - p.top}px) scale(${b.w / p.width},${b.h / p.height})`, opacity: .3 },
+      { transformOrigin: '0 0', transform: 'none', opacity: 1 }], { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  if (RM && station === 'window') composeStill();
+  kick();
+}
+const route = () => go(location.hash.slice(1) || 'desk');
+addEventListener('hashchange', route);
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !e.defaultPrevented && station !== 'desk') { e.preventDefault(); location.hash = '#desk'; }
+  if (station === 'outside' && arrived && e.key.startsWith('Arrow') && !e.target.isContentEditable) { e.preventDefault(); keys.add(e.key); kb.on = true; if (RM) { stepKb(.25); dirty = true; kick(); } }
+});
+addEventListener('keyup', e => keys.delete(e.key));
+
+// ---- art: back layer (wall with a window hole, frame, curtains, mobile, shelf, picture) ----
+function buildArt() {
+  const { W, H, win: [wx, wy, ww, wh], shelf: [sx, sy, sw, sh], frame: [fx0, fy0, fw0, fh0], desk: [dx, dy, dw, dh] } = L, Bd = 600, F = 22;
+  const [gx, gy, gw, gh] = glass, wood = M('sepia-deep', 'ember', .26), woodD = M('sepia-deep', 'night-0', .4), woodH = M('sepia', 'ember', .3), cur = M('sepia', 'dusk-glow', .22), curD = M('sepia-deep', 'dusk', .25);
+  const sv = inner => `<svg width="${W + 2 * Bd}" height="${H + 2 * Bd}" viewBox="${-Bd} ${-Bd} ${W + 2 * Bd} ${H + 2 * Bd}" style="left:${-Bd}px;top:${-Bd}px">${inner}</svg>`;
+  const hole = `M${-Bd} ${-Bd}H${W + Bd}V${H + Bd}H${-Bd}Z M${gx} ${gy}v${gh}h${gw}v${-gh}Z`;
+  const curtain = (x0, dir) => { const o = x0 + dir * 135, t = x0 + dir * 62, b = wy + wh + 70;
+    return `<path d="M${x0} ${wy - 18}H${o}C${o - dir * 8} ${wy + wh * .3} ${t + dir * 6} ${wy + wh * .5} ${t} ${wy + wh * .62}C${t - dir * 4} ${wy + wh * .78} ${o + dir * 14} ${b - 40} ${o + dir * 26} ${b}H${x0}Z" fill="url(#gCur)"/>
+      <path d="M${x0 + dir * 30} ${wy - 10}C${x0 + dir * 40} ${wy + wh * .4} ${x0 + dir * 34} ${wy + wh * .7} ${x0 + dir * 44} ${b}M${x0 + dir * 80} ${wy - 10}C${x0 + dir * 84} ${wy + wh * .35} ${t} ${wy + wh * .58} ${x0 + dir * 92} ${b}" stroke="${C('night-0', .25)}" stroke-width="3" fill="none"/>
+      <rect x="${Math.min(x0, t + dir * 12) - 2}" y="${wy + wh * .6}" width="${Math.abs(t + dir * 12 - x0) + 4}" height="12" rx="5" fill="${C('cream', .75)}"/>`; };
+  const mobile = (x, len, sc) => `<g stroke="${C('cream', .55)}" stroke-width="1.4" fill="${C('cream', .1)}"><path d="M${x} ${gy}v${len}" fill="none"/><path d="M${x - 26 * sc} ${gy + len}h${52 * sc}" fill="none"/>
+      <path d="M${x - 26 * sc} ${gy + len}v${22 * sc}M${x + 26 * sc} ${gy + len}v${36 * sc}" fill="none"/>
+      <path d="M${x - 26 * sc + 12 * sc} ${gy + len + 30 * sc}a${14 * sc} ${14 * sc} 0 1 1 -8 -22 a${11 * sc} ${11 * sc} 0 1 0 8 22z" fill="${C('cream', .22)}"/>
+      <path d="M${x + 26 * sc} ${gy + len + 36 * sc}l${3 * sc} ${7 * sc} ${7 * sc} 1 -5 ${5 * sc} 1 ${7 * sc} -6 -3 -6 3 1 -7 -5 -5 7 -1z" fill="${C('cream', .22)}"/>
+      <path d="M${x - 30 * sc} ${gy + len + 24 * sc}q2 2 4 0" fill="none"/></g>`;
+  const plank = y => `<rect x="${sx - 6}" y="${y + 18}" width="${sw + 12}" height="26" fill="${C('night-0', .28)}"/><rect x="${sx - 6}" y="${y}" width="${sw + 12}" height="12" rx="2" fill="${woodH}"/><rect x="${sx - 6}" y="${y + 12}" width="${sw + 12}" height="7" fill="${woodD}"/>
+      <path d="M${sx + 24} ${y + 19}v26l22 -26zM${sx + sw - 24} ${y + 19}v26l-22 -26z" fill="${woodD}"/>`;
+  const p1 = sy + sh * .45, p2 = sy + sh * .95;
+  $('#backArt').innerHTML = sv(`<defs>
+    <linearGradient id="gWall" x1="0" y1="0" x2="0" y2="${H}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${M('sepia-deep', 'night-1', .28)}"/><stop offset=".5" stop-color="${M('sepia-deep', 'sepia', .26)}"/><stop offset="1" stop-color="${M('sepia', 'ember', .22)}"/></linearGradient>
+    <pattern id="gPap" width="96" height="96" patternUnits="userSpaceOnUse"><path d="M22 18l1.8 4.6 4.6 1.8-4.6 1.8-1.8 4.6-1.8-4.6-4.6-1.8 4.6-1.8z" fill="${C('cream')}"/><circle cx="70" cy="62" r="1.8" fill="${C('cream')}"/><circle cx="44" cy="80" r="1.1" fill="${C('cream')}"/><path d="M74 20a7 7 0 1 0 6 10a5.5 5.5 0 1 1 -6 -10z" fill="${C('cream')}"/></pattern>
+    <linearGradient id="gCur" x1="0" x2="1"><stop offset="0" stop-color="${curD}"/><stop offset=".2" stop-color="${cur}"/><stop offset=".4" stop-color="${curD}"/><stop offset=".62" stop-color="${cur}"/><stop offset=".82" stop-color="${curD}"/><stop offset="1" stop-color="${cur}"/></linearGradient>
+    <linearGradient id="gT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C('night-0', .55)}"/><stop offset="1" stop-color="${C('night-0', 0)}"/></linearGradient>
+    <linearGradient id="gL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${C('night-0', .45)}"/><stop offset="1" stop-color="${C('night-0', 0)}"/></linearGradient>
+    <radialGradient id="gVig" gradientUnits="userSpaceOnUse" cx="${W / 2}" cy="${H * .42}" r="${Math.max(W, H) * .75}"><stop offset=".55" stop-color="${C('night-0', 0)}"/><stop offset="1" stop-color="${C('night-0', .45)}"/></radialGradient></defs>
+    <path fill-rule="evenodd" d="${hole}" fill="url(#gWall)"/><path fill-rule="evenodd" d="${hole}" fill="url(#gPap)" opacity=".07"/><path fill-rule="evenodd" d="${hole}" fill="url(#gVig)"/>
+    <rect x="${gx}" y="${gy}" width="${gw}" height="46" fill="url(#gT)"/><rect x="${gx}" y="${gy}" width="40" height="${gh}" fill="url(#gL)"/><rect x="${gx + gw - 40}" y="${gy}" width="40" height="${gh}" fill="url(#gL)" transform="rotate(180 ${gx + gw - 20} ${gy + gh / 2})"/>
+    ${mobile(gx + gw * .16, 46, 1)}${mobile(gx + gw * .8, 26, .8)}
+    <path fill-rule="evenodd" d="M${wx} ${wy}h${ww}v${wh}h${-ww}Z M${gx} ${gy}v${gh}h${gw}v${-gh}Z" fill="${wood}"/>
+    <rect x="${gx - 1}" y="${gy - 1}" width="${gw + 2}" height="${gh + 2}" fill="none" stroke="${C('night-0', .6)}" stroke-width="3"/>
+    <rect x="${gx + gw / 2 - 6}" y="${gy}" width="12" height="${gh}" fill="${wood}"/><rect x="${gx}" y="${gy + gh * .42 - 6}" width="${gw}" height="12" fill="${wood}"/>
+    <path d="M${wx} ${wy + 1}h${ww}M${gx + gw / 2 - 5} ${gy}v${gh}M${gx} ${gy + gh * .42 - 5}h${gw}" stroke="${C('cream', .12)}" stroke-width="1.5"/>
+    <rect x="${wx - 28}" y="${wy + wh - 8}" width="${ww + 56}" height="20" rx="3" fill="${woodH}"/><rect x="${wx - 22}" y="${wy + wh + 12}" width="${ww + 44}" height="12" fill="${woodD}"/>
+    <rect x="${wx - 78}" y="${wy - 26}" width="${ww + 156}" height="8" rx="4" fill="${woodD}"/><circle cx="${wx - 80}" cy="${wy - 22}" r="9" fill="${woodH}"/><circle cx="${wx + ww + 80}" cy="${wy - 22}" r="9" fill="${woodH}"/>
+    ${curtain(wx - 70, 1)}${curtain(wx + ww + 70, -1)}
+    ${plank(p1)}${plank(p2)}
+    <path d="M${sx + sw * .82} ${p1}a16 16 0 1 1 10 -30a12 12 0 1 0 -10 30z" fill="${C('cream', .2)}" stroke="${C('cream', .6)}" stroke-width="1.5"/>
+    <g transform="translate(${sx + sw * .78} ${p2})"><path d="M-22 0l-4 -34h52l-4 34z" fill="${M('ember', 'sepia-deep', .45)}"/><path d="M0 -34c-6 -24 -22 -34 -34 -38c4 16 16 30 34 38zM2 -34c4 -26 18 -40 32 -44c-2 18 -14 34 -32 44zM0 -36c0 -20 -2 -40 -8 -54c10 14 14 34 8 54z" fill="${M('sepia', 'frost-dim', .2)}"/></g>
+    <g transform="translate(${sx + sw * .48} ${p2})"><rect x="0" y="-14" width="56" height="14" rx="2" fill="${M('dusk', 'sepia-deep', .3)}"/><rect x="5" y="-26" width="48" height="12" rx="2" fill="${M('sepia', 'cream', .2)}"/></g>
+    <path d="M${fx0 + fw0 / 2} ${fy0 - 34}L${fx0 + 12} ${fy0 + 4}M${fx0 + fw0 / 2} ${fy0 - 34}L${fx0 + fw0 - 12} ${fy0 + 4}" stroke="${C('sepia', .8)}" stroke-width="1.5"/><circle cx="${fx0 + fw0 / 2}" cy="${fy0 - 35}" r="3.5" fill="${woodH}"/>
+    <rect x="${fx0}" y="${fy0}" width="${fw0}" height="${fh0}" rx="4" fill="${woodD}"/><rect x="${fx0 + 9}" y="${fy0 + 9}" width="${fw0 - 18}" height="${fh0 - 18}" fill="${C('cream', .9)}"/>
+    <rect x="${fx0 + 20}" y="${fy0 + 20}" width="${fw0 - 40}" height="${fh0 - 40}" fill="${C('night-1')}"/>
+    <g stroke="${C('cream')}" stroke-width="1.6" fill="none" stroke-linecap="round"><path d="M${fx0 + fw0 * .42} ${fy0 + fh0 * .3}a${fh0 * .17} ${fh0 * .17} 0 1 0 ${fh0 * .22} ${fh0 * .3}a${fh0 * .13} ${fh0 * .13} 0 1 1 ${-fh0 * .22} ${-fh0 * .3}z"/>
+    <path d="M${fx0 + fw0 * .3} ${fy0 + fh0 * .48}q3 3 6 0"/><path d="M${fx0 + fw0 * .66} ${fy0 + fh0 * .34}l2 -6 2 6 6 2 -6 2 -2 6 -2 -6 -6 -2z" fill="${C('cream', .4)}"/><circle cx="${fx0 + fw0 * .74}" cy="${fy0 + fh0 * .62}" r="1.5"/><path d="M${fx0 + 20} ${fy0 + fh0 - 30}q${fw0 * .2} -10 ${fw0 * .4} 0t${fw0 * .4} 0" stroke="${C('lantern', .7)}"/></g>`);
+  // front layer: desk + things on it
+  const ty = dy + dh * .5, [ix, iy] = L.items, k = itK, ink = M('sepia-deep', 'night-0', .2);
+  const tul = (x, y, col, r) => `<g transform="translate(${x} ${y}) rotate(${r})"><path d="M-13 0C-15-14-12-24-8-28L-4-20 0-31 4-20 8-28C12-24 15-14 13 0C8 7-8 7-13 0Z" fill="${col}"/><path d="M-4-20C-3-8 3-8 4-20" stroke="${C('night-0', .25)}" fill="none" stroke-width="1.5"/></g>`;
+  $('#frontArt').innerHTML = sv(`<defs>
+    <linearGradient id="gDesk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${M('sepia-deep', 'ember', .18)}"/><stop offset="1" stop-color="${M('sepia', 'ember', .32)}"/></linearGradient>
+    <linearGradient id="gCan" x1="0" x2="1"><stop offset="0" stop-color="${M('cream', 'ember', .35)}"/><stop offset=".45" stop-color="${C('starlight')}"/><stop offset="1" stop-color="${M('cream', 'sepia', .55)}"/></linearGradient>
+    <radialGradient id="gCat" cx=".45" cy=".55" r=".65"><stop offset="0" stop-color="${C('starlight')}"/><stop offset=".6" stop-color="${C('cream')}"/><stop offset="1" stop-color="${M('lantern', 'ember', .3)}"/></radialGradient>
+    <linearGradient id="gSp" x1="0" x2="1"><stop offset="0" stop-color="${C('sepia', 0)}"/><stop offset=".5" stop-color="${C('sepia', .45)}"/><stop offset="1" stop-color="${C('sepia', 0)}"/></linearGradient></defs>
+    <rect x="${-Bd}" y="${dy}" width="${W + 2 * Bd}" height="${ty - dy}" fill="url(#gDesk)"/>
+    ${[.18, .36, .55, .74].map((f, i) => `<path d="M${-Bd} ${dy + dh * .5 * f}L${dx + 30} ${dy + dh * .5 * f}C${dx + dw * .3} ${dy + dh * .5 * f + 6 - i * 3} ${dx + dw * .7} ${dy + dh * .5 * f - 5 + i * 2} ${dx + dw - 30} ${dy + dh * .5 * f + 2}L${W + Bd} ${dy + dh * .5 * f + 2}" stroke="${C('night-0', .16)}" stroke-width="1.4" fill="none"/>`).join('')}
+    <rect x="${-Bd}" y="${ty}" width="${W + 2 * Bd}" height="24" fill="${woodH}"/><path d="M${-Bd} ${ty + 1}H${W + Bd}" stroke="${C('cream', .25)}" stroke-width="2"/>
+    <rect x="${-Bd}" y="${ty + 24}" width="${W + 2 * Bd}" height="${H + Bd - ty}" fill="${woodD}"/><path d="M${dx + 16} ${ty + 24}V${H + Bd}M${dx + dw - 16} ${ty + 24}V${H + Bd}" stroke="${C('night-0', .4)}" stroke-width="3"/>
+    <rect x="${dx + dw * .32}" y="${ty + 40}" width="${dw * .36}" height="${Math.min(84, dh * .28)}" rx="6" fill="none" stroke="${C('night-0', .45)}" stroke-width="3"/><rect x="${dx + dw / 2 - 26}" y="${ty + 40 + Math.min(84, dh * .28) / 2 - 4}" width="52" height="8" rx="4" fill="${C('lantern', .55)}"/>
+    <g transform="translate(${ix} ${iy}) scale(${k})">
+      <g fill="${C('night-0', .35)}"><ellipse cx="135" cy="292" rx="55" ry="8"/><ellipse cx="240" cy="283" rx="40" ry="7"/><ellipse cx="520" cy="322" rx="205" ry="10"/><ellipse cx="796" cy="294" rx="44" ry="7"/><ellipse cx="930" cy="295" rx="58" ry="8"/></g>
+      <g stroke="${C('sepia')}" stroke-width="3.2" fill="none" stroke-linecap="round"><path d="M128 205C124 150 112 110 100 72"/><path d="M135 205C138 140 140 100 146 50"/><path d="M142 205C150 160 168 120 184 90"/><path d="M131 205C128 170 128 145 122 122"/></g>
+      <path d="M130 200C108 172 98 150 104 126C120 150 130 172 133 196ZM140 200C160 170 170 156 178 140C176 166 160 186 142 202Z" fill="${C('sepia', .9)}"/>
+      ${tul(100, 72, C('dusk-glow'), -14)}${tul(146, 50, M('ember', 'dusk-glow', .35), 4)}${tul(184, 90, C('dusk-glow'), 20)}${tul(122, 122, M('cream', 'dusk-glow', .4), -8)}
+      <path d="M108 198C95 230 100 270 112 291H158C170 270 175 230 162 198Z" fill="${C('frost', .14)}" stroke="${C('cream', .4)}" stroke-width="2"/><path d="M101 236C122 240 148 232 169 236L164 276C150 290 120 290 106 276Z" fill="${C('frost', .1)}"/><path d="M116 210C110 236 112 262 120 280" stroke="${C('starlight', .45)}" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <ellipse cx="240" cy="280" rx="36" ry="8" fill="${M('frost-dim', 'sepia', .5)}"/><rect x="226" y="206" width="28" height="74" rx="3" fill="url(#gCan)"/><ellipse cx="240" cy="206" rx="14" ry="3.6" fill="${C('starlight')}"/><path d="M240 206v-7" stroke="${C('night-0')}" stroke-width="1.8"/><path d="M230 207c-1 8 1 14 3 18" stroke="${C('starlight', .9)}" stroke-width="3" stroke-linecap="round"/>
+      <path d="M326 216L520 206 716 216 726 326 520 320 316 326Z" fill="${M('dusk', 'sepia-deep', .45)}"/>
+      <path d="M340 213C400 207 470 205 518 209V313C470 309 400 311 332 317Z" fill="${C('starlight')}"/><path d="M522 209C570 205 640 207 700 213L708 317C640 311 570 309 522 313Z" fill="${C('cream')}"/><path d="M510 208h22v106h-22Z" fill="url(#gSp)"/>
+      <g stroke="${C('sepia', .3)}" stroke-width="1.2" fill="none">${[0, 1, 2, 3, 4, 5, 6].map(i => `<path d="M352 ${228 + i * 12}C420 ${224 + i * 12} 480 ${223 + i * 12} 508 ${225 + i * 12}M534 ${225 + i * 12}C580 ${223 + i * 12} 640 ${224 + i * 12} 696 ${228 + i * 12}"/>`).join('')}</g>
+      <text x="548" y="248" font-family="Caveat,cursive" font-weight="700" font-size="24" fill="${ink}" transform="rotate(-2 548 248)">good things</text><text x="566" y="276" font-family="Caveat,cursive" font-weight="700" font-size="24" fill="${ink}" transform="rotate(-2 566 276)">take time ♡</text>
+      <g stroke="${ink}" stroke-width="1.6" fill="none" stroke-linecap="round"><path d="M392 246a14 14 0 1 0 12 22a11 11 0 1 1 -12 -22z"/><path d="M450 236l3 7 7 1 -5 5 1 7 -6 -3 -6 3 1 -7 -5 -5 7 -1z"/><path d="M372 292h90M372 280h60"/></g>
+      <g transform="rotate(-20 760 300)"><rect x="704" y="296" width="110" height="8" rx="2" fill="${C('lantern')}"/><path d="M704 296l-16 4 16 4z" fill="${C('cream')}"/><path d="M688 300l5 -1.2v2.4z" fill="${ink}"/><rect x="806" y="296" width="10" height="8" fill="${C('dusk-glow')}"/></g>
+      <path d="M768 222H824V282A10 10 0 0 1 814 292H778A10 10 0 0 1 768 282Z" fill="${M('dusk-glow', 'sepia-deep', .45)}"/><path d="M824 238C844 238 844 268 824 268" stroke="${M('dusk-glow', 'sepia-deep', .45)}" stroke-width="7" fill="none"/>
+      <ellipse cx="796" cy="222" rx="28" ry="5" fill="${M('sepia-deep', 'night-0', .4)}"/><path d="M796 262c-8-5-11-9-11-13a5 5 0 0 1 11-2 5 5 0 0 1 11 2c0 4-3 8-11 13z" fill="${C('cream', .55)}"/><path d="M772 230v46" stroke="${C('cream', .2)}" stroke-width="3" stroke-linecap="round"/>
+      <g transform="translate(930 294)"><path d="M-52 0C-56-40-52-70-40-80L-32-98-16-84C-6-87 6-87 16-84L32-98 40-80C52-70 56-40 52 0Z" fill="url(#gCat)"/>
+        <g stroke="${C('sepia-deep')}" stroke-width="2.6" fill="none" stroke-linecap="round"><path d="M-22-46q6 6 12 0M10-46q6 6 12 0"/><path d="M-6-35q3 3 6 0q3 3 6 0"/></g>
+        <ellipse cx="-28" cy="-36" rx="7" ry="4" fill="${C('dusk-glow', .6)}"/><ellipse cx="28" cy="-36" rx="7" ry="4" fill="${C('dusk-glow', .6)}"/><path d="M34-104l2 5 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1z" fill="${C('lantern')}"/></g>
+    </g>`);
+  // shelf items (DOM buttons so they tilt / glow / take focus)
+  const si = $('#shelfItems'); Object.assign(si.style, { left: sx + 'px', top: sy + 'px', width: sw + 'px', height: sh + 'px' });
+  for (const n of [$('#back'), $('#front')]) Object.assign(n.style, { width: W + 'px', height: H + 'px' });
+  const [nx, ny, nw, nh] = L.note; Object.assign($('#note').style, { left: nx + 'px', top: ny + 'px', width: nw + 'px', minHeight: nh + 'px' });
+}
+const ICON = { heart: 'M30 66c-10-6-14-11-14-16a7 7 0 0 1 14-3 7 7 0 0 1 14 3c0 5-4 10-14 16z', star: 'M30 40l4.5 9.5 10.5 1.3-7.7 7.2 2 10.4-9.3-5.2-9.3 5.2 2-10.4-7.7-7.2 10.5-1.3z', moon: 'M34 40a16 16 0 1 0 8 26a12 12 0 1 1 -8 -26z' };
+const SHELF = [
+  { kind: 'Project', shape: 'jar', icon: 'heart', title: 'Fog glass', line: 'A window you wipe clean to read. Canvas, soft brushes and fog that slowly heals.', meta: '2026 · canvas · experiment', l: 6, w: 20 },
+  { kind: 'Project', shape: 'jar', icon: 'star', title: 'Lantern path', line: 'A little generator for snowy paths lit by hanging lanterns.', meta: '2025 · generative art', l: 31, w: 16 },
+  { kind: 'Project', shape: 'jar', icon: 'moon', title: 'Star jar', line: 'A habit tracker where every finished day becomes a star in a jar.', meta: '2025 · small app', l: 52, w: 19 },
+  { kind: 'Writing', shape: 'book', col: ['dusk', 'sepia-deep', .3], title: 'Good things take time', line: 'An essay on slow projects, winter evenings and finishing things.', meta: 'Essay · 9 min read', l: 8, w: 10.5 },
+  { kind: 'Writing', shape: 'book', col: ['ember', 'sepia-deep', .45], title: 'Notes on winter light', line: 'Field notes from the blue hour, collected over one December.', meta: 'Notes · 6 min read', l: 19.5, w: 9.5 },
+  { kind: 'Writing', shape: 'book', col: ['sepia', 'frost-dim', .25], title: 'Skating, badly', line: 'Falling down on a frozen pond, and getting back up again.', meta: 'Story · 4 min read', l: 30, w: 11, lean: 8 }];
+function buildShelf() {
+  $('#shelfItems').innerHTML = SHELF.map((it, i) => {
+    const svg = it.shape === 'jar'
+      ? `<svg viewBox="0 0 60 92" aria-hidden="true"><rect x="15" y="4" width="30" height="10" rx="2.5" fill="${M('sepia-deep', 'ember', .25)}"/><path d="M14 15h32c5 0 8 3 8 8v58c0 6-4 10-10 10H16c-6 0-10-4-10-10V23c0-5 3-8 8-8z" fill="${C('frost', .12)}" stroke="${C('cream', .5)}" stroke-width="1.5"/>
+         <ellipse cx="30" cy="56" rx="19" ry="27" fill="url(#jarglow)" opacity=".85"/><path d="${ICON[it.icon]}" fill="${C('starlight')}"/><path d="M12 26v40" stroke="${C('starlight', .55)}" stroke-width="2.5" stroke-linecap="round"/></svg>`
+      : `<svg viewBox="0 0 34 132" aria-hidden="true"><rect x="1" y="1" width="32" height="130" rx="3" fill="${M(...it.col)}"/><rect x="1" y="12" width="32" height="4" fill="${C('lantern', .7)}"/><rect x="1" y="114" width="32" height="4" fill="${C('lantern', .7)}"/>
+         <text x="17" y="66" transform="rotate(-90 17 66)" text-anchor="middle" dominant-baseline="middle" font-family="Fraunces,serif" font-size="10" fill="${C('cream')}">${it.title}</text></svg>`;
+    return `<button class="item ${it.shape}" type="button" data-i="${i}" style="left:${it.l}%;bottom:${it.shape === 'jar' ? 55 : 5}%;width:${it.w}%;${it.lean ? `--lean:${it.lean}deg` : ''}" aria-label="${it.title} (${it.kind.toLowerCase()})"><span class="glow"></span>${svg}</button>`;
+  }).join('');
+}
+const showItem = el => { const it = SHELF[+el.dataset.i]; $('#cKind').textContent = it.kind; $('#cTitle').textContent = it.title; $('#cLine').textContent = it.line; $('#cMeta').textContent = it.meta + ' · sample'; };
+$('#shelfItems').addEventListener('pointerover', e => { const b = e.target.closest('.item'); if (b) showItem(b); });
+$('#shelfItems').addEventListener('focusin', e => { const b = e.target.closest('.item'); if (b) showItem(b); });
+$('#shelfItems').addEventListener('click', e => { const b = e.target.closest('.item'); if (!b) return; $$('.item.sel').forEach(x => x.classList.remove('sel')); b.classList.add('sel'); showItem(b); });
+for (const h of HOT) {
+  h.el.addEventListener('pointerenter', () => { hot = h.t; kick(); }); h.el.addEventListener('focus', () => { hot = h.t; kick(); });
+  h.el.addEventListener('pointerleave', () => { hot = null; kick(); }); h.el.addEventListener('blur', () => { hot = null; kick(); });
+}
+
+// ---- fairy lights: catenary strings → bulbs ----
+let strs = [], bulbs = [], washes = [];
+function buildLights() {
+  const [wx, wy, ww, wh] = L.win, [sx, sy, sw, sh] = L.shelf, [nx, ny, nw] = L.note, r = rng(5);
+  const defs = [[[wx - 64, wy - 18], [wx + ww + 64, wy - 18], 5, 40], [[wx - 60, wy - 12], [wx - 46, wy + wh * .6], 1, -26], [[wx + ww + 60, wy - 12], [wx + ww + 46, wy + wh * .6], 1, 26],
+    [[sx - 8, sy + 2], [sx + sw + 8, sy + 2], 3, 26], [[sx - 4, sy + sh * .45 + 14], [sx + sw + 4, sy + sh * .45 + 14], 2, 12], [[nx - 6, ny - 26], [nx + nw + 6, ny - 26], 2, 26]];
+  strs = []; bulbs = [];
+  for (const [a, b, n, sag] of defs) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), nx2 = -dy / len, ny2 = dx / len, pts = [];
+    for (let i = 0; i <= n * 14; i++) { const u = i / (n * 14), f = (u * n) % 1, k = 4 * f * (1 - f) * sag; pts.push([a[0] + dx * u + nx2 * k, a[1] + dy * u + ny2 * k]); }
+    strs.push(pts); let acc = 13;
+    for (let i = 1; i < pts.length; i++) {
+      const sl = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); acc += sl;
+      if (acc >= 25) { acc = 0; const q = r(); bulbs.push({ x: pts[i][0], y: pts[i][1] + 4, r: .8 + r() * .45, w: TAU / (6 + r() * 6), ph: r() * TAU, c: q < .55 ? 'lantern' : q < .85 ? 'cream' : q < .95 ? 'starlight' : 'ember' }); }
+    }
+  }
+  const cd = ip(...IT.candle), ct = ip(...IT.cat);
+  washes = [[wx + ww / 2, wy - 10, 620, .16, 0], [wx - 60, wy + wh * .35, 320, .14, 0], [wx + ww + 60, wy + wh * .35, 320, .14, 0], [sx + sw / 2, sy + sh * .3, 340, .18, 0], [nx + nw / 2, ny + 40, 300, .14, 0], [cd[0], cd[1], 520 * itK, .3, 1], [ct[0], ct[1], 360 * itK, .2, 1]];
+}
+let bulbSpr, washSpr, bokSpr, flame, glowSpr, flick = .92, sway = 0, stretch = 1, gust = 0, gustT = 0, gustTo = 0;
+function radial(n, stops) { const c = mk(n, n), g = c.getContext('2d'), gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); for (const [o, k, a] of stops) gr.addColorStop(o, C(k, a)); g.fillStyle = gr; g.fillRect(0, 0, n, n); return c; }
+function buildSprites() {
+  bulbSpr = radial(64, [[0, 'starlight', 1], [.09, 'cream', .95], [.2, 'lantern', .5], [.5, 'ember', .1], [1, 'ember', 0]]);
+  washSpr = radial(256, [[0, 'lantern', .55], [.4, 'ember', .16], [1, 'ember', 0]]);
+  bokSpr = radial(64, [[0, 'lantern', .05], [.78, 'cream', .09], [.9, 'lantern', .05], [1, 'lantern', 0]]);
+  glowSpr = radial(256, [[0, 'starlight', .85], [.07, 'lantern', .6], [.25, 'ember', .22], [.55, 'ember', .06], [1, 'ember', 0]]);
+  const fw = 11, fh = 28, pad = 7, S = 3 * Math.max(1, dpr), w = fw + pad * 2, h = fh + pad * 2, c = mk(w * S, h * S), g = c.getContext('2d'); // flame (L1)
+  g.setTransform(S * fw, 0, 0, S * fh, S * pad, S * pad); g.shadowColor = C('lantern', .9); g.shadowBlur = 5 * S;
+  const gr = g.createRadialGradient(.5, .74, 0, .5, .7, .62); gr.addColorStop(0, C('starlight')); gr.addColorStop(.35, C('starlight', .95)); gr.addColorStop(.62, C('lantern', .95)); gr.addColorStop(1, C('ember', .8));
+  g.fillStyle = gr; g.beginPath(); g.moveTo(.5, 0); g.bezierCurveTo(.8, .35, .95, .62, .84, .82); g.quadraticCurveTo(.5, 1.04, .16, .82); g.bezierCurveTo(.05, .62, .2, .35, .5, 0); g.fill();
+  flame = { c, w, h, base: pad + fh * .93 };
+}
+function updFlicker(dt) { // L1: summed incommensurate sines + an eased random draught
+  gustT -= dt; if (gustT <= 0) { gustT = .08 + Math.random() * .25; gustTo = Math.random() < .07 ? -1 : (Math.random() - .5) * .6; }
+  gust += (gustTo - gust) * Math.min(1, dt * 10);
+  const f = .5 * Math.sin(T * 7.3) + .3 * Math.sin(T * 12.9 + 1.7) + .2 * Math.sin(T * 23.1 + .4);
+  flick = .9 + .05 * f + .07 * gust; sway = .035 * Math.sin(T * 1.9) + .05 * gust; stretch = 1 + .05 * f - .1 * Math.min(0, gust);
+}
+function drawLight() {
+  const g = lx; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, litC.width, litC.height);
+  if (roomA <= 0) return;
+  const B = B0, F = F0, s = B.s, sc = (x, y, X) => [(x * X.s + X.tx) * dpr, (y * X.s + X.ty) * dpr];
+  g.globalCompositeOperation = 'lighter';
+  for (const [x, y, R0, a, d] of washes) { const [px, py] = sc(x, y, d ? F : B), R = R0 * s * dpr; g.globalAlpha = a * (d ? flick : .9 + .1 * Math.sin(T * .7)); g.drawImage(washSpr, px - R, py - R, R * 2, R * 2); }
+  if (hot) { const r = rectOf(hot), X = hot === 'book' ? F : B, [px, py] = sc(r[0] + r[2] / 2, r[1] + r[3] / 2, X), R = Math.max(r[2], r[3]) * .75 * s * dpr; g.globalAlpha = .2; g.drawImage(washSpr, px - R, py - R, R * 2, R * 2); }
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.setTransform(dpr * s, 0, 0, dpr * s, dpr * B.tx, dpr * B.ty);
+  g.strokeStyle = C('night-0', .75); g.lineWidth = 1.7; g.lineJoin = 'round';
+  for (const p of strs) { g.beginPath(); g.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) g.lineTo(p[i][0], p[i][1]); g.stroke(); }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < bulbs.length; i++) {
+    const b = bulbs[i], tw = RM ? .8 : .5 + .5 * Math.pow(.5 + .5 * Math.sin(T * b.w + b.ph), 2), [px, py] = sc(b.x, b.y, B), R = 17 * s * dpr * b.r;
+    g.globalAlpha = .9 * tw; g.drawImage(bulbSpr, px - R, py - R, R * 2, R * 2);
+    g.globalAlpha = 1; const r2 = R * .36; g.drawImage(bulbSpr, px - r2, py - r2, r2 * 2, r2 * 2);
+    if (i % 11 === 4) { const R3 = R * 1.5; g.globalAlpha = .5 + .3 * tw; g.drawImage(bokSpr, px - R3 + R, py - R3 + R * 1.4, R3 * 2, R3 * 2); }
+  }
+  const [cx, cy] = sc(...ip(...IT.candle), F), k = itK * s * dpr, G = 150 * k * (.96 + flick * .04);
+  g.globalAlpha = .55 * flick; g.drawImage(glowSpr, cx - G, cy - G, G * 2, G * 2);
+  g.globalCompositeOperation = 'source-over'; g.save(); g.translate(cx, cy); g.rotate(sway); g.scale(k * (1 - (stretch - 1) * .5), k * stretch);
+  g.globalAlpha = Math.min(1, .85 + .15 * flick); g.drawImage(flame.c, -flame.w / 2, -flame.base, flame.w, flame.h); g.restore();
+  g.globalCompositeOperation = 'lighter'; const [kx, ky] = sc(...ip(...IT.cat), F), KR = 170 * k * (RM ? 1 : .92 + .08 * Math.sin(T * TAU / 7));
+  g.globalAlpha = .45; g.drawImage(glowSpr, kx - KR, ky - KR, KR * 2, KR * 2);
+  g.globalCompositeOperation = 'source-over'; const [mx, my] = sc(...ip(...IT.mug), F); g.strokeStyle = C('starlight', .14); g.lineWidth = 3.2 * k; g.lineCap = 'round';
+  for (let j = 0; j < 2; j++) { const ph = T * .6 + j * 2.1, o = Math.sin(ph) * 6 * k; g.beginPath(); g.moveTo(mx + (j * 12 - 6) * k, my); g.bezierCurveTo(mx + o - 10 * k, my - 18 * k, mx - o + 12 * k, my - 30 * k, mx + o + (j * 8 - 4) * k, my - 50 * k); g.stroke(); }
+  g.globalAlpha = 1;
+}
+
+// ---- exterior: cached night (sky, moon, city, park, pond), then live skaters, trails, twinkles, snow ----
+let extCache = null, twk = [], earned = [], snow = [], carves = [], glitter = [], curCarve = null;
+const skaters = [{ a: 250, b: 62, w: .36, t: 0, k: 1 }, { a: 170, b: 44, w: -.5, t: 2, k: 2 }, { a: 285, b: 74, w: .27, t: 4.2, k: 1 }].map(s => ({ ...s, pts: [], acc: 0, x: 0, y: 0, dir: 1 }));
+const keys = new Set(), kb = { x: POND[0], y: POND[1], vx: 0, vy: 0, on: false };
+function buildExt() {
+  extCache = mk(EW * ECS, EH * ECS); const g = extCache.getContext('2d'), r = rng(11); g.scale(ECS, ECS);
+  let gr = g.createLinearGradient(0, 0, 0, HZ); gr.addColorStop(0, C('night-0')); gr.addColorStop(.45, C('night-1')); gr.addColorStop(.83, C('dusk')); gr.addColorStop(1, M('dusk', 'dusk-glow', .45));
+  g.fillStyle = gr; g.fillRect(0, 0, EW, HZ + 20); twk = [];
+  for (let i = 0; i < 560; i++) { const x = r() * EW, y = Math.pow(r(), 1.4) * HZ * .92, s = .4 + r() * r() * 1.5, a = (.25 + r() * .65) * (1 - y / HZ * .6);
+    g.fillStyle = C(r() < .3 ? 'starlight' : 'frost', a.toFixed(3)); g.beginPath(); g.arc(x, y, s, 0, TAU); g.fill(); if (i % 18 === 0 && y < HZ * .7) twk.push({ x, y, s: 4 + r() * 5, w: TAU / (6 + r() * 5), ph: r() * TAU }); }
+  const mx = 1230, my = 170, mr = 52; gr = g.createRadialGradient(mx, my, 0, mx, my, mr * 6); gr.addColorStop(0, C('starlight', .2)); gr.addColorStop(1, C('starlight', 0)); g.fillStyle = gr; g.fillRect(mx - mr * 6, my - mr * 6, mr * 12, mr * 12);
+  const mc = mk(mr * 3 * ECS, mr * 3 * ECS), m = mc.getContext('2d'); m.scale(ECS, ECS); m.fillStyle = C('starlight'); m.beginPath(); m.arc(mr * 1.5, mr * 1.5, mr, 0, TAU); m.fill();
+  m.globalCompositeOperation = 'destination-out'; m.beginPath(); m.arc(mr * 2.05, mr * 1.2, mr * .9, 0, TAU); m.fill(); g.drawImage(mc, mx - mr * 1.5, my - mr * 1.5, mr * 3, mr * 3);
+  g.strokeStyle = C('sepia-deep', .7); g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath(); g.arc(mx - mr * .62, my + mr * .12, 6, .15 * Math.PI, .85 * Math.PI); g.stroke();
+  g.fillStyle = C('dusk-glow', .5); g.beginPath(); g.ellipse(mx - mr * .66, my + mr * .42, 6, 3.5, 0, 0, TAU); g.fill();
+  g.fillStyle = M('dusk', 'night-1', .45); g.beginPath(); g.moveTo(0, HZ + 4); for (let x = 0; x <= EW; x += 10) g.lineTo(x, HZ - 34 - Math.sin(x * .004 + 1) * 16 - Math.sin(x * .013) * 6); g.lineTo(EW, HZ + 4); g.fill();
+  const lit = [], bld = (x, w, h, col) => { g.fillStyle = col; g.fillRect(x, HZ - h, w, h + 4); for (let wy = HZ - h + 6; wy < HZ - 4; wy += 9) for (let wx = x + 4; wx < x + w - 4; wx += 8) if (r() < .2) lit.push(wx, wy, r() < .78); };
+  for (let x = -20; x < EW;) { const w = 28 + r() * 60; bld(x, w, 40 + r() * r() * 150, M('night-1', 'dusk', .28)); x += w + r() * 6; }
+  for (let x = -40; x < EW;) { const w = 40 + r() * 70; if (Math.abs(x - 830) > 90) bld(x, w, 30 + r() * 90, M('night-0', 'night-1', .6)); x += w + 10 + r() * 30; }
+  const tc = M('night-0', 'night-1', .5); g.fillStyle = tc; g.fillRect(800, HZ - 250, 76, 254); g.fillRect(812, HZ - 290, 52, 42); g.fillRect(822, HZ - 322, 32, 34);
+  g.beginPath(); g.moveTo(828, HZ - 322); g.lineTo(838, HZ - 400); g.lineTo(848, HZ - 322); g.fill(); for (let wy = HZ - 240; wy < HZ - 6; wy += 10) for (let wx = 806; wx < 870; wx += 9) if (r() < .3) lit.push(wx, wy, true);
+  g.strokeStyle = C('lantern', .7); g.lineWidth = 1.5; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(838, HZ - 286 + i * 2, 22 - i * 7, Math.PI, 0); g.stroke(); }
+  for (let i = 0; i < lit.length; i += 3) { g.fillStyle = lit[i + 2] ? C('lantern', .8) : C('starlight', .6); g.fillRect(lit[i], lit[i + 1], 2.6, 3.6); }
+  gr = g.createLinearGradient(0, HZ, 0, EH); gr.addColorStop(0, M('dusk-glow', 'night-1', .55)); gr.addColorStop(.3, M('frost-dim', 'night-1', .5)); gr.addColorStop(1, M('frost-dim', 'night-2', .4)); g.fillStyle = gr; g.fillRect(0, HZ, EW, EH - HZ);
+  g.fillStyle = M('night-1', 'dusk', .35); for (let x = 0; x < EW; x += 9 + r() * 10) { const h = 10 + r() * 22; g.beginPath(); g.moveTo(x - 6, HZ + 10); g.lineTo(x, HZ + 10 - h); g.lineTo(x + 6, HZ + 10); g.fill(); }
+  const [px, py, rx, ry] = POND; gr = g.createRadialGradient(px, py - 20, 0, px, py, rx); gr.addColorStop(0, M('frost-dim', 'night-2', .3)); gr.addColorStop(1, M('night-1', 'night-2', .5));
+  g.fillStyle = C('frost', .5); g.beginPath(); g.ellipse(px, py + 4, rx + 14, ry + 10, 0, 0, TAU); g.fill();
+  g.fillStyle = gr; g.beginPath(); g.ellipse(px, py, rx, ry, 0, 0, TAU); g.fill(); g.save(); g.clip();
+  gr = g.createRadialGradient(1150, py - 30, 0, 1150, py - 30, 160); gr.addColorStop(0, C('starlight', .28)); gr.addColorStop(1, C('starlight', 0)); g.fillStyle = gr; g.setTransform(ECS, 0, 0, ECS * .35, 0, (py - 30) * ECS * .65); g.fillRect(990, py - 190, 320, 320); g.setTransform(ECS, 0, 0, ECS, 0, 0);
+  g.lineWidth = .9; for (let i = 0; i < 60; i++) { const cx = px + (r() - .5) * rx * 1.6, cy = py + (r() - .5) * ry * 1.4, rr = 30 + r() * 130, a0 = r() * TAU; g.strokeStyle = r() < .2 ? C('lantern', .12) : C('frost', .1); g.beginPath(); g.ellipse(cx, cy, rr, rr * .3, 0, a0, a0 + .3 + r()); g.stroke(); }
+  g.restore();
+  const lights = [], branch = (x, y, len, ang, w, d) => { const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+    if (d < 4) for (let i = 0; i < 2; i++) lights.push([lerp(x, x2, r()), lerp(y, y2, r())]); if (d > 0) { branch(x2, y2, len * .74, ang - .3 - r() * .35, w * .68, d - 1); branch(x2, y2, len * .72, ang + .28 + r() * .35, w * .68, d - 1); } };
+  g.strokeStyle = M('night-0', 'night-1', .4); g.lineCap = 'round';
+  for (const [x, y, h] of [[600, 770, 70], [500, 720, 50], [1400, 760, 76], [1520, 715, 52], [300, 690, 40], [1700, 690, 44]]) branch(x, y, h, -Math.PI / 2 + (r() - .5) * .2, h * .12, 6);
+  g.globalCompositeOperation = 'lighter'; twk.length = Math.min(twk.length, 26);
+  lights.forEach(([x, y], i) => { gr = g.createRadialGradient(x, y, 0, x, y, 7); gr.addColorStop(0, C('lantern', .55)); gr.addColorStop(1, C('lantern', 0)); g.fillStyle = gr; g.fillRect(x - 7, y - 7, 14, 14); g.fillStyle = C('starlight', .9); g.fillRect(x - .9, y - .9, 1.8, 1.8); if (i % 9 === 0) twk.push({ x, y, s: 3.5, w: TAU / (5 + r() * 4), ph: r() * TAU, tree: 1 }); });
+  for (const [x, y] of [[700, 880], [1300, 880], [820, 712], [1180, 712], [420, 760], [1590, 760]]) { const h = y > 800 ? 70 : 44; g.globalCompositeOperation = 'source-over'; g.strokeStyle = C('night-0', .9); g.lineWidth = h > 50 ? 3 : 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - h); g.stroke();
+    g.globalCompositeOperation = 'lighter'; gr = g.createRadialGradient(x, y - h, 0, x, y - h, h * .9); gr.addColorStop(0, C('lantern', .5)); gr.addColorStop(.25, C('lantern', .16)); gr.addColorStop(1, C('lantern', 0)); g.fillStyle = gr; g.fillRect(x - h, y - h * 2, h * 2, h * 2);
+    g.save(); g.translate(x, y); g.scale(1, .25); gr = g.createRadialGradient(0, 0, 0, 0, 0, h * 1.3); gr.addColorStop(0, C('lantern', .22)); gr.addColorStop(1, C('lantern', 0)); g.fillStyle = gr; g.fillRect(-h * 1.3, -h * 1.3, h * 2.6, h * 2.6); g.restore(); }
+  for (let i = 0; i < 16; i++) { const x = r() * EW, y = HZ - 20 + r() * 40, br = 4 + r() * 10, c = r() < .55 ? 'lantern' : 'dusk-glow'; gr = g.createRadialGradient(x, y, 0, x, y, br); gr.addColorStop(0, C(c, .1)); gr.addColorStop(.8, C(c, .2)); gr.addColorStop(1, C(c, 0)); g.fillStyle = gr; g.fillRect(x - br, y - br, br * 2, br * 2); }
+  g.globalCompositeOperation = 'source-over'; g.fillStyle = M('frost', 'frost-dim', .4, .85);
+  for (let x = -60; x < EW + 60; x += 120 + r() * 80) { g.beginPath(); g.ellipse(x, EH - 30 + r() * 20, 120 + r() * 90, 46 + r() * 30, 0, 0, TAU); g.fill(); }
+  snow = Array.from({ length: 110 }, () => ({ x: Math.random(), y: Math.random(), v: .03 + Math.random() * .05, r: .8 + Math.random() * 1.8, ph: Math.random() * TAU }));
+}
+const starPath = (g, x, y, R) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? R * .45 : R; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); };
+function addEarned(n = 1) { for (let i = 0; i < n; i++) earned.push({ x: VE[0] + 80 + Math.random() * (VE[2] - 160), y: 70 + Math.random() * 280, ph: Math.random() * TAU }); dirty = true; kick(); }
+function stepKb(dt) { const a = 900 * dt; if (keys.has('ArrowLeft')) kb.vx -= a; if (keys.has('ArrowRight')) kb.vx += a; if (keys.has('ArrowUp')) kb.vy -= a * .5; if (keys.has('ArrowDown')) kb.vy += a * .5;
+  kb.vx *= Math.pow(.25, dt); kb.vy *= Math.pow(.25, dt); kb.x = clamp(kb.x + kb.vx * dt, POND[0] - POND[2] * .9, POND[0] + POND[2] * .9); kb.y = clamp(kb.y + kb.vy * dt, POND[1] - POND[3] * .8, POND[1] + POND[3] * .8);
+  if (Math.hypot(kb.vx, kb.vy) > 8 || RM) carve(kb.x, kb.y, 'kb'); }
+function carve(x, y, id) {
+  if (!curCarve || curCarve.id !== id || T - curCarve.lt > .3) { curCarve = { id, pts: [] }; carves.push(curCarve); if (carves.length > 40) carves.shift(); }
+  const p = curCarve.pts, l = p[p.length - 1]; if (l && Math.hypot(x - l.x, y - l.y) < 2) return;
+  p.push({ x, y, t: T }); curCarve.lt = T;
+  if (l && glitter.length < 240 && Math.random() < .7) glitter.push({ x, y, vx: (Math.random() - .5) * 14, vy: -6 - Math.random() * 10, t: T, l: .8 + Math.random() * 1.2 });
+}
+function stepExt(dt) {
+  const [px, py] = POND;
+  for (const s of skaters) {
+    s.t += dt * s.w; const nx = px + s.a * Math.sin(s.t), ny = py + (s.k === 2 ? s.b * Math.sin(2 * s.t) * .8 : s.b * Math.cos(s.t)) + 6;
+    if (Math.abs(nx - s.x) > .01) s.dir = nx > s.x ? 1 : -1; s.x = nx; s.y = ny;
+    if ((s.acc += dt) > .05) { s.acc = 0; s.pts.push({ x: nx, y: ny + 1, t: T }); } while (s.pts.length && T - s.pts[0].t > 3.4) s.pts.shift();
+  }
+  for (const c of carves) while (c.pts.length && T - c.pts[0].t > 3.2) c.pts.shift();
+  carves = carves.filter(c => c.pts.length || c === curCarve);
+  for (let i = glitter.length - 1; i >= 0; i--) { const q = glitter[i]; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 12 * dt; if (T - q.t > q.l) glitter.splice(i, 1); }
+  for (const f of snow) { f.y += f.v * dt; f.x += Math.sin(T * .5 + f.ph) * .004 * dt; if (f.y > 1.02) { f.y = -.02; f.x = Math.random(); } }
+  if (kb.on) stepKb(dt);
+}
+function trail(g, pts, life, a0, w) { // gold polyline, alpha by age, batched into 6 buckets
+  if (pts.length < 2) return; g.lineWidth = w;
+  for (let b = 0; b < 6; b++) { g.beginPath(); let any = false;
+    for (let i = 1; i < pts.length; i++) { const age = RM ? 0 : (T - pts[i].t) / life; if (Math.min(5, age * 6 | 0) !== b) continue; g.moveTo(pts[i - 1].x, pts[i - 1].y); g.lineTo(pts[i].x, pts[i].y); any = true; }
+    if (any) { g.strokeStyle = C('lantern', (a0 * Math.pow(1 - (b + .5) / 6, 1.4)).toFixed(3)); g.stroke(); } }
+}
+function drawSkater(g, s) {
+  const ph = s.t * 6; g.save(); g.translate(s.x, s.y); g.scale(s.dir * 1.05, 1.05); g.rotate(Math.sin(ph * .5) * .12);
+  g.fillStyle = C('night-0', .25); g.beginPath(); g.ellipse(0, 1, 9, 2, 0, 0, TAU); g.fill();
+  g.strokeStyle = C('night-0', .95); g.lineWidth = 2.4; g.lineCap = 'round'; g.beginPath();
+  g.moveTo(0, -12); g.lineTo(-4 + Math.sin(ph) * 3, 0); g.moveTo(0, -12); g.lineTo(6 - Math.sin(ph) * 3, -1); g.moveTo(0, -12); g.lineTo(2, -24); g.moveTo(1.5, -21); g.lineTo(-8, -16); g.moveTo(1.5, -21); g.lineTo(10, -19); g.stroke();
+  g.fillStyle = C('night-0', .95); g.beginPath(); g.arc(3, -28, 3.8, 0, TAU); g.fill();
+  g.strokeStyle = C('ember', .95); g.lineWidth = 2.2; g.beginPath(); g.moveTo(2, -24); g.lineTo(-7, -22 + Math.sin(ph * 2)); g.stroke(); g.restore();
+}
+function drawExt() {
+  const g = ex, X = X0, s = X.s, d = dprE; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = C('night-0'); g.fillRect(0, 0, extC.width, extC.height);
+  g.setTransform(d * s, 0, 0, d * s, d * X.tx, d * X.ty); g.drawImage(extCache, 0, 0, EW, EH);
+  g.globalCompositeOperation = 'lighter'; g.strokeStyle = C('starlight', .8); g.lineWidth = .8;
+  for (const t of twk) { const a = RM ? .5 : Math.pow(.5 + .5 * Math.sin(T * t.w + t.ph), 3); g.globalAlpha = a; g.beginPath(); g.moveTo(t.x - t.s, t.y); g.lineTo(t.x + t.s, t.y); g.moveTo(t.x, t.y - t.s); g.lineTo(t.x, t.y + t.s); g.stroke(); }
+  g.globalAlpha = 1; for (const e of earned) { g.fillStyle = C('lantern', .18); starPath(g, e.x, e.y, 15); g.fill(); g.fillStyle = C('lantern', RM ? .9 : .7 + .3 * Math.sin(T * .8 + e.ph)); starPath(g, e.x, e.y, 6); g.fill(); }
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const k of skaters) trail(g, k.pts, 3.4, .5, 1.3);
+  for (const c of carves) { trail(g, c.pts, 3.2, .35, 5); trail(g, c.pts, 3.2, .9, 1.6); }
+  g.fillStyle = C('starlight', .9); for (const q of glitter) { const a = 1 - (T - q.t) / q.l; g.globalAlpha = clamp(a); g.fillRect(q.x - .9, q.y - .9, 1.8, 1.8); }
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; for (const k of skaters) drawSkater(g, k);
+  if (kb.on) { g.fillStyle = C('starlight', .9); starPath(g, kb.x, kb.y - 6, 5); g.fill(); }
+  g.setTransform(d, 0, 0, d, 0, 0); g.fillStyle = C('frost', .55);
+  for (const f of snow) { g.beginPath(); g.arc(f.x * Vw, f.y * Vh, f.r * (.8 + cam.o * .6), 0, TAU); g.fill(); }
+  if (roomA > 0) {
+    const gs = GS, k = gs.w / GW; g.globalAlpha = .94 * roomA; g.drawImage(fogC, gs.x, gs.y, gs.w, gs.h);
+    for (const dp of drops) { const x = gs.x + dp.x * k, y = gs.y + dp.y * k, rr = dp.r * k;
+      g.fillStyle = C('night-0', .3); g.beginPath(); g.arc(x + rr * .2, y + rr * .3, rr, 0, TAU); g.fill(); g.fillStyle = C('frost', .16); g.beginPath(); g.arc(x, y, rr * .92, 0, TAU); g.fill();
+      g.fillStyle = C('starlight', .85); g.beginPath(); g.arc(x - rr * .35, y - rr * .38, Math.max(.6, rr * .3), 0, TAU); g.fill(); }
+    g.globalAlpha = 1;
+  }
+}
+
+// ---- fog glass (L1, glass-local buffer) ----
+let fogC, fx, fogTex, marks, mctx, brush, FBS = 1, GW = 1, GH = 1, BR = 40, refogAcc = 0, idle = 0, heavy = 0, ambient = 4, introT = 0, introDone = false, fstars = [], wipeJob = null;
+const drops = [], ptrs = new Map(), PASSES = [[1.8, .2], [1.35, .45], [1, 1]];
+function buildFog() {
+  GW = glass[2]; GH = glass[3]; const cw = camFor('window'); FBS = clamp(cw.s * Math.min(dpr, 1.25), 1, 2.4); BR = clamp(60 / cw.s, 26, 70);
+  fogC = mk(GW * FBS, GH * FBS); fx = fogC.getContext('2d'); const w = fogC.width, h = fogC.height; fogTex = mk(w, h); const g = fogTex.getContext('2d');
+  const B = layerXf(cw, 0, 0, 0, [0, 0]), gs = glassOn(B), X = extFor(cw, gs, 0, 0), md = mk(w / 5, h / 5), sm = mk(w / 22, h / 22), mc = md.getContext('2d'), smc = sm.getContext('2d');
+  mc.imageSmoothingQuality = smc.imageSmoothingQuality = g.imageSmoothingQuality = 'high';
+  mc.drawImage(extCache, (gs.x - X.tx) / X.s * ECS, (gs.y - X.ty) / X.s * ECS, gs.w / X.s * ECS, gs.h / X.s * ECS, 0, 0, md.width, md.height); smc.drawImage(md, 0, 0, sm.width, sm.height); g.drawImage(sm, 0, 0, w, h);
+  g.setTransform(FBS, 0, 0, FBS, 0, 0);
+  let gr = g.createRadialGradient(GW * .4, GH * .4, 0, GW * .4, GH * .4, Math.max(GW, GH) * .8); gr.addColorStop(0, C('frost', .36)); gr.addColorStop(1, C('frost', .22)); g.fillStyle = gr; g.fillRect(0, 0, GW, GH);
+  gr = g.createLinearGradient(0, GH * .5, 0, GH); gr.addColorStop(0, C('frost', 0)); gr.addColorStop(1, C('frost', .12)); g.fillStyle = gr; g.fillRect(0, GH * .5, GW, GH * .5);
+  gr = g.createRadialGradient(GW * .45, GH * 1.15, 0, GW * .45, GH * 1.15, GH * 1.1); gr.addColorStop(0, C('lantern', .2)); gr.addColorStop(1, C('lantern', 0)); g.fillStyle = gr; g.fillRect(0, 0, GW, GH);
+  const n = 128, tile = mk(n, n), tc = tile.getContext('2d'), id = tc.createImageData(n, n), dd = id.data, r = rng(3);
+  for (let i = 0; i < dd.length; i += 4) { const v = r(), hi = v > .5, q = Math.abs(v - .5) * 2; dd[i] = hi ? 205 : 6; dd[i + 1] = hi ? 216 : 10; dd[i + 2] = hi ? 236 : 24; dd[i + 3] = q * q * 30; }
+  tc.putImageData(id, 0, 0); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = g.createPattern(tile, 'repeat'); g.fillRect(0, 0, w, h); g.setTransform(FBS, 0, 0, FBS, 0, 0);
+  for (let i = 0, nb = Math.round(GW * GH / 1300); i < nb; i++) { const x = r() * GW, y = r() * GH, br = .3 + Math.pow(r(), 3) * 1.7;
+    if (br > 1.1) { g.fillStyle = C('night-0', .12); g.beginPath(); g.arc(x + .3, y + .5, br, 0, TAU); g.fill(); } g.fillStyle = C('starlight', (.05 + r() * .12).toFixed(3)); g.beginPath(); g.arc(x, y, br, 0, TAU); g.fill(); }
+  const bs = Math.ceil(BR * 2 * FBS); brush = mk(bs, bs); const bg = brush.getContext('2d'); gr = bg.createRadialGradient(bs / 2, bs / 2, 0, bs / 2, bs / 2, bs / 2);
+  gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(.45, 'rgba(0,0,0,.95)'); gr.addColorStop(.75, 'rgba(0,0,0,.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); bg.fillStyle = gr; bg.fillRect(0, 0, bs, bs);
+  marks = mk(w, h); mctx = marks.getContext('2d'); const mn = Math.min(GW, GH), sr = rng(7);
+  fstars = [[.11, .2, .085, .15], [.89, .2, .06, -.2], [.84, .72, .05, .35], [.15, .76, .055, -.3]].map(([u, v, sz, rot]) => makeStar(u * GW, v * GH, sz * mn, rot, sr));
+  drops.length = 0; ptrs.clear(); resetFog(); renderMarks(introDone ? 99 : introT); applyMarks();
+}
+function makeStar(cx, cy, R, rot, r) {
+  const pts = []; for (let i = 0; i <= 10; i++) { const k = i % 10, rad = k % 2 ? R * (.44 + r() * .08) : R * (.92 + r() * .14), a = rot - Math.PI / 2 + k * Math.PI / 5 + (r() - .5) * .08; pts.push([cx + Math.cos(a) * rad, cy + Math.sin(a) * rad]); }
+  pts.push([pts[0][0] + (pts[1][0] - pts[0][0]) * .3, pts[0][1] + (pts[1][1] - pts[0][1]) * .3]);
+  const seg = []; let len = 0; for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); seg.push(l); len += l; }
+  return { pts, seg, len, w: Math.max(5, R * .16) };
+}
+function strokeStar(g, s, p) {
+  const target = s.len * p; if (target <= 0) return; g.beginPath(); g.moveTo(s.pts[0][0], s.pts[0][1]); let acc = 0;
+  for (let i = 1; i < s.pts.length; i++) { const l = s.seg[i - 1], a = s.pts[i - 1], b = s.pts[i]; if (acc + l >= target) { const t = (target - acc) / l; g.lineTo(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); break; } g.lineTo(b[0], b[1]); acc += l; }
+  for (const [w, a] of PASSES) { g.globalAlpha = a; g.lineWidth = s.w * w; g.stroke(); }
+}
+function renderMarks(tn) { const g = mctx; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, marks.width, marks.height); g.setTransform(FBS, 0, 0, FBS, 0, 0); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = '#000'; fstars.forEach((s, i) => strokeStar(g, s, ease(clamp((tn - .8 - i * .5) / .6)))); g.globalAlpha = 1; }
+function applyMarks() { fx.setTransform(1, 0, 0, 1, 0, 0); fx.globalCompositeOperation = 'destination-out'; fx.globalAlpha = 1; fx.drawImage(marks, 0, 0); fx.globalCompositeOperation = 'source-over'; }
+function resetFog() { fx.setTransform(1, 0, 0, 1, 0, 0); fx.globalCompositeOperation = 'source-over'; fx.globalAlpha = 1; fx.clearRect(0, 0, fogC.width, fogC.height); fx.drawImage(fogTex, 0, 0); }
+function beginErase() { fx.setTransform(FBS, 0, 0, FBS, 0, 0); fx.globalCompositeOperation = 'destination-out'; }
+function endErase() { fx.globalCompositeOperation = 'source-over'; fx.globalAlpha = 1; }
+function stamp(x, y, R, a) { fx.globalAlpha = a; fx.drawImage(brush, x - R, y - R, R * 2, R * 2); }
+function wipeLine(x0, y0, x1, y1, R) { beginErase(); const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (R * .28))); for (let i = 1; i <= n; i++) { const t = i / n; stamp(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, R, .55); } endErase(); }
+function spawnDrop(x, y, r0) { if (drops.length > 30 || y > GH - 20 || y < 0) return; drops.push({ x, y, x0: x, r: r0 || 1.6 + Math.random() * 1.8, vy: 0, stick: .3 + Math.random() * .8, ph: Math.random() * TAU, amp: .6 + Math.random() * 2.2, term: 30 + Math.random() * 80 }); }
+function updDrops(dt) {
+  if (!drops.length) return; beginErase(); fx.lineCap = 'round'; fx.strokeStyle = '#000'; fx.globalAlpha = .8;
+  for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i];
+    if (d.stick > 0) d.stick -= dt;
+    else { d.vy += (d.term - d.vy) * Math.min(1, dt * 2.5); const ny = d.y + d.vy * dt, nx = d.x0 + Math.sin(ny * .045 + d.ph) * d.amp;
+      fx.lineWidth = d.r * 1.25; fx.beginPath(); fx.moveTo(d.x, d.y); fx.lineTo(nx, ny); fx.stroke(); d.x = nx; d.y = ny; d.r -= dt * .06; if (Math.random() < dt * .5) { d.stick = .15 + Math.random() * .9; d.vy = 0; } }
+    if (d.y > GH - 2 || d.r < .7) drops.splice(i, 1); }
+  endErase();
+}
+function stepFog(dt) {
+  if (!introDone) { introT += dt; renderMarks(introT); if (introT > 3.2) { introDone = true; renderMarks(99); } }
+  refogAcc += dt; idle += dt;
+  if (refogAcc >= .12) { const a = 1 - Math.exp(-refogAcc / (idle > 5 ? 1.2 : 3.3)); refogAcc = 0; fx.setTransform(1, 0, 0, 1, 0, 0); fx.globalCompositeOperation = 'source-over'; fx.globalAlpha = a; fx.drawImage(fogTex, 0, 0); fx.globalAlpha = 1; applyMarks(); }
+  else if (!introDone) applyMarks();
+  if ((ambient -= dt) <= 0) { ambient = 3 + Math.random() * 4; spawnDrop(GW * (.06 + Math.random() * .88), GH * (.04 + Math.random() * .5), 1.4 + Math.random() * 1.2); }
+  updDrops(dt);
+}
+const wipePt = u => [GW * (.5 + .34 * Math.sin(u * TAU)), GH * (.52 + .2 * Math.sin(u * TAU * 2))];
+function stepWipe(dt) { const u0 = wipeJob.u; wipeJob.u = Math.min(1, u0 + dt / 1.5); const a = wipePt(u0), b = wipePt(wipeJob.u); wipeLine(a[0], a[1], b[0], b[1], BR * 1.2); idle = 0; if (wipeJob.u >= 1) wipeJob = null; }
+function composeStill() { // reduced motion: one partly-wiped frame
+  resetFog(); renderMarks(99); applyMarks(); introDone = true; let o = null;
+  for (let i = 0; i <= 40; i++) { const t = i / 40, p = [GW * (.18 + .64 * t), GH * (.62 - .12 * Math.sin(t * Math.PI)) + Math.sin(t * 9) * 5]; if (o) wipeLine(o[0], o[1], p[0], p[1], BR * 1.1); o = p; }
+  dirty = true;
+}
+$('#wipeBtn').addEventListener('click', () => { if (RM) { for (let i = 0; i < 60; i++) { const a = wipePt(i / 60), b = wipePt((i + 1) / 60); wipeLine(a[0], a[1], b[0], b[1], BR * 1.2); } dirty = true; kick(); } else { wipeJob = { u: 0 }; kick(); } });
+
+// ---- pointer: parallax, wipe (window), carve (outside) ----
+function onPtr(e) {
+  if (e.pointerType === 'mouse' && !RM) { par.tx = (e.clientX / Vw - .5) * 2; par.ty = (e.clientY / Vh - .5) * 2; kick(); }
+  if (anim || !arrived) return;
+  if (station === 'window' && B0) {
+    const x = (e.clientX - B0.tx) / B0.s - glass[0], y = (e.clientY - B0.ty) / B0.s - glass[1], p = ptrs.get(e.pointerId), R = BR;
+    if (x < -R || y < -R || x > GW + R || y > GH + R) { ptrs.delete(e.pointerId); return; }
+    if (e.type === 'pointerdown' && !p) { beginErase(); stamp(x, y, R, .6); endErase(); }
+    if (p) { const d = Math.hypot(x - p.x, y - p.y); if (d < .5) return; wipeLine(p.x, p.y, x, y, R);
+      if (!RM && d / Math.max(8, e.timeStamp - p.t) * 1000 > 700 && (heavy += d) > 90) { heavy = 0; spawnDrop(x + (Math.random() - .5) * R, y + R * .5); } }
+    ptrs.set(e.pointerId, { x, y, t: e.timeStamp }); idle = 0; if (RM) { dirty = true; kick(); }
+  } else if (station === 'outside' && X0 && (e.pointerType === 'mouse' || e.buttons || e.type === 'pointerdown')) {
+    carve((e.clientX - X0.tx) / X0.s, (e.clientY - X0.ty) / X0.s, e.pointerId); if (RM) { dirty = true; kick(); }
+  }
+}
+stage.addEventListener('pointermove', onPtr); stage.addEventListener('pointerdown', onPtr);
+for (const t of ['pointerup', 'pointercancel', 'pointerleave']) stage.addEventListener(t, e => { if (t !== 'pointerup' || e.pointerType !== 'mouse') ptrs.delete(e.pointerId); });
+
+// ---- loop ----
+function frame(now) {
+  raf = 0; const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now; T += dt;
+  const moving = stepCam(dt), st = station;
+  if (!RM && (st !== 'workspace' || anim)) { par.x += (par.tx - par.x) * Math.min(1, dt * 2.5); par.y += (par.ty - par.y) * Math.min(1, dt * 2.5); }
+  const changed = applyCam(), extLive = !RM && (moving || st === 'desk' || st === 'window' || st === 'outside');
+  if (extLive) stepExt(dt);
+  if (!RM && (st === 'desk' || st === 'window' || (moving && (prevSt === 'desk' || prevSt === 'window')))) stepFog(dt);
+  if (wipeJob) stepWipe(dt);
+  if (extLive || changed || dirty || wipeJob) drawExt();
+  const lightLive = !RM && roomA > 0 && st !== 'workspace';
+  if (lightLive) updFlicker(dt);
+  if (lightLive || changed || dirty || moving) drawLight();
+  dirty = false;
+  if (!RM && !document.hidden && (anim || wipeJob || st !== 'workspace' || Math.abs(par.tx - par.x) > .002)) raf = requestAnimationFrame(frame);
+}
+function kick() { if (!raf && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
+mq.addEventListener('change', e => { RM = e.matches; par.tx = par.ty = par.x = par.y = 0; if (RM) composeStill(); dirty = true; kick(); });
+
+// ---- layout ----
+function layout(resized) {
+  Vw = Math.max(1, innerWidth); Vh = Math.max(1, innerHeight); dpr = Math.min(2, devicePixelRatio || 1); dprE = Math.min(dpr, 1.5);
+  const k2 = Vw / Vh < .85 ? 'tall' : 'wide', rebuild = k2 !== kind; kind = k2; L = LAY[kind]; root.classList.toggle('tall', kind === 'tall');
+  itK = L.items[2] / 1000; const [wx, wy, ww, wh] = L.win; glass = [wx + 22, wy + 22, ww - 44, wh - 44];
+  const b = ip(...IT.book.slice(0, 2)); bookR = [b[0], b[1], IT.book[2] * itK, IT.book[3] * itK];
+  extC.width = Math.round(Vw * dprE); extC.height = Math.round(Vh * dprE); litC.width = Math.round(Vw * dpr); litC.height = Math.round(Vh * dpr);
+  if (rebuild) { buildArt(); buildShelf(); buildLights(); }
+  const dc = camFor('desk'); sDesk = dc.s; const gsD = glassOn(layerXf(dc, 0, 0, 0, [0, 0])); kExt = Math.max(gsD.w / VE[2], gsD.h / VE[3]) / Math.sqrt(dc.s);
+  const sOut = Math.max(Math.min(Vw / PE[2], Vh / PE[3]), Vw / EW, Vh / EH), ecs = clamp(sOut * dprE, 1, 1.6);
+  if (!extCache || Math.abs(ecs - ECS) > .05) { ECS = ecs; buildExt(); }
+  buildSprites(); buildFog(); if (RM) composeStill();
+  anim = null; lead = [0, 0]; cam = { ...camFor(station) }; lastXf = ''; dirty = true; kick();
+  if (resized && !arrived) arrive();
+}
+let rzT = 0; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => layout(true), 140); });
+function boot() {
+  station = ST.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'desk'; layout(); addEarned(4);
+  if (station === 'desk' && !RM) { const to = camFor('desk'); cam = { ...to, s: to.s * .9, y: to.y + 40 }; anim = { from: { ...cam }, to, t: 0, d: 2.2, dip: 0 }; setUI(); kick(); }
+  else go(station, true);
+  document.fonts && document.fonts.ready.then(() => { dirty = true; kick(); });
+}
+return { boot, addStar: () => addEarned(1), station: () => station };
+})();
+</script>
+<script>
+/*MODEL-START*/
+const Model = (() => {
+  let n = 0;
+  const uid = (p = 'b') => p + Date.now().toString(36).slice(-4) + (n++).toString(36);
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const blk = (type = 'p', text = '', extra = {}) => {
+    const b = { id: uid(), type, text };
+    if (type === 'todo') b.checked = false;
+    if (type === 'toggle') { b.open = true; b.children = []; }
+    return Object.assign(b, extra);
+  };
+  function locate(list, id) {
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === id) return { list, i };
+      if (list[i].children) { const r = locate(list[i].children, id); if (r) return r; }
+    }
+    return null;
+  }
+  const edit = (m, pid, fn) => { const c = clone(m); fn(c.pages[pid]); return c; };
+  const insertAfter = (m, pid, afterId, b) => edit(m, pid, pg => {
+    const L = afterId == null ? null : locate(pg.blocks, afterId);
+    if (L) L.list.splice(L.i + 1, 0, b); else if (afterId == null) pg.blocks.unshift(b); else pg.blocks.push(b);
+  });
+  const insertChild = (m, pid, parentId, b) => edit(m, pid, pg => {
+    const L = locate(pg.blocks, parentId); if (!L) return;
+    const p = L.list[L.i]; p.children = p.children || []; p.children.unshift(b); p.open = true;
+  });
+  const remove = (m, pid, id) => edit(m, pid, pg => { const L = locate(pg.blocks, id); if (L) L.list.splice(L.i, 1); });
+  const update = (m, pid, id, patch) => edit(m, pid, pg => { const L = locate(pg.blocks, id); if (L) Object.assign(L.list[L.i], patch); });
+  const moveTo = (m, pid, id, to) => edit(m, pid, pg => {
+    const L = locate(pg.blocks, id); if (!L) return;
+    const [b] = L.list.splice(L.i, 1); L.list.splice(Math.max(0, Math.min(to, L.list.length)), 0, b);
+  });
+  const move = (m, pid, id, d) => { const L = locate(m.pages[pid].blocks, id); return L ? moveTo(m, pid, id, L.i + d) : m; };
+  const transform = (m, pid, id, type) => edit(m, pid, pg => {
+    const L = locate(pg.blocks, id); if (!L) return; const b = L.list[L.i];
+    if (b.children && type !== 'toggle') { L.list.splice(L.i + 1, 0, ...b.children); delete b.children; delete b.open; }
+    b.type = type;
+    if (type === 'todo' && b.checked == null) b.checked = false;
+    if (type === 'toggle') { b.children = b.children || []; b.open = true; }
+    if (type === 'divider') b.text = '';
+  });
+  const addPage = (m, parent = null, title = '') => { const id = uid('p'), c = clone(m); c.pages[id] = { title, parent, blocks: [blk('p')] }; return { m: c, id }; };
+  const setTitle = (m, pid, title) => { const c = clone(m); c.pages[pid].title = title; return c; };
+  return { uid, blk, locate, insertAfter, insertChild, remove, update, moveTo, move, transform, addPage, setTitle };
+})();
+/*MODEL-END*/
+</script>
+<script>
+/* ════════ Workspace editor (W1, unchanged behaviour; re-inked for paper; earned stars fly up into the night sky) ════════ */
+const Editor = (() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const mq = matchMedia('(prefers-reduced-motion: reduce)'); let RM = mq.matches; mq.addEventListener('change', e => (RM = e.matches));
+const ws = $('#ws'), tnav = $('#tpanel'), treeEl = $('#tree'), main = $('#wsMain'), pageEl = $('#page'), titleEl = $('#title'), blocksEl = $('#blocks'),
+  crumbsEl = $('#crumbs'), menu = $('#slash'), countEl = $('#skyCount'), live = $('#live'), tToggle = $('#treeToggle');
+const CE = (() => { try { const d = document.createElement('div'); d.contentEditable = 'plaintext-only'; return d.contentEditable === 'plaintext-only' ? 'plaintext-only' : 'true'; } catch (_) { return 'true'; } })();
+titleEl.contentEditable = CE;
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) el.setAttribute(k, v === true ? '' : v);
+  for (const k of kids.flat()) if (k != null) el.append(k);
+  return el;
+}
+const frag = s => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content.firstElementChild; };
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#star"/></svg>';
+const CHEV = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.2 6 7.8l3.5-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const ILLO = `<svg class="illo" viewBox="0 0 640 250" role="img" aria-label="Drawn illustration: a full moon over ink-dark waves, small gold stars around it">
+  <rect width="640" height="250" fill="url(#nightsky)"/><circle cx="430" cy="88" r="96" fill="url(#moonhalo)"/>
+  <circle cx="430" cy="88" r="42" fill="url(#moon)"/><g style="fill:var(--frost-dim)" opacity=".28"><circle cx="418" cy="76" r="7"/><circle cx="442" cy="99" r="5"/><circle cx="423" cy="106" r="3"/></g>
+  <g style="color:var(--lantern)"><use href="#spark" x="90" y="50" width="16" height="16"/><use href="#spark" x="200" y="96" width="9" height="9"/><use href="#spark" x="300" y="34" width="12" height="12"/>
+  <use href="#spark" x="540" y="40" width="10" height="10"/><use href="#spark" x="580" y="120" width="14" height="14"/><use href="#spark" x="150" y="130" width="7" height="7"/><use href="#star" x="250" y="60" width="14" height="14"/></g>
+  <path d="M0 178C60 158 110 190 170 172S280 148 340 170S460 196 520 168S610 156 640 166V250H0Z" style="fill:var(--night-1);stroke:var(--lantern)" stroke-opacity=".45" stroke-width="1.2"/>
+  <path d="M0 206C70 188 120 218 190 200S300 180 370 202S500 224 560 198S620 190 640 196V250H0Z" style="fill:var(--night-0);stroke:var(--lantern)" stroke-opacity=".32" stroke-width="1.2"/></svg>`;
+
+function seed() {
+  const B = Model.blk, T = (t, c) => B('todo', t, { checked: !!c });
+  return { pages: {
+    p1: { title: 'Reading list', parent: null, blocks: [
+      B('callout', 'Books for the long nights. One chapter before bed, phone in the other room.'),
+      B('h', 'Now reading'), T('Piranesi — Susanna Clarke', 1), T('The Left Hand of Darkness — Ursula K. Le Guin'),
+      B('h', 'Up next'), T('Winter’s Tale — Mark Helprin'), T('A Psalm for the Wild-Built — Becky Chambers'), T('The Snow Child — Eowyn Ivey'),
+      B('toggle', 'Notes on Piranesi', { open: false, children: [B('p', 'Halls of statues, tides on the stairs. Reread the journal entries slowly — the dates matter.'), B('p', 'Best with a rainy Sunday and a pot of tea.')] }),
+      B('quote', 'Good things take time.') ] },
+    p2: { title: 'Spring projects', parent: null, blocks: [
+      B('p', 'Things to start when the light comes back. Small, finishable, outdoors where possible.'),
+      T('Repaint the window boxes', 1), T('Turn the old lantern into a bird feeder'), T('Print the moon series (A4, matte)'),
+      B('divider'), B('image', 'sketch — moon over the bay, for the print series'),
+      B('p', 'The bigger ones hang below this jar as their own pages.') ] },
+    p2a: { title: 'Garden plan', parent: 'p2', blocks: [
+      B('h', 'Beds'), B('p', 'Tomatoes along the south fence, marigolds tucked between. Herbs by the kitchen door so they actually get used.'),
+      T('Order seed potatoes'), T('Fix the cold-frame lid', 1), T('Ask Mira about rhubarb crowns'),
+      B('callout', 'Last frost is usually mid-April. Don’t trust a warm March.') ] },
+    p2b: { title: 'Darkroom', parent: 'p2', blocks: [
+      B('p', 'Clear the hall closet, blackout the door, borrow the enlarger from Sam.'), T('Buy fixer and stop bath'), T('Test strip in 5-second steps') ] },
+    p3: { title: 'Journal — Dec 19', parent: null, blocks: [
+      B('p', 'Snow started around four, the soft kind that squeaks. Walked the long way home past the lantern shop; everything had that blue-hour hush.'),
+      B('p', 'Made soup, finished the chapter, left the curtains open to watch it come down under the streetlight.'),
+      B('toggle', 'Small good things', { children: [B('p', 'A kid drawing stars on the fogged bus window.'), B('p', 'Found the gold pen I lost in October.')] }),
+      B('quote', 'The city is quieter when it snows. So am I.') ] },
+    p4: { title: 'Ideas', parent: null, blocks: [
+      B('callout', 'Half-formed is fine here. Type “/” anywhere to add a block. Tick a to-do and a star goes up into the window.'),
+      B('h', 'For this site'), T('A landing page you wipe the fog off to read'), T('Pages as jars of light hanging from a branch', 1), T('Checked to-dos become stars'),
+      B('toggle', 'Maybe later', { open: false, children: [B('p', 'A spatial canvas view — pages as lanterns you can drag around.'), B('p', 'A constellation map linking related notes.')] }) ] },
+    p4a: { title: 'Site moods', parent: 'p4', blocks: [
+      B('p', 'Rainy window, candle, desk. Lantern path in snow. Gold stars washed up on a dark beach.'), B('image', 'moon over ink waves — the divider motif') ] },
+  } };
+}
+
+let model = seed(), cur = 'p1', typing = null, stars = 4;
+const H = { past: [], future: [] };
+const openKids = new Set(Object.keys(model.pages));
+const earned = new Set();
+for (const p of Object.values(model.pages)) for (const b of p.blocks) if (b.checked) earned.add(b.id);
+const find = id => { const L = Model.locate(model.pages[cur].blocks, id); return L && L.list[L.i]; };
+const activeId = () => document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
+const snapshot = () => ({ m: model, page: cur, focus: activeId() });
+const say = msg => { live.textContent = ''; setTimeout(() => (live.textContent = msg), 30); };
+function commit(next, focus) { H.past.push(snapshot()); if (H.past.length > 200) H.past.shift(); H.future = []; model = next; typing = null; renderTree(); renderPage(focus); }
+function restore(s) { model = s.m; typing = null; cur = model.pages[s.page] ? s.page : model.pages[cur] ? cur : Object.keys(model.pages)[0]; renderTree(); renderPage(s.focus ? { id: s.focus, pos: 'end' } : null); }
+function undo() { if (!H.past.length) return say('Nothing to undo'); H.future.push(snapshot()); restore(H.past.pop()); say('Undone'); }
+function redo() { if (!H.future.length) return say('Nothing to redo'); H.past.push(snapshot()); restore(H.future.pop()); say('Redone'); }
+function onText(id, text) {
+  const now = performance.now();
+  if (!typing || typing.id !== id || now - typing.t > 1200) { H.past.push(snapshot()); H.future = []; }
+  typing = { id, t: now }; model = id === 'title' ? Model.setTitle(model, cur, text) : Model.update(model, cur, id, { text });
+}
+function caret(el) {
+  const s = getSelection(); if (!s.rangeCount || !el.contains(s.anchorNode)) return { start: 0, end: 0 };
+  const r = s.getRangeAt(0), pre = document.createRange(); pre.selectNodeContents(el); pre.setEnd(r.startContainer, r.startOffset);
+  const start = pre.toString().length; return { start, end: start + r.toString().length };
+}
+function setCaret(el, pos) {
+  el.focus({ preventScroll: pos === 'end' && el === titleEl }); const s = getSelection(), r = document.createRange(), len = el.textContent.length;
+  const p = pos === 'end' ? len : pos === 'start' ? 0 : Math.min(+pos || 0, len);
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let node, acc = 0;
+  while ((node = w.nextNode())) { if (acc + node.length >= p) { r.setStart(node, p - acc); r.collapse(true); s.removeAllRanges(); s.addRange(r); return; } acc += node.length; }
+  r.selectNodeContents(el); r.collapse(false); s.removeAllRanges(); s.addRange(r);
+}
+function onEdgeLine(el, dir) {
+  const s = getSelection(); if (!s.rangeCount) return true;
+  const r = s.getRangeAt(0).cloneRange(); r.collapse(dir < 0); const rect = r.getClientRects()[0]; if (!rect) return true;
+  const er = el.getBoundingClientRect(), lh = parseFloat(getComputedStyle(el).lineHeight) || 26;
+  return dir < 0 ? rect.top - er.top < lh * 0.8 : er.bottom - rect.bottom < lh * 0.8;
+}
+const focusables = () => [...blocksEl.querySelectorAll('.text,[role=separator]')];
+const stepTarget = (el, d) => { const a = focusables(); return a[a.indexOf(el) + d] || null; };
+const focusEl = (el, pos) => el.classList.contains('text') ? setCaret(el, pos) : el.focus();
+function focusBlock(id, pos) {
+  if (id === 'title') return setCaret(titleEl, pos);
+  const row = blocksEl.querySelector(`.block[data-id="${id}"]`); if (!row) return;
+  if (pos === 'check' || pos === 'disc') return row.querySelector(':scope>.body>.' + pos)?.focus();
+  const el = row.querySelector(':scope>.body .text,:scope>.body[role=separator]'); if (el) focusEl(el, pos);
+}
+const PH = { p: "Type '/' for blocks", h: 'Heading', todo: 'To-do', toggle: 'Toggle', callout: 'Callout', quote: 'Quote', image: 'Add a caption' };
+const LBL = { p: 'Text', h: 'Heading', todo: 'To-do', toggle: 'Toggle', callout: 'Callout', quote: 'Quote', image: 'Image caption' };
+const txt = b => h('div', { class: 'text', contenteditable: CE, role: 'textbox', 'aria-multiline': 'true', 'aria-label': LBL[b.type] + ' block', 'data-id': b.id, 'data-ph': PH[b.type], spellcheck: 'true' }, b.text);
+function renderBlock(b) {
+  const el = h('div', { class: `block b-${b.type}${b.type === 'todo' && b.checked ? ' done' : ''}`, 'data-id': b.id },
+    h('button', { class: 'handle', type: 'button', tabindex: '-1', 'aria-label': 'Drag to reorder (keyboard: Alt+Arrow keys)', title: 'Drag to reorder · Alt+↑/↓' }, '⋮⋮'));
+  const body = h('div', { class: 'body' }); el.append(body);
+  switch (b.type) {
+    case 'todo': body.append(h('button', { class: 'check', type: 'button', role: 'checkbox', 'aria-checked': String(!!b.checked), 'aria-label': 'Done' }, frag(STAR)), txt(b)); break;
+    case 'callout': body.append(h('span', { class: 'c-icon' }, frag(STAR)), txt(b)); break;
+    case 'divider': Object.assign(body.dataset, { id: b.id }); body.setAttribute('tabindex', '0'); body.setAttribute('role', 'separator');
+      body.setAttribute('aria-label', 'Divider (Backspace removes, Enter adds text below)'); body.append(frag('<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#star"/></svg>')); break;
+    case 'image': body.append(h('figure', {}, frag(ILLO), h('figcaption', {}, txt(b)))); break;
+    case 'toggle': {
+      body.append(h('button', { class: 'disc plain', type: 'button', 'aria-expanded': String(!!b.open), 'aria-label': b.open ? 'Collapse toggle' : 'Expand toggle' }, '▸'), txt(b));
+      if (b.open) el.append(h('div', { class: 'kids-list' }, b.children.length ? b.children.map(renderBlock) : h('button', { class: 'empty-kid plain', type: 'button', 'data-add-child': b.id }, 'Empty toggle — add a block inside')));
+      break;
+    }
+    default: body.append(txt(b));
+  }
+  return el;
+}
+function flip(prev) {
+  const deltas = new Map();
+  blocksEl.querySelectorAll('.block').forEach(el => {
+    const p = prev.get(el.dataset.id), top = el.getBoundingClientRect().top;
+    const parent = el.parentElement.closest('.block'), pd = parent ? deltas.get(parent) || 0 : 0;
+    if (p == null) { el.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: 'ease-out' }); return; }
+    const d = p - top; deltas.set(el, d);
+    if (Math.abs(d - pd) > 1) el.animate([{ transform: `translateY(${d - pd}px)` }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.34,1.3,.64,1)' });
+  });
+}
+function renderPage(focus, animate = true) {
+  const prev = new Map();
+  if (animate && !RM) blocksEl.querySelectorAll('.block').forEach(b => prev.set(b.dataset.id, b.getBoundingClientRect().top));
+  const pg = model.pages[cur], chain = [];
+  for (let p = pg.parent; p && model.pages[p]; p = model.pages[p].parent) chain.unshift(p);
+  crumbsEl.replaceChildren(...chain.flatMap(id => [h('button', { class: 'crumb plain', type: 'button', 'data-page': id }, model.pages[id].title || 'Untitled'), h('span', { 'aria-hidden': 'true' }, '  /  ')]));
+  if (titleEl.textContent !== pg.title) titleEl.textContent = pg.title;
+  blocksEl.replaceChildren(...pg.blocks.map(renderBlock));
+  if (prev.size) flip(prev);
+  if (focus) focusBlock(focus.id, focus.pos);
+}
+const kidsOf = pid => Object.keys(model.pages).filter(id => (model.pages[id].parent || null) === pid);
+function treeItem(id, i, swingId, swing) {
+  const p = model.pages[id], kids = kidsOf(id), name = p.title || 'Untitled', open = openKids.has(id);
+  const btn = h('button', { class: 'jar-btn plain', type: 'button', 'data-page': id, 'aria-current': id === cur ? 'page' : null },
+    h('span', { class: 'jar-wrap', 'aria-hidden': 'true' }, h('span', { class: 'halo' }), frag('<svg class="jar" viewBox="0 0 24 40"><use href="#jar"/></svg>')), h('span', { class: 'label' }, name));
+  const row = h('div', { class: 'row' }, btn);
+  if (kids.length) row.append(h('button', { class: 'mini kids plain', type: 'button', 'data-kids': id, 'aria-expanded': String(open), 'aria-label': (open ? 'Collapse ' : 'Expand ') + name }, frag(CHEV)));
+  row.append(h('button', { class: 'mini add-sub plain', type: 'button', 'data-sub': id, 'aria-label': 'Add a page inside ' + name }, '+'));
+  const li = h('li', { class: 'hang' + (swing ? ' swing' : ''), style: `--i:${i}` }, row);
+  if (kids.length && open) li.append(h('ul', { class: 'sub' }, kids.map((k, j) => treeItem(k, j, swingId, swingId === id))));
+  return li;
+}
+function renderTree(swingId) {
+  const a = document.activeElement, key = a && tnav.contains(a) && ['page', 'kids', 'sub'].find(k => a.dataset[k] != null);
+  const sel = key ? `[data-${key}="${a.dataset[key]}"]` : null;
+  treeEl.replaceChildren(...kidsOf(null).map((id, i) => treeItem(id, i, swingId, false)));
+  if (sel) treeEl.querySelector(sel)?.focus();
+}
+function setTree(open) { ws.classList.toggle('tree-open', open); tToggle.setAttribute('aria-expanded', String(open)); }
+tToggle.addEventListener('click', () => setTree(!ws.classList.contains('tree-open')));
+tnav.addEventListener('keydown', e => { if (e.key === 'Escape' && ws.classList.contains('tree-open')) { e.preventDefault(); setTree(false); tToggle.focus(); } });
+function openPage(id, focusTitle) {
+  if (!model.pages[id] || (id === cur && !focusTitle)) return;
+  closeSlash(); cur = id; typing = null; renderTree(); setTree(false);
+  const go = () => { renderPage(null, false); main.scrollTop = 0; if (focusTitle) setCaret(titleEl, 'end'); };
+  if (RM) return go();
+  pageEl.getAnimations().forEach(a => a.cancel());
+  pageEl.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(8px)' }], { duration: 140, easing: 'ease-in' }).onfinish = () => {
+    go(); pageEl.animate([{ opacity: 0, transform: 'translateX(-16px)' }, { opacity: 1, transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  };
+}
+function newPage(parent) {
+  const r = Model.addPage(model, parent, ''); H.past.push(snapshot()); H.future = []; model = r.m; typing = null;
+  if (parent) openKids.add(parent); openKids.add(r.id); cur = null; openPage(r.id, true); renderTree(parent); say('New page created');
+}
+tnav.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t || t === tToggle) return;
+  if (t.dataset.page) openPage(t.dataset.page);
+  else if (t.dataset.sub) newPage(t.dataset.sub);
+  else if (t.id === 'newPage') newPage(null);
+  else if (t.dataset.kids) {
+    const id = t.dataset.kids, sub = t.closest('li').querySelector(':scope>.sub');
+    if (openKids.has(id)) { openKids.delete(id); if (sub && !RM) sub.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-8px)' }], { duration: 180, easing: 'ease-in' }).onfinish = () => renderTree(); else renderTree(); }
+    else { openKids.add(id); renderTree(id); }
+  }
+});
+crumbsEl.addEventListener('click', e => { const t = e.target.closest('[data-page]'); if (t) openPage(t.dataset.page); });
+titleEl.addEventListener('input', () => { const t = titleEl.textContent.replace(/\n/g, ''); onText('title', t); const lab = treeEl.querySelector(`[data-page="${cur}"] .label`); if (lab) lab.textContent = t || 'Untitled'; });
+titleEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || (e.key === 'ArrowDown' && onEdgeLine(titleEl, 1))) {
+    e.preventDefault(); const first = focusables()[0];
+    if (first) focusEl(first, 'start'); else { const nb = Model.blk('p'); commit(Model.insertAfter(model, cur, null, nb), { id: nb.id, pos: 'start' }); }
+  }
+});
+function deleteBlock(id, target) { commit(Model.remove(model, cur, id), target ? { id: target.dataset.id, pos: 'end' } : { id: 'title', pos: 'end' }); }
+blocksEl.addEventListener('keydown', e => {
+  const el = e.target, id = el.dataset.id; if (!id || e.metaKey || e.ctrlKey) return;
+  if (slash.open && id === slash.id && handleSlashKey(e)) return;
+  const pg = model.pages[cur], L = Model.locate(pg.blocks, id); if (!L) return;
+  const b = L.list[L.i], isText = el.classList.contains('text');
+  if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    e.preventDefault(); const d = e.key === 'ArrowUp' ? -1 : 1;
+    if (L.i + d < 0 || L.i + d >= L.list.length) return;
+    commit(Model.move(model, cur, id, d), { id, pos: isText ? caret(el).start : 0 }); return say(d < 0 ? 'Moved up' : 'Moved down');
+  }
+  if (!isText) {
+    if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); if (L.list === pg.blocks && pg.blocks.length === 1) return commit(Model.transform(model, cur, id, 'p'), { id, pos: 0 }); deleteBlock(id, stepTarget(el, -1) || stepTarget(el, 1)); }
+    else if (e.key === 'Enter') { e.preventDefault(); const nb = Model.blk('p'); commit(Model.insertAfter(model, cur, id, nb), { id: nb.id, pos: 'start' }); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); const t = stepTarget(el, e.key === 'ArrowUp' ? -1 : 1); if (t) focusEl(t, e.key === 'ArrowUp' ? 'end' : 'start'); }
+    return;
+  }
+  const text = el.textContent, c = caret(el);
+  if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '\n'); return; }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (b.type === 'todo' && !text) return commit(Model.transform(model, cur, id, 'p'), { id, pos: 'start' });
+    if (b.type === 'toggle' && b.open && c.start === text.length) { const nb = Model.blk('p'); return commit(Model.insertChild(model, cur, id, nb), { id: nb.id, pos: 'start' }); }
+    const nb = Model.blk(b.type === 'todo' ? 'todo' : 'p', text.slice(c.end));
+    return commit(Model.insertAfter(Model.update(model, cur, id, { text: text.slice(0, c.start) }), cur, id, nb), { id: nb.id, pos: 'start' });
+  }
+  if (e.key === 'Backspace' && c.start === 0 && c.end === 0) {
+    const prevEl = stepTarget(el, -1);
+    if (!text) { e.preventDefault(); if (L.list === pg.blocks && pg.blocks.length === 1) { if (b.type !== 'p') commit(Model.transform(model, cur, id, 'p'), { id, pos: 0 }); return; } return deleteBlock(id, prevEl); }
+    if (b.type === 'image') return;
+    if (b.type !== 'p') { e.preventDefault(); return commit(Model.transform(model, cur, id, 'p'), { id, pos: 0 }); }
+    const pb = prevEl && prevEl.classList.contains('text') && find(prevEl.dataset.id);
+    if (pb && pb.type !== 'image') { e.preventDefault(); return commit(Model.remove(Model.update(model, cur, pb.id, { text: pb.text + text }), cur, id), { id: pb.id, pos: pb.text.length }); }
+    return;
+  }
+  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey) {
+    const d = e.key === 'ArrowUp' ? -1 : 1;
+    if (onEdgeLine(el, d)) { const t = d < 0 ? (stepTarget(el, -1) || titleEl) : stepTarget(el, 1); if (t) { e.preventDefault(); t === titleEl ? setCaret(titleEl, 'end') : focusEl(t, d < 0 ? 'end' : 'start'); } }
+  }
+});
+blocksEl.addEventListener('input', e => { const el = e.target; if (!el.classList.contains('text')) return; if (el.innerHTML === '<br>') el.innerHTML = ''; onText(el.dataset.id, el.textContent); slashInput(el, e); });
+document.addEventListener('paste', e => {
+  if (!e.target.closest || !e.target.closest('[contenteditable]')) return;
+  e.preventDefault(); let t = e.clipboardData.getData('text/plain'); if (e.target === titleEl) t = t.replace(/\n/g, ' '); document.execCommand('insertText', false, t);
+});
+blocksEl.addEventListener('click', e => {
+  const chk = e.target.closest('.check'), disc = e.target.closest('.disc'), add = e.target.closest('[data-add-child]');
+  if (chk) {
+    const id = chk.closest('.block').dataset.id, on = !find(id).checked, rect = chk.getBoundingClientRect();
+    commit(Model.update(model, cur, id, { checked: on }), { id, pos: 'check' });
+    if (on && !earned.has(id)) { earned.add(id); releaseStar(rect); } else say(on ? 'Done' : 'Not done');
+  } else if (disc) { const id = disc.closest('.block').dataset.id; commit(Model.update(model, cur, id, { open: !find(id).open }), { id, pos: 'disc' }); }
+  else if (add) { const nb = Model.blk('p'); commit(Model.insertChild(model, cur, add.dataset.addChild, nb), { id: nb.id, pos: 'start' }); }
+});
+document.addEventListener('keydown', e => {
+  if (Room.station() !== 'workspace') return;
+  const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  if (mod && k === 'z') { e.preventDefault(); closeSlash(); e.shiftKey ? redo() : undo(); }
+  else if (mod && k === 'y') { e.preventDefault(); closeSlash(); redo(); }
+});
+let drag = null;
+blocksEl.addEventListener('pointerdown', e => {
+  const hd = e.target.closest('.handle'); if (!hd || e.button !== 0) return;
+  e.preventDefault(); closeSlash();
+  const row = hd.parentElement, sibs = [...row.parentElement.children].filter(n => n.classList.contains('block'));
+  const rects = sibs.map(s => s.getBoundingClientRect()), i = sibs.indexOf(row), gap = sibs.length > 1 ? rects[1].top - rects[0].bottom : 0;
+  drag = { row, sibs, rects, i, t: i, y0: e.clientY, moved: false, h: rects[i].height + gap, id: row.dataset.id, pid: e.pointerId };
+  hd.setPointerCapture(e.pointerId);
+});
+blocksEl.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  const dy = e.clientY - drag.y0; if (!drag.moved && Math.abs(dy) < 4) return;
+  if (!drag.moved) { drag.moved = true; drag.row.classList.add('dragging'); document.body.classList.add('is-dragging'); }
+  drag.row.style.transform = `translateY(${dy}px) scale(1.01)`;
+  const r = drag.rects[drag.i], mid = r.top + r.height / 2 + dy;
+  drag.t = drag.sibs.filter((s, j) => j !== drag.i && drag.rects[j].top + drag.rects[j].height / 2 < mid).length;
+  drag.sibs.forEach((s, j) => { if (j === drag.i) return; const sh = j > drag.i && j <= drag.t ? -drag.h : j < drag.i && j >= drag.t ? drag.h : 0; s.style.transform = sh ? `translateY(${sh}px)` : ''; });
+});
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.pid) return;
+  const d = drag; drag = null; document.body.classList.remove('is-dragging');
+  if (!d.moved) return focusBlock(d.id, 'end');
+  if (d.t === d.i || e.type === 'pointercancel') { d.row.classList.remove('dragging'); d.sibs.forEach(s => (s.style.transform = '')); return; }
+  commit(Model.moveTo(model, cur, d.id, d.t), { id: d.id, pos: 'end' }); say('Block moved');
+}
+blocksEl.addEventListener('pointerup', endDrag); blocksEl.addEventListener('pointercancel', endDrag);
+const CMDS = [
+  { type: 'p', name: 'Text', hint: 'Plain paragraph', icon: '¶', k: 'text paragraph plain' },
+  { type: 'h', name: 'Heading', hint: 'Section title', icon: 'H', k: 'heading title h2' },
+  { type: 'todo', name: 'To-do', hint: 'Earn a star when done', icon: '☐', k: 'todo task check' },
+  { type: 'toggle', name: 'Toggle', hint: 'Fold things away', icon: '▸', k: 'toggle collapse fold' },
+  { type: 'callout', name: 'Callout', hint: 'A lit note', icon: '✦', k: 'callout note info' },
+  { type: 'quote', name: 'Quote', hint: 'Set words apart', icon: '❝', k: 'quote cite' },
+  { type: 'divider', name: 'Divider', hint: 'A quiet star rule', icon: '—', k: 'divider line rule hr separator' },
+  { type: 'image', name: 'Image', hint: 'Drawn illustration', icon: '☾', k: 'image picture illustration' }];
+const slash = { open: false, id: null, start: 0, items: [], sel: 0 };
+function renderSlash() {
+  menu.replaceChildren(h('div', { class: 'slash-head', 'aria-hidden': 'true' }, 'turn into…'),
+    ...(slash.items.length ? slash.items.map((c, i) => h('div', { class: 'opt', role: 'option', id: 'opt-' + c.type, 'aria-selected': String(i === slash.sel), 'data-type': c.type },
+      h('i', { 'aria-hidden': 'true' }, c.icon), h('span', {}, c.name, h('small', {}, c.hint)))) : [h('div', { class: 'slash-empty' }, 'No matching blocks')]));
+  menu.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+}
+function positionSlash(el) {
+  const s = getSelection(); let r = s.rangeCount ? s.getRangeAt(0).getClientRects()[0] : null; if (!r) r = el.getBoundingClientRect();
+  menu.hidden = false; const x = Math.max(8, Math.min(r.left, innerWidth - 258)); let y = r.bottom + 6;
+  if (y + menu.offsetHeight > innerHeight - 8) y = Math.max(8, r.top - menu.offsetHeight - 6);
+  menu.style.left = x + 'px'; menu.style.top = y + 'px';
+}
+function openSlash(el, start) {
+  Object.assign(slash, { open: true, id: el.dataset.id, start, items: CMDS, sel: 0 }); renderSlash(); positionSlash(el); el.setAttribute('aria-controls', 'slash');
+  if (!RM) menu.animate([{ opacity: 0, transform: 'translateY(-4px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
+  say('Block menu: type to filter, arrows to choose, Enter to insert');
+}
+function closeSlash() { if (!slash.open) return; slash.open = false; menu.hidden = true; blocksEl.querySelector('[aria-controls=slash]')?.removeAttribute('aria-controls'); }
+function slashInput(el, e) {
+  const c = caret(el).start, t = el.textContent;
+  if (!slash.open) { if (e.data && e.data.endsWith('/') && (c === 1 || /\s/.test(t[c - 2]))) openSlash(el, c - 1); return; }
+  if (slash.id !== el.dataset.id || c <= slash.start || t[slash.start] !== '/') return closeSlash();
+  const q = t.slice(slash.start + 1, c).toLowerCase(); if (q.length > 16 || (/\s$/.test(q) && !q.trim())) return closeSlash();
+  slash.items = CMDS.filter(x => !q || x.name.toLowerCase().startsWith(q.trim()) || x.k.includes(q.trim())); slash.sel = 0; renderSlash(); positionSlash(el);
+}
+function handleSlashKey(e) {
+  const n = slash.items.length;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) { slash.sel = (slash.sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; renderSlash(); } return true; }
+  if (e.key === 'Enter' || e.key === 'Tab') { if (!n) { closeSlash(); return false; } e.preventDefault(); applySlash(slash.items[slash.sel].type); return true; }
+  if (e.key === 'Escape') { e.preventDefault(); closeSlash(); return true; }
+  return false;
+}
+function applySlash(type) {
+  const id = slash.id, el = blocksEl.querySelector(`.text[data-id="${id}"]`); if (!el) return closeSlash();
+  const t = el.textContent, c = caret(el).start, rest = t.slice(0, slash.start) + t.slice(Math.max(c, slash.start + 1)); closeSlash();
+  const b = find(id); let m, focus;
+  if (!rest.trim() && b.type !== 'image') { m = Model.transform(Model.update(model, cur, id, { text: '' }), cur, id, type); focus = { id, pos: 'end' };
+    if (type === 'divider') { const p = Model.blk('p'); m = Model.insertAfter(m, cur, id, p); focus = { id: p.id, pos: 'start' }; } }
+  else { const nb = Model.blk(type); m = Model.insertAfter(Model.update(model, cur, id, { text: rest }), cur, id, nb); focus = { id: nb.id, pos: 'end' };
+    if (type === 'divider') { const p = Model.blk('p'); m = Model.insertAfter(m, cur, nb.id, p); focus = { id: p.id, pos: 'start' }; } }
+  commit(m, focus); say(CMDS.find(x => x.type === type).name + ' block');
+}
+menu.addEventListener('pointerdown', e => e.preventDefault());
+menu.addEventListener('click', e => { const o = e.target.closest('.opt'); if (o) applySlash(o.dataset.type); });
+blocksEl.addEventListener('focusout', e => { if (slash.open && e.target.dataset.id === slash.id) setTimeout(() => { if (document.activeElement !== e.target) closeSlash(); }, 0); });
+main.addEventListener('scroll', closeSlash, { passive: true });
+function renderCount(fresh) {
+  countEl.innerHTML = `<b>★</b> ${stars} star${stars === 1 ? '' : 's'} hung in the window`;
+  if (fresh && !RM) countEl.animate([{ transform: 'scale(1.08)' }, { transform: 'none' }], { duration: 500, easing: 'cubic-bezier(.34,1.6,.64,1)' });
+}
+function releaseStar(from) { // the star floats up off the page, out toward the window, and joins the night sky outside
+  const land = () => { stars++; renderCount(true); Room.addStar(); say('A star went up into the window'); };
+  if (RM) return land();
+  const fx = from.left + from.width / 2, fy = from.top + from.height / 2, dx = innerWidth * (.35 + Math.random() * .3) - fx, dy = -fy - 40;
+  const f = h('div', { class: 'flyer', 'aria-hidden': 'true', style: `left:${fx}px;top:${fy}px` }, frag(STAR)); document.body.append(f);
+  f.animate([{ transform: 'translate(0,0) scale(.3)', opacity: 0 }, { transform: `translate(${dx * .1}px,-34px) scale(1.4) rotate(40deg)`, opacity: 1, offset: .16 },
+    { transform: `translate(${dx * .5}px,${dy * .55}px) scale(1.1) rotate(150deg)`, offset: .6 }, { transform: `translate(${dx}px,${dy}px) scale(.6) rotate(230deg)`, opacity: .2 }],
+    { duration: 1600, easing: 'cubic-bezier(.3,.55,.3,1)' }).onfinish = () => { f.remove(); land(); };
+}
+renderTree(); renderPage(null, false); renderCount(); setTree(false);
+return { focusTitle: () => setCaret(titleEl, 'end'), onLeave: () => closeSlash() };
+})();
+Room.boot();
+</script>
+</body>
+</html>

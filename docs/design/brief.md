@@ -20,7 +20,7 @@ Read from the board:
 | Rainy window, candle, desk | cozy rain window, "good things take time" | Workspace mood: warm desk inside, night outside |
 | Moon over ink-wave sea | moon + stars + waves | Section dividers, hand-drawn star glyphs |
 | Vintage NYC poster | Art-deco poster | Optional accent: deco type for headings/marquee |
-| Cute panda/moon doodles | kawaii sketch | Small playful empty-states and 404 only |
+| Dreamy moon doodles | kawaii sketch + `moodboard/dreamy-moon-doodles.png` | **Promoted in round 2:** glowing outlined line art — sleepy-faced stars, bubble planets, light jars, crescent moon, hanging mobiles — for the pond and interior details |
 
 ## Palette (tokens)
 
@@ -36,6 +36,9 @@ Read from the board:
 --lantern:  #f5c46a;  /* gold — the one accent */
 --ember:    #e88f4a;  /* warm candle core, sparing */
 --starlight:#fff3d2;  /* highlights, glints */
+--sepia:    #8a7d72;  /* warm dusk taupe (round 2, interior/doodle light) */
+--sepia-deep:#3a332f; /* warm shadow */
+--cream:    #fbe7b5;  /* doodle glow */
 ```
 
 Rules: night ground everywhere (the site is dark in both OS themes — it is a night subject). Gold is the only

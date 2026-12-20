@@ -41,6 +41,10 @@ th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #1e2850;vertical
 th{color:var(--dim);font-weight:600;font-size:13px}
 td code{color:var(--gold);font-size:14px}
 .note{color:var(--dim);font-size:14px}
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:22px}
+.map div{background:#ffffff0d;border:1px solid #ffffff1a;border-radius:12px;padding:14px 16px}
+.map b{display:block;color:var(--star);font-weight:600;margin-bottom:2px}
+.map span{color:var(--dim);font-size:14px}
 footer{color:var(--dim);font-size:14px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--dim)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -96,9 +100,33 @@ footer{color:var(--dim);font-size:14px}
   </div>
 </header>
 
+<section class="band" style="background:linear-gradient(180deg,#2a1d22,#1a1520)">
+  <div class="wrap">
+    <p class="hand">round 3 · val's hub</p>
+    <h2>One world, in real 3D</h2>
+    <p class="lede">The whole site is one three.js room, lit by fairy lights, a candle and moonlight. Moving between pages moves the camera through the room. The planner lives at the desk and course notes live on the shelf as glass folders. A skater on the frozen pond outside is always drawing, and that drawing carries across every page.</p>
+    <div class="cards" id="cards3"></div>
+    <div class="map" aria-label="Site map">
+      <div><b>Hub</b><span>"heyy val ✧" written in the window fog, plus a glance at the next deadline, open notes and the next block</span></div>
+      <div><b>Planner · desk</b><span>Today (sticky notes) · Calendar and hard deadlines · Schedule (recommended allocation, with a focus timer)</span></div>
+      <div><b>Notes · shelf</b><span>Classes (glass folders) · Notes · Formula sheets (light mode, table-style)</span></div>
+      <div><b>Outside · pond</b><span>The ice drawing up close, with a picker for what it means</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="background:linear-gradient(180deg,#1a1520,var(--n0))">
+  <div class="wrap">
+    <p class="hand">round 2 · from your feedback</p>
+    <h2>Two merged directions</h2>
+    <p class="lede">The pond and the skating are now one close-up dreamscape, with no fish. The foggy window and the lantern desk are now one cozy room that the whole site moves around.</p>
+    <div class="cards" id="cards2"></div>
+  </div>
+</section>
+
 <section class="band">
   <div class="wrap">
-    <h2>Mockups to try</h2>
+    <h2>Round 1 mockups</h2>
     <p class="lede">Three landing pages and two workspaces, each with a different layout and a different main interaction, not just a different colour. All content is sample text. In the repo, <code>npx serve prototype</code> opens them behind a switcher bar.</p>
     <div class="cards" id="cards"></div>
   </div>
@@ -146,7 +174,24 @@ footer{color:var(--dim);font-size:14px}
     desk:'<path d="M30 20C80 30 120 18 150 34" stroke="#3a2a24" stroke-width="5" fill="none"/><g fill="#f5c46a" opacity=".6"><rect x="52" y="34" width="12" height="16" rx="3"/><rect x="92" y="38" width="12" height="16" rx="3"/><rect x="128" y="44" width="12" height="16" rx="3"/></g><rect x="170" y="30" width="140" height="10" rx="3" fill="#cdd8ec" opacity=".5"/><rect x="170" y="54" width="120" height="6" rx="3" fill="#cdd8ec" opacity=".25"/><rect x="170" y="70" width="130" height="6" rx="3" fill="#cdd8ec" opacity=".25"/><rect x="170" y="88" width="10" height="10" rx="2" fill="none" stroke="#f5c46a"/><rect x="188" y="90" width="90" height="6" rx="3" fill="#cdd8ec" opacity=".25"/>',
     sky:'<g stroke="#f5c46a" stroke-opacity=".5" fill="none"><path d="M60 100L120 60 180 84 250 40 300 90"/><path d="M180 84l20 46"/></g><g fill="#fff3d2"><circle cx="60" cy="100" r="4"/><circle cx="120" cy="60" r="6"/><circle cx="180" cy="84" r="5"/><circle cx="250" cy="40" r="7"/><circle cx="300" cy="90" r="4"/><circle cx="200" cy="130" r="3"/></g>',
   };
+  const M2 = [
+    ['R2-A · Landing','Moon pond','variants/landing-moonpond.html','A close-up of a magic pond, part ice and part open water. Sleepy star-sprites, bubble planets and light jars float in it, and moon mobiles hang from above.','Move over the ice to carve gold trails, or over the water to ripple it. Click to drop a star: it plops, and the sprites wake up and drift over.','radial-gradient(circle at 60% 40%,#3a332f,#0c1430 75%)','moon'],
+    ['R2-B · Whole site','Cozy room','variants/room-cozy.html','The site is one fairy-lit room. The camera moves between the desk, the foggy window, the city outside, the notebook workspace and the shelf.','Click the window, then step outside to skate. Open the notebook to edit pages. The links along the top jump anywhere and Esc goes home.','linear-gradient(180deg,#0c1430 0 45%,#3a332f 45%)','room'],
+  ];
+  art.moon = '<path d="M60 0v40M140 0v24M250 0v34" stroke="#fbe7b5" stroke-opacity=".5"/><path d="M52 40a10 10 0 1 0 14 0a7 7 0 1 1-14 0z" fill="#fbe7b5"/><path d="M140 24l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" fill="#fbe7b5"/><circle cx="250" cy="44" r="10" fill="none" stroke="#fbe7b5"/><ellipse cx="250" cy="44" rx="18" ry="4" fill="none" stroke="#fbe7b5" stroke-opacity=".7"/><path d="M0 110c60-20 120 10 180-8s110-14 160 0v48H0z" fill="#cdd8ec" opacity=".12"/><path d="M20 130C90 110 160 140 230 118" stroke="#f5c46a" stroke-width="2" fill="none"/><path d="M200 96l5 10 11 1-8 7 2 11-10-5-10 5 2-11-8-7 11-1z" fill="#fbe7b5" stroke="#f5c46a"/><path d="M196 104q4 3 8 0M206 104q4 3 8 0" stroke="#3a332f" fill="none"/><ellipse cx="205" cy="128" rx="30" ry="5" fill="none" stroke="#fbe7b5" stroke-opacity=".4"/>';
+  art.room = '<rect x="90" y="10" width="160" height="80" rx="4" fill="#0c1430" stroke="#5a4236" stroke-width="5"/><g fill="#f5c46a" opacity=".7"><rect x="110" y="52" width="10" height="30"/><rect x="128" y="40" width="14" height="42"/><rect x="200" y="46" width="12" height="36"/></g><circle cx="225" cy="26" r="7" fill="#fff3d2"/><path d="M84 12q40 16 84 4t88 6" stroke="#3a2a24" fill="none"/><g fill="#fbe7b5"><circle cx="100" cy="17" r="3"/><circle cx="124" cy="21" r="3"/><circle cx="150" cy="19" r="3"/><circle cx="178" cy="15" r="3"/><circle cx="206" cy="18" r="3"/><circle cx="232" cy="21" r="3"/></g><rect x="40" y="108" width="260" height="12" rx="3" fill="#5a4236"/><rect x="140" y="96" width="50" height="12" rx="2" fill="#fbe7b5" opacity=".8"/><rect x="230" y="92" width="10" height="16" rx="2" fill="#fbe7b5"/><circle cx="235" cy="88" r="8" fill="#f5c46a" opacity=".35"/>';
   const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const card = ([k,t,href,d,tr,bg,a]) =>
+    `<article class="card"><div class="sky" style="background:${bg}"><svg viewBox="0 0 340 150" width="100%" height="150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art[a]}</svg></div>
+     <div class="body"><div class="k">${esc(k)}</div><h3>${esc(t)}</h3><p>${esc(d)}</p><p class="try">${esc(tr)}</p><a class="open" href="${href}">Open ${esc(t)} →</a></div></article>`;
+  document.getElementById('cards2').innerHTML = M2.map(card).join('');
+  art.world = '<rect x="96" y="14" width="148" height="86" rx="3" fill="#18214a" stroke="#6b4a3a" stroke-width="5"/><circle cx="210" cy="36" r="11" fill="#f3ead6"/><path d="M100 84q70-14 140 0v12H100z" fill="#cdd8ec" opacity=".3"/><path d="M110 92q30-10 60-2t50-4" stroke="#f5c46a" stroke-width="1.5" fill="none"/><path d="M86 16q60 20 168-2" stroke="#3a2a24" fill="none"/><g fill="#fbe7b5">'+[96,112,128,144,160,176,192,208,224,240].map((x,i)=>`<circle cx="${x}" cy="${18+Math.sin(i/9*Math.PI)*8}" r="2.6"/>`).join('')+'</g><rect x="20" y="112" width="300" height="10" rx="2" fill="#6b4a3a"/><g transform="rotate(-6 70 100)"><rect x="54" y="92" width="26" height="22" fill="#fbe9a6"/></g><rect x="86" y="96" width="24" height="20" fill="#f6c9cf" transform="rotate(5 98 106)"/><rect x="262" y="40" width="40" height="52" rx="4" fill="#E6E0FA" opacity=".55" stroke="#fff3d2" stroke-opacity=".6"/><rect x="250" y="104" width="10" height="10" fill="#fbe7b5"/><circle cx="255" cy="100" r="9" fill="#f5c46a" opacity=".3"/>';
+  art.rink = '<circle cx="170" cy="75" r="58" fill="none" stroke="#cdd8ec" stroke-opacity=".25"/><path d="M170 17a58 58 0 0 1 50 30" stroke="#f5c46a" stroke-width="2" fill="none"/>'+[0,1,2,3,4,5].map(i=>`<circle cx="${214+i*4}" cy="${44+i*5}" r="6" fill="none" stroke="#f5c46a" stroke-opacity=".8"/>`).join('')+'<path d="M226 104q-20 20-56 29" stroke="#fff3d2" stroke-width="1.5" fill="none"/><path d="M120 60l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z" fill="#f5c46a"/><circle cx="170" cy="75" r="3" fill="#fff3d2"/>';
+  const M3 = [
+    ['R3 · The site','val\'s hub (3D world)','../world/index.html','The full prototype: hub, planner, notes and outside, all one continuous lit 3D room. Your planner and notes structure is built in, with real CS 217, EE 180 and EE 292A content.','Check off a sticky note and watch the pond respond. Open the formula sheets. Stretch a schedule block. Esc goes home. On the Outside page you can switch what the ice means.','linear-gradient(180deg,#0c1430 0 40%,#3a332f 40%)','world'],
+    ['R3 · Ice meanings','Six ways the ice can mean something','../world/ice-concepts.html','Every meaning side by side, live: day clock, done flourishes, deadline constellation, formula cursive, where you\'ve been, focus spiral, plus the recommended "day + wins" hybrid.','Use each tile\'s buttons to complete a note, change page, start a focus session or speed up the clock.','radial-gradient(circle at 50% 50%,#18214a,#060a18 75%)','rink'],
+  ];
+  document.getElementById('cards3').innerHTML = M3.map(card).join('');
   document.getElementById('cards').innerHTML = M.map(([k,t,href,d,tr,bg,a]) =>
     `<article class="card"><div class="sky" style="background:${bg}"><svg viewBox="0 0 340 150" width="100%" height="150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${art[a]}</svg></div>
      <div class="body"><div class="k">${esc(k)}</div><h3>${esc(t)}</h3><p>${esc(d)}</p><p class="try">${esc(tr)}</p><a class="open" href="${href}">Open ${esc(t)} →</a></div></article>`).join('');
