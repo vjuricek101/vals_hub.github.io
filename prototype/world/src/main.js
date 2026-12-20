@@ -1,6 +1,6 @@
 // PROTOTYPE — app shell: hash router, nav chrome, panel host + morph transitions, page/ice/pond loading.
 // Routes: #pond (landing; '#', unknown and #outside land here) · #hub · #planner/today|calendar|schedule ·
-// #notes/classes|notes|formulas. Crossing between the pond and the room is landing.enter/leave (?enter=rise|reflect).
+// #notes/classes|notes (round 9: formula sheets live inside each class). Crossing between the pond and the room is landing.enter/leave (?enter=rise|reflect).
 // Navigation IS the transition: world.go() eases the camera while the new panel morphs out of its station's
 // anchor (world.rectFor) and the old one folds back into its own. Sub-page switches call update(sub) in place.
 import { store } from './store.js';
@@ -16,7 +16,7 @@ const NAV = {
   pond: { label: 'Pond', subs: [] },
   hub: { label: 'Hub', subs: [] },
   planner: { label: 'Planner', subs: ['today', 'calendar', 'schedule', 'scratchpad'], subLabels: { today: 'Today', calendar: 'Calendar', schedule: 'Schedule', scratchpad: 'Scratchpad' } },
-  notes: { label: 'Notes', subs: ['classes', 'notes', 'formulas'], subLabels: { classes: 'Classes', notes: 'Notes', formulas: 'Formulas' } },
+  notes: { label: 'Notes', subs: ['classes', 'notes'], subLabels: { classes: 'Classes', notes: 'Notes' } },
 };
 const LIGHT = { key: 'moonlight, upper-left (cool)', fill: 'lamp + candle, lower-right (warm)', rim: 'fairy lights' };
 
@@ -134,7 +134,8 @@ function parse(hash) {
   const [rawSt, rawSub] = (hash || '').replace(/^#\/?/, '').split('/');
   const station = rawSt === 'outside' ? 'pond' : NAV[rawSt] ? rawSt : 'pond';
   const subs = NAV[station].subs;
-  const sub = subs.length ? (subs.includes(rawSub) ? rawSub : subs[0]) : null;
+  const want = station === 'notes' && rawSub === 'formulas' ? 'notes' : rawSub; // old #notes/formulas links
+  const sub = subs.length ? (subs.includes(want) ? want : subs[0]) : null;
   return { station, sub };
 }
 

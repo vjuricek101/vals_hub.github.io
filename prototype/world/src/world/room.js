@@ -29,8 +29,8 @@ function mesh(geo, mat, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, cast = tr
 }
 const box = (w, h, d, mat, o) => mesh(new THREE.BoxGeometry(w, h, d), mat, o);
 const std = (o) => new THREE.MeshStandardMaterial(o);
-/** fog-glass line for the open sticky-note count */
-export const fogLine = (tasks = []) => { const n = tasks.filter((t) => !t.done).length; return n ? `${n} task${n === 1 ? '' : 's'} ✧` : 'welcome <3'; };
+/** fog-glass line. Round 9: blank — the task count was hard to read without ray tracing (the hub cards carry it). */
+export const fogLine = () => '';
 
 export function buildRoom({ reduced, store = null }) {
   const root = new THREE.Group(); root.name = 'room';
@@ -79,7 +79,7 @@ export function buildRoom({ reduced, store = null }) {
   box(.09, wh + .18, .03, trimMat, { x: W.x0 - .13, y: cy + .04, z: bz + .015, parent: root });
   box(.09, wh + .18, .03, trimMat, { x: W.x1 + .13, y: cy + .04, z: bz + .015, parent: root });
   const sill = box(ww + .5, .05, .36, trimMat, { x: cx, y: W.y0 - .02, z: bz - .04, parent: root });
-  const fogGlass = createFogGlass({ width: ww, height: wh, text: fogLine(store?.state?.tasks), reduced });
+  const fogGlass = createFogGlass({ width: ww, height: wh, text: fogLine(), reduced });
   fogGlass.group.position.set(cx, cy, ROOM.glassZ);
   root.add(fogGlass.group);
   anchors.window = fogGlass.glass;
@@ -173,7 +173,7 @@ export function buildRoom({ reduced, store = null }) {
 
   // live paper: sticky notes → easel + notepad + the fog line; the calendar re-draws when the day rolls over
   if (store?.on) {
-    offs.push(store.on('tasks', (tasks) => { todo.draw(); pad.draw(); fogGlass.setText(fogLine(tasks || store.state.tasks)); }));
+    offs.push(store.on('tasks', (tasks) => { todo.draw(); pad.draw(); }));
     offs.push(store.on('change', ({ evt } = {}) => { if (evt === 'deadlines') { cal.draw(); pad.draw(); } }));
   }
   let calCheck = 0;

@@ -1,6 +1,7 @@
 // Notes desk — glass folders, course notes on paper, table-style formula sheets.
 // PROTOTYPE (throwaway). Owns: notes.js, notes.css, dev/notes.html. Content paraphrased from Val's course pages.
 import { store } from '../store.js';
+import SHEETS from './notes-sheets.js'; // round 9: EE 272, PHYS 41, EE 102A formula sheets
 
 /* ------------------------------------------------------------------ content (sample) */
 const on = (m, day) => new Date(2026, m, day, 21, 30).toISOString();
@@ -161,7 +162,7 @@ const FORMULAS = {
 };
 
 if (!store.state.notes?.length) store.state.notes = NOTES;
-if (!store.state.formulas || !Object.keys(store.state.formulas).length) store.state.formulas = FORMULAS;
+store.state.formulas = { ...FORMULAS, ...SHEETS, ...(store.state.formulas || {}) };
 
 /* ------------------------------------------------------------------ helpers */
 const TONES = ['lavender', 'sky', 'mint', 'peach', 'rose'];
@@ -174,7 +175,7 @@ const courseById = (cid) => store.state.courses.find((c) => c.id === cid);
 const GLASS_NAME = { frosted: 'frosted glass', smoked: 'smoked glass', fluted: 'fluted glass' };
 
 // UI state survives sub switches (and remounts) for the session. ui.note[course] = a note id, or 'page' (the full course page).
-const ui = { course: null, note: {}, block: {}, pane: 'list', lastSub: null };
+const ui = { course: null, note: {}, lastNote: {}, block: {}, pane: 'list', lastSub: null };
 
 /* ------------------------------------------------------------------ full course pages (copied by tools/sync-courses.sh) */
 const CONTENT = new URL('../../content/', import.meta.url);
@@ -214,11 +215,11 @@ function folderHTML(c) {
   const sheets = sheetFor(c.id);
   const peek = notes.slice(0, 3);
   const count = 1 + notes.length + (sheets.length ? 1 : 0); // course page + notes + sheet
-  const files = `<span class="nt-file nt-file--sheet" style="--i:3"><span class="nt-file__title">formula sheet</span><span class="nt-file__grid"></span></span>`
+  const files = (sheets.length ? `<span class="nt-file nt-file--sheet" style="--i:3"><span class="nt-file__title">formula sheet</span><span class="nt-file__grid"></span></span>` : '')
     + peek.map((n, i) => `<span class="nt-file nt-file--note" style="--i:${i}"><span class="nt-file__title">${n.short}</span><span class="nt-file__lines"></span></span>`).join('');
   return `
   <button class="nt-folder" type="button" data-glass="${c.glass}" data-tint="${c.tint}" data-open-course="${c.id}"
-    aria-label="${c.code}, ${c.title}. Course page, ${notes.length} notes and a formula sheet. Open" aria-describedby="nt-drag-hint">
+    aria-label="${c.code}, ${c.title}. Course page, ${notes.length} notes${sheets.length ? ' and a formula sheet' : ''}. Open" aria-describedby="nt-drag-hint">
     <span class="nt-folder__tilt" aria-hidden="true">
       <span class="nt-folder__back"><span class="nt-folder__tab">${c.code}</span></span>
       <span class="nt-folder__files">${files}</span>
@@ -231,7 +232,7 @@ function folderHTML(c) {
           <span class="nt-folder__code">${c.code}</span>
           <span class="nt-folder__title">${c.title}</span>
           <span class="nt-folder__meta">
-            <span class="nt-folder__count">${count} files</span>
+            <span class="nt-folder__count">${count} file${count === 1 ? '' : 's'}</span>
             <span class="nt-folder__pips">${notes.map(() => '<i></i>').join('')}${sheets.length ? '<i class="sq"></i>' : ''}</span>
           </span>
         </span>
@@ -283,8 +284,8 @@ function coursePageHTML(c) {
 
 const copyMissingHTML = (c) => `
   <div class="nt-cp__empty">
-    <p class="nt-cp__empty-title">The ${c.code} course page isn’t copied over yet.</p>
-    <p>It comes from your classes folder. Run this from the repo, then reload:</p>
+    <p class="nt-cp__empty-title">The ${c.code} course page isn’t here yet.</p>
+    <p>It’s copied from <code>${c.page || `classes/${c.id}/html/${c.id}_coursepage.html`}</code> in your classes folder. Once that file exists, run this from the repo, then reload:</p>
     <code>${SYNC_CMD}</code>
   </div>`;
 
@@ -328,11 +329,20 @@ function paperHTML(c, n) {
   </article>`;
 }
 
+// round 9: the formula sheet is a doc inside the open class (no separate "formulas" tab any more)
 const docFor = (cid) => {
   const id = ui.note[cid];
+  if (id === 'sheet') return sheetFor(cid).length ? 'sheet' : 'page';
   return id && id !== 'page' && notesFor(cid).some((n) => n.id === id) ? id : 'page';
 };
-const deskHTML = (c, doc) => (doc === 'page' ? coursePageHTML(c) : paperHTML(c, notesFor(c.id).find((n) => n.id === doc)));
+const docKind = (doc) => (doc === 'page' ? 'page' : doc === 'sheet' ? 'sheet' : 'note');
+const deskHTML = (c, doc) => (doc === 'page' ? coursePageHTML(c) : doc === 'sheet' ? sheetHTML(c) : paperHTML(c, notesFor(c.id).find((n) => n.id === doc)));
+// notes ⇄ formulas switch at the top of the desk (only for classes that have a sheet)
+const switchHTML = (c, doc) => (sheetFor(c.id).length ? `
+      <div class="nt-switch" role="group" aria-label="${c.code}: notes or formula sheet">
+        <button type="button" class="nt-switch__btn" data-switch="notes" aria-pressed="${doc !== 'sheet'}">notes</button>
+        <button type="button" class="nt-switch__btn" data-switch="sheet" aria-pressed="${doc === 'sheet'}">formulas</button>
+      </div>` : '');
 
 function notesHTML(fan) {
   const c = courseById(ui.course);
@@ -341,7 +351,7 @@ function notesHTML(fan) {
   ui.note[c.id] = doc;
   const sel = list.find((n) => n.id === doc);
   return `
-  <section class="nt-view nt-notes" data-pane="${ui.pane}" data-doc="${doc === 'page' ? 'page' : 'note'}" aria-labelledby="nt-h-notes">
+  <section class="nt-view nt-notes" data-pane="${ui.pane}" data-doc="${docKind(doc)}" aria-labelledby="nt-h-notes">
     <h2 id="nt-h-notes" class="nt-sr">notes · ${c.code}</h2>
     <div class="nt-rail">
       ${shelfBackHTML(' nt-shelfback--room')}
@@ -361,15 +371,16 @@ function notesHTML(fan) {
             <span class="nt-filecard__date">updated ${fmtDate(n.updated)}</span>
             <span class="nt-filecard__line">${firstLine(n)}</span>
           </button></li>`).join('')}
-          <li style="--i:${list.length + 1}"><button type="button" class="nt-filecard nt-filecard--sheet" data-goto="formulas">
+          ${sheetFor(c.id).length ? `<li style="--i:${list.length + 1}"><button type="button" class="nt-filecard nt-filecard--sheet" data-note="sheet" aria-current="${doc === 'sheet'}">
             <span class="nt-filecard__title">formula sheet</span>
             <span class="nt-filecard__date">${sheetFor(c.id).length} topic blocks</span>
-          </button></li>
+          </button></li>` : ''}
         </ul>
       </div>
     </div>
     <div class="nt-desk">
       <button type="button" class="nt-back" data-pane-to="list">← ${c.code} folder</button>
+      ${switchHTML(c, doc)}
       <div class="nt-paperwrap">${deskHTML(c, doc)}</div>
     </div>
   </section>`;
@@ -401,39 +412,34 @@ function formulaBlockHTML(b, i) {
   </section>`;
 }
 
-function formulasHTML() {
-  const c = courseById(ui.course);
+function sheetHTML(c) {
   const blocks = sheetFor(c.id);
   const cur = ui.block[c.id] ?? 0; // index, or 'all'
   const shown = cur === 'all' ? blocks.map((b, i) => [b, i]) : [[blocks[cur], cur]].filter(([b]) => b);
   return `
-  <section class="nt-view nt-formulas" aria-labelledby="nt-h-formulas">
-    <h2 id="nt-h-formulas" class="nt-sr">formula sheet · ${c.code}</h2>
-    ${tabsHTML(c.id, 'formulas')}
-    <article class="nt-sheet" id="nt-formulas-panel" role="tabpanel">
-      <header class="nt-sheet__head">
-        ${shelfBackHTML()}
-        <div>
-          <p class="nt-sheet__kicker">${c.code} · formula sheet</p>
-          <h3 class="nt-sheet__title">${c.title}</h3>
-        </div>
-        <nav class="nt-pager" aria-label="Topic blocks">
-          ${blocks.map((b, i) => `<button type="button" class="nt-pager__btn" data-block="${i}" aria-pressed="${cur === i}"><span>${b.tag}</span> ${b.title.replace(/^\d+\.\s*/, '')}</button>`).join('')}
-          <button type="button" class="nt-pager__btn nt-pager__btn--all" data-block="all" aria-pressed="${cur === 'all'}">whole sheet</button>
-        </nav>
-      </header>
-      <div class="nt-sheet__blocks">${shown.map(([b, i]) => formulaBlockHTML(b, i)).join('')}</div>
-      <footer class="nt-paper__foot"><button type="button" class="nt-linkbtn" data-open-page>open the full ${c.code} course page →</button></footer>
-    </article>
-  </section>`;
+  <article class="nt-sheet" aria-labelledby="nt-sheet-title">
+    <header class="nt-sheet__head">
+      ${shelfBackHTML()}
+      <div>
+        <p class="nt-sheet__kicker">${c.code} · formula sheet</p>
+        <h3 id="nt-sheet-title" class="nt-sheet__title">${c.title}</h3>
+      </div>
+      <nav class="nt-pager" aria-label="Topic blocks">
+        ${blocks.map((b, i) => `<button type="button" class="nt-pager__btn" data-block="${i}" aria-pressed="${cur === i}"><span>${b.tag}</span> ${b.title.replace(/^\d+\.\s*/, '')}</button>`).join('')}
+        <button type="button" class="nt-pager__btn nt-pager__btn--all" data-block="all" aria-pressed="${cur === 'all'}">whole sheet</button>
+      </nav>
+    </header>
+    <div class="nt-sheet__blocks">${shown.map(([b, i]) => formulaBlockHTML(b, i)).join('')}</div>
+    <footer class="nt-paper__foot"><button type="button" class="nt-linkbtn" data-note="page">open the full ${c.code} course page →</button></footer>
+  </article>`;
 }
 
 /* ------------------------------------------------------------------ module */
 export default {
   id: 'notes',
-  subs: ['classes', 'notes', 'formulas'],
+  subs: ['classes', 'notes'],
   label: 'Course notes',
-  subLabels: { classes: 'Classes', notes: 'Notes', formulas: 'Formula sheets' },
+  subLabels: { classes: 'Classes', notes: 'Notes' },
 
   mount(el, ctx = {}) {
     const reduced = !!ctx.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -687,32 +693,35 @@ export default {
       });
     }
 
-    function showDoc(id) {
+    function showDoc(id, keepFocus = false) {
       const c = courseById(ui.course);
       ui.note[c.id] = id;
       ui.pane = 'paper';
       const section = stage.querySelector('.nt-notes');
       stage.querySelector('.nt-filelist')?.classList.remove('is-fanning');
       stage.querySelectorAll('.nt-filecard[data-note]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.note === id)));
+      stage.querySelectorAll('.nt-switch__btn').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.switch === 'sheet') === (id === 'sheet'))));
+      if (id !== 'sheet') ui.lastNote[c.id] = id;
       deskOff();
       stage.querySelector('.nt-paperwrap').innerHTML = deskHTML(c, id);
-      section.dataset.doc = id === 'page' ? 'page' : 'note';
+      section.dataset.doc = docKind(id);
       section.dataset.pane = 'paper';
       wireCoursePage();
       if (stage.querySelector('.nt-rail').offsetParent === null) root.scrollTop = 0; // phone: list hid, paper took its place
       const back = stage.querySelector('.nt-back');
+      if (keepFocus) return;
       if (getComputedStyle(back).display !== 'none') back.focus({ preventScroll: true });
     }
 
     function render(s, { fan = false, focus = null } = {}) {
       const prev = sub;
-      sub = ['classes', 'notes', 'formulas'].includes(s) ? s : 'classes';
+      if (s === 'formulas') { if (ui.course) ui.note[ui.course] = 'sheet'; s = 'notes'; } // old links
+      sub = ['classes', 'notes'].includes(s) ? s : 'classes';
       deskOff();
       while (cleanups.length) cleanups.pop()();
       root.dataset.sub = sub;
       if (sub === 'classes') stage.innerHTML = classesHTML();
-      else if (sub === 'notes') stage.innerHTML = notesHTML(fan || (prev === 'classes' && !reduced));
-      else stage.innerHTML = formulasHTML();
+      else stage.innerHTML = notesHTML(fan || (prev === 'classes' && !reduced));
       bindFolders();
       bindDrag();
       wireCoursePage();
@@ -741,16 +750,21 @@ export default {
         return;
       }
       if (t.dataset.note) { showDoc(t.dataset.note); return; }
+      if (t.dataset.switch) {
+        const want = t.dataset.switch === 'sheet' ? 'sheet' : (ui.lastNote[ui.course] || 'page');
+        if (want !== docFor(ui.course)) showDoc(want, true);
+        return;
+      }
       if (t.dataset.openPage !== undefined) { ui.note[ui.course] = 'page'; ui.pane = 'paper'; go('notes'); return; }
       if (t.dataset.paneTo) {
         ui.pane = 'list'; stage.querySelector('.nt-notes').dataset.pane = 'list';
         stage.querySelector(`.nt-filecard[data-note="${ui.note[ui.course]}"]`)?.focus();
         return;
       }
-      if (t.dataset.goto) { go(t.dataset.goto); return; }
       if (t.dataset.block) {
         ui.block[ui.course] = t.dataset.block === 'all' ? 'all' : +t.dataset.block;
-        render(sub, { focus: `[data-block="${t.dataset.block}"]` });
+        showDoc('sheet', true);
+        stage.querySelector(`[data-block="${t.dataset.block}"]`)?.focus({ preventScroll: true });
       }
     };
 

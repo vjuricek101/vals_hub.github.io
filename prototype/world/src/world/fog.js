@@ -1,5 +1,5 @@
-// PROTOTYPE — the fogged window glass with a line written in the fog. Round 5: it is live — "N tasks ✧" (open
-// sticky notes, from the store) or "welcome <3" when there are none; setText() wipes and re-writes it.
+// PROTOTYPE — the fogged window glass, with an optional line written in the fog (setText() wipes and re-writes it).
+// Round 9: the room passes no line — fog text was hard to read without ray tracing — so only the moon doodle shows.
 // Two layers on the same canvas maths:
 //  1. glass: MeshPhysicalMaterial transmission with a roughnessMap — foggy areas are rough (the outside goes
 //     soft/bokeh through them), the finger-written letters are smooth (sharp view through the strokes).
@@ -48,6 +48,7 @@ export function createFogGlass({ width, height, text = 'welcome <3', reduced = f
   function drawMask() {
     mg.clearRect(0, 0, W, H);
     mg.save();
+    if (text) {                                  // round 9: the hub leaves the glass blank by default
     let size = Math.round(H * .34);
     const face = (px) => `700 ${px}px Caveat, "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive`;
     mg.font = face(size);
@@ -67,6 +68,7 @@ export function createFogGlass({ width, height, text = 'welcome <3', reduced = f
       const x = W * (.22 + rand() * .56), y0 = H * (.5 + rand() * .05), L = H * (.08 + rand() * .22);
       mg.lineWidth = 2 + rand() * 2.5; mg.globalAlpha = .7; mg.beginPath(); mg.moveTo(x, y0); mg.lineTo(x + (rand() - .5) * 3, y0 + L); mg.stroke();
       mg.beginPath(); mg.arc(x, y0 + L, 2.8, 0, Math.PI * 2); mg.fill();
+    }
     }
     // a little moon doodle in the corner
     mg.globalAlpha = .8; mg.lineWidth = 6;

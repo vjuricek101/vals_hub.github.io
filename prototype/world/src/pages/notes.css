@@ -212,7 +212,7 @@
 .nt-notes { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: clamp(20px, 3vw, 44px); align-items: start; }
 
 /* folder tabs = course switcher (shared with formulas) */
-.nt-tabs { display: flex; gap: 6px; padding-left: 10px; position: relative; z-index: 1; }
+.nt-tabs { display: flex; flex-wrap: wrap; gap: 4px 6px; padding-left: 10px; position: relative; z-index: 1; } /* six classes wrap onto two rows in the rail */
 .nt-tab {
   border: 1px solid rgba(205, 216, 236, .3); border-bottom: 0; border-radius: 12px 14px 0 0;
   padding: 9px 16px 8px; min-height: 44px; cursor: pointer;
@@ -227,6 +227,18 @@
 .nt-tab[data-tint="lavender"][aria-selected="true"] { background: var(--paper-lavender); }
 .nt-tab[data-tint="sky"][aria-selected="true"] { background: var(--paper-sky); }
 .nt-tab[data-tint="mint"][aria-selected="true"] { background: var(--paper-mint); }
+.nt-tab[data-tint="peach"][aria-selected="true"] { background: var(--paper-peach); }
+.nt-tab[data-tint="rose"][aria-selected="true"] { background: var(--paper-rose); }
+
+/* round 9: notes ⇄ formulas, at the top of an open class's desk */
+.nt-switch { display: inline-flex; gap: 2px; margin: 0 0 12px; padding: 3px; border-radius: 999px;
+  background: rgba(12, 20, 48, .5); border: 1px solid rgba(255, 243, 210, .18); box-shadow: var(--edge-light); }
+.nt-switch__btn { min-height: 36px; padding: 6px 16px; border: 0; border-radius: 999px; background: none; cursor: pointer;
+  font: 600 14px/1 var(--font-ui); color: var(--frost); transition: background-color .2s ease, color .2s ease; }
+.nt-switch__btn:hover { color: var(--starlight); background: rgba(255, 243, 210, .08); }
+.nt-switch__btn[aria-pressed="true"] { background: var(--paper); color: var(--nt-ink); }
+.nt-switch__btn:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
+.nt-notes[data-doc="sheet"] .nt-sheet { max-width: none; }
 
 .nt-openfolder {
   --of-bg: linear-gradient(170deg, rgba(214, 204, 246, .3), rgba(70, 58, 120, .5));
@@ -371,6 +383,8 @@
 .nt-chip { font-size: 13px; font-weight: 700; letter-spacing: .04em; padding: 4px 9px; border-radius: 999px; background: var(--paper-lavender); color: var(--nt-ink); }
 .nt-chip[data-tone="sky"] { background: var(--paper-sky); }
 .nt-chip[data-tone="mint"] { background: var(--paper-mint); }
+.nt-chip[data-tone="peach"] { background: var(--paper-peach); }
+.nt-chip[data-tone="rose"] { background: var(--paper-rose); }
 .nt-paper__date { font-size: 13px; color: var(--nt-muted); }
 .nt-paper__title { margin: 0 0 14px; font: 500 clamp(26px, 2.6vw, 34px)/1.12 var(--font-display); letter-spacing: -.012em; color: var(--nt-ink); }
 .nt-paper__body { display: grid; gap: 14px; font-size: 16px; line-height: 1.6; }
@@ -414,8 +428,6 @@
 .nt-b-bits__total { flex-basis: 100%; text-align: right; padding: 4px 10px; font-size: 13px; color: var(--nt-muted); background: #F6F6F9; }
 
 /* =============================================================== FORMULA SHEETS */
-.nt-formulas { align-items: center; }
-.nt-formulas > .nt-tabs { align-self: stretch; max-width: 1180px; width: 100%; margin: 0 auto; }
 .nt-sheet { max-width: 1180px; padding: clamp(18px, 2.6vw, 34px) clamp(16px, 2.8vw, 38px) 22px; border-radius: 4px 8px 8px 8px; }
 .nt-sheet__head { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
 .nt-sheet__kicker { margin: 0 0 4px; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--nt-muted); }

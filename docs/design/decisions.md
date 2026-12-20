@@ -193,3 +193,10 @@ with a little snow from the blade. Remove "little settings". Remove the door (th
   - In-room camera moves went from 1.4 s to .7 s.
 - **Copy:** dropped the decorative ✦ ☾ ✎ from the hub and the room labels. "heyy val ✧", the "val's hub ✧" wordmark and the fog line stay; they were Val's picks.
 - **Rink surface (Val, round 7):** keep the floe on dark water inside the rink boards. Not solid rink ice.
+
+## Round 9 — scrapbook hub (2026-12-20)
+- **No date on the hub (Val):** the wall calendar already shows it.
+- **No text in the window fog (Val):** "N tasks ✧" was hard to read without ray tracing. The glass keeps only the moon doodle.
+- **Scrapbook chrome (Val picked it from three directions):** the name is cut-out paper letters (option "a"), the sections are pastel file tabs hanging from the top edge (the open one carries its sub-pages, current one underlined in wavy pen), and the glance is a ticket stub, a sticky-note stack and a notebook page. Design canvas: https://claude.ai/artifact/AmPeC476ikQwD6mKocuDvC
+- **No formulas tab (Val):** a formula sheet belongs to its class. Opening a class lands on its notes; a "notes | formulas" switch at the top of the desk flips to that class's sheet (shown only when the class has one). Old `#notes/formulas` links land on the sheet.
+- **New classes:** EE 272, PHYS 41 and EE 102A join CS 217, EE 180 and EE 292A. `tools/sync-courses.sh` now copies every class by default (PHYS 41's page file is `ph41_coursepage.html`). EE 102A had no course page, so one was built at `classes/ee102a/html/ee102a_coursepage.html` from the PH41 template (concept map, schedule, four topic groups, a time ↔ frequency table, explain it back; no clips yet).
