@@ -74,6 +74,6 @@ export function createFairyLights(strings, { reduced = false } = {}) {
   }
   /** a done task (or any "the room noticed") → a warm shimmer ripples along every string once */
   function pulse() { if (!reduced) wave = 0; }
-  return { group, update, count: N, pulse };
+  return { group, update, count: N, pulse, positions: bulbPos };
 }
 export { V };

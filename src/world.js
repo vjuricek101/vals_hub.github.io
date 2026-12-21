@@ -38,6 +38,8 @@ import { buildOutside, POND, EXPOSURE } from './world/outside.js';
 import { buildFacade } from './world/facade.js';
 import { SCENE } from './pond.js';
 import { pickTier, startPR, createGovernor, flattenGlass } from './world/quality.js';
+import { bakeContactShadow } from './world/contact.js';
+import { createWallWash } from './world/glow.js';
 
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 // d = desktop / landscape, m = portrait phone (panel sits in the lower ~58%, so the subject is shifted up)
@@ -87,7 +89,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
     pmrem.dispose();
   }
   bakeEnvironment();
-  scene.environmentIntensity = .1;
+  scene.environmentIntensity = .05;
 
   // ---------- content ----------
   const room = buildRoom({ reduced, store });
@@ -102,11 +104,14 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   Object.assign(moon.shadow.camera, { left: -5, right: 5, top: 4.5, bottom: -4.5, near: 2, far: 24 });
   moon.shadow.bias = -.0004; moon.shadow.normalBias = .03; moon.shadow.radius = 3;
   scene.add(moon, moon.target);
-  scene.add(new THREE.HemisphereLight(0x58649a, 0x3a2a24, .32));
+  scene.add(new THREE.HemisphereLight(0x58649a, 0x3a2a24, .18));   // round 14 (Val picked C): less fill, so the light pools carry the room
   const fairyA = new THREE.PointLight(0xffc27a, .6, 6, 2); fairyA.position.set(-.6, 2.25, -2.2);
   const fairyB = new THREE.PointLight(0xffbf7a, 1.0, 6, 2); fairyB.position.set(3.2, 2.55, -1.6);
   scene.add(fairyA, fairyB);
-  room.lights.lamp.intensity = 2.2;
+  // round 14: the desk lamp throws a real pool on the desk (aimed forward of its base, clear of the easel), like the board
+  const lamp = room.lights.lamp, lampAim = room.lights.lampTarget;
+  lampAim.removeFromParent(); scene.add(lampAim); lampAim.position.set(1.02, .76, ROOM.backZ + .38);   // desk top, right of the easel
+  Object.assign(lamp, { intensity: 9, angle: .72, penumbra: .85 });
   const L = room.lights;
 
   // ---------- merge static meshes per material (fewer draw calls) ----------
@@ -126,6 +131,29 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   mergeStatic(room.root);
   if (tier.glass === 'flat') flattenGlass(scene);
   scene.traverse((o) => { if (o.isLight && o.castShadow && o.shadow.mapSize.x > tier.shadowSize) o.shadow.mapSize.set(tier.shadowSize, tier.shadowSize); });
+
+  // round 14: sharper textures seen at an angle (the calendar, the easel, folder labels, the floor's planks)
+  const aniso = Math.min(tier.name === 'low' ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
+  scene.traverse((o) => { for (const m of [].concat(o.material || [])) {
+    if (m.alphaTest > 0) continue;   // cut-out shells (rug pile, tulle): sharper sampling only adds shimmer at their edges
+    for (const k of ['map', 'normalMap', 'roughnessMap', 'bumpMap', 'alphaMap', 'emissiveMap']) if (m[k]?.isTexture && !m[k].isDataTexture) m[k].anisotropy = aniso;
+  } });
+
+  // ---------- round 14: the room's light pools — fairy-light wash on the walls, contact shadows (baked once) ----------
+  const wash = createWallWash(room.fairy.positions, ROOM, { ceiling: tier.name !== 'low' });   // low tier: no ceiling pools (a third of the overdraw)
+  if (wash.mesh) room.root.add(wash.mesh);
+  const deskBox = anchorBoxes.planner, rug = room.root.getObjectByName('rug');
+  const rugBox = rug && new THREE.Box3().setFromObject(rug);
+  const contact = [
+    bakeContactShadow(renderer, scene, {
+      area: { x0: -ROOM.W / 2, x1: ROOM.W / 2, z0: ROOM.backZ, z1: ROOM.backZ + ROOM.D }, y: 0, height: .5, pxPerM: 64, blur: 2.5, opacity: .55, hide: [rug],
+      planes: [{ lift: .002 }, ...(rugBox ? [{ area: { x0: rugBox.min.x, x1: rugBox.max.x, z0: rugBox.min.z, z1: rugBox.max.z }, lift: .044 }] : [])],   // the floor, and again just above the rug's pile so the chair grounds on it
+    }),
+    bakeContactShadow(renderer, scene, {   // the desk top; starts past the window sill, which would otherwise print as a stripe
+      area: { x0: deskBox.min.x, x1: deskBox.max.x, z0: deskBox.min.z + .14, z1: deskBox.max.z }, y: deskBox.max.y, height: .22, pxPerM: 160, blur: 2, opacity: .6, planes: [{ lift: .0015 }],
+    }),
+  ];
+  for (const c of contact) room.root.add(c);
 
   // ---------- cohesion echo: a done sticky note → the window flares gold (the pond's glint) + the fairy lights shimmer.
   // The pond itself is out of frame at the desk, so the room answers in view while the skater carves the flourish.
@@ -546,7 +574,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   }
   if (rtWanted(reduced)) {
     import('./world/rt.js').then(({ createRayTracer }) => {
-      tracer = createRayTracer({ renderer, camera, room: room.root, exclude: [room.fogGlass.group], lights: [moon, fairyA, fairyB] });
+      tracer = createRayTracer({ renderer, camera, room: room.root, exclude: [room.fogGlass.group, ...(wash.mesh ? [wash.mesh] : []), ...contact], lights: [moon, fairyA, fairyB] });
       api.rt = tracer;
       store?.on?.('tasks', () => tracer.texturesChanged());
     }).catch((e) => console.warn('[world] path tracer not loaded — raster only.', e));

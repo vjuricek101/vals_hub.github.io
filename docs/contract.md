@@ -144,6 +144,7 @@ export function createWorld(host, { store, ice, pond }) -> {
 ```
 - Without WebGL (or `?webgl=0`) main.js uses `createStillWorld(host)` from `src/world/still.js`: the same API, the room's
   still picture (`public/room-still*.jpg`) instead of the 3D, its own loop for the pond and ice. `quality.tier` is 'none'.
+- Round 14 look: `src/world/glow.js` (fairy-light wash: one instanced, additive mesh of soft pools on the wall/ceiling behind each bulb) and `src/world/contact.js` (contact shadows baked once at start-up into DataTextures on the floor and the desk; `planes` lays one bake on several surfaces, e.g. the floor at 2 mm and the rug above its pile). Both are excluded from the path tracer. The low tier skips the ceiling pools.
 - Quality tiers (round 13): `high` for desktops, `low` for phones, small tablets and software GPUs (`?q=low|high` forces
   one). A frame-time governor steps the pixel ratio down by 0.25 when rendered frames run under ~40 fps.
 - Seamless hand-off (Rise): same pond canvas becomes the 3D pond's texture; its material undoes the tone map (Neutral since round 13) so

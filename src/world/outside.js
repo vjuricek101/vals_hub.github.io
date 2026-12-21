@@ -17,7 +17,8 @@ export const FACADE_Y0 = -4;                                      // the painted
 export const GRID = { ox: 0, oz: -12, BX: 84, BZ: 56, SW: 14 };   // street centres at x = ox + k·BX, z = oz + k·BZ
 const PARK_R = 70;
 export const POND = { x: -126, y: GROUND + .04, z: -712, size: Math.sqrt(SCENE.area), corner: 4.5 };
-export const MOON_DIR = new THREE.Vector3(-62, 37, -288).normalize();
+export const MOON_DIR = new THREE.Vector3(-62, 52, -288).normalize();   // round 14: a little higher, clear of the window's transom from the hub
+const MOON_LIGHT = new THREE.Vector3(-62, 37, -288).normalize();       // the city's moonlight keeps the old angle: raising it brightened the roofs ~40% and they must match the pond's rise
 
 const HORIZON = new THREE.Color('#c79ac4'), DUSK = new THREE.Color('#3b2b5e'), N2 = new THREE.Color('#18214a'), N1 = new THREE.Color('#0c1430'), N0 = new THREE.Color('#060a18');
 
@@ -71,9 +72,9 @@ export function buildOutside({ reduced }) {
     group.userData.starMat = mat;
   }
 
-  // ---------- moon + halo ----------
+  // ---------- moon + halo ---------- (round 14: dimmer, so bloom + the fog no longer melt it into a blurry sun; its craters read)
   const moonPos = MOON_DIR.clone().multiplyScalar(300);
-  const moon = new THREE.Mesh(new THREE.PlaneGeometry(19, 19), new THREE.MeshBasicMaterial({ map: T.moonTexture(), color: new THREE.Color(2.4, 2.3, 2.05), transparent: true, depthWrite: false, fog: false }));
+  const moon = new THREE.Mesh(new THREE.PlaneGeometry(19, 19), new THREE.MeshBasicMaterial({ map: T.moonTexture(), color: new THREE.Color(1.75, 1.67, 1.5), transparent: true, depthWrite: false, fog: false }));
   moon.position.copy(moonPos); moon.lookAt(0, 0, 0); moon.renderOrder = -8; group.add(moon);
   const halo = new THREE.Mesh(new THREE.PlaneGeometry(64, 64), new THREE.MeshBasicMaterial({ map: T.glowTexture(128, 2.8), color: new THREE.Color(.24, .23, .32), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   halo.position.copy(moonPos).multiplyScalar(1.01); halo.lookAt(0, 0, 0); halo.renderOrder = -9; group.add(halo);
@@ -137,7 +138,7 @@ export function buildOutside({ reduced }) {
     const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, .5, 0);
     const mat = cityMat = new THREE.ShaderMaterial({
       fog: false,
-      uniforms: { haze: { value: HAZE }, moonDir: { value: MOON_DIR }, frost: { value: new THREE.Color('#cdd8ec') }, uGround: { value: GROUND } },
+      uniforms: { haze: { value: HAZE }, moonDir: { value: MOON_LIGHT }, frost: { value: new THREE.Color('#cdd8ec') }, uGround: { value: GROUND } },
       vertexShader: `varying vec3 vW; varying vec3 vN; varying float vSeed; varying float vDist;
         void main(){ vec4 w = modelMatrix * instanceMatrix * vec4(position,1.0); vW = w.xyz;
           vN = normalize(mat3(instanceMatrix) * normal);

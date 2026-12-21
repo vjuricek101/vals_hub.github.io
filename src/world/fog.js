@@ -26,13 +26,15 @@ export function createFogGlass({ width, height, text = 'welcome <3', reduced = f
     const i = (y * W + x) * 4; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = Math.max(0, a) * 255;
   }
   bg.putImageData(img, 0, 0);
-  // droplets: little clear beads with bright rims, denser near the bottom
-  for (let i = 0; i < 700; i++) {
-    const x = rand() * W, y = Math.pow(rand(), .6) * H, r = .8 + rand() * 2.6;
-    bg.globalCompositeOperation = 'destination-out'; bg.fillStyle = 'rgba(0,0,0,.7)';
-    bg.beginPath(); bg.arc(x, y, r, 0, Math.PI * 2); bg.fill();
-    bg.globalCompositeOperation = 'source-over'; bg.strokeStyle = 'rgba(255,255,255,.55)'; bg.lineWidth = .8;
-    bg.beginPath(); bg.arc(x, y, r, Math.PI * 1.1, Math.PI * 1.7); bg.stroke();
+  // droplets: little clear beads in the fog, denser near the bottom. Round 14: bigger and fewer (the old 1–3 px beads
+  // shrank to sub-pixel dark specks on screen); their light lives on the beads layer below, so they read as water.
+  const drops = [];
+  for (let i = 0; i < 420; i++) {
+    const big = rand() < .08;
+    const x = rand() * W, y = Math.pow(rand(), .6) * H, r = big ? 5 + rand() * 3.5 : 1.8 + rand() * 3;
+    drops.push({ x, y, r });
+    bg.globalCompositeOperation = 'destination-out'; bg.fillStyle = 'rgba(0,0,0,.6)';
+    bg.beginPath(); bg.ellipse(x, y, r, r * 1.08, 0, 0, Math.PI * 2); bg.fill();
   }
   // a couple of old runs (drips that cleared a track)
   bg.globalCompositeOperation = 'destination-out';
@@ -104,10 +106,24 @@ export function createFogGlass({ width, height, text = 'welcome <3', reduced = f
     color: 0xf2eef4, map: fogTex, transparent: true, opacity: .72, depthWrite: false, roughness: 1, metalness: 0,
     emissive: 0xc9bfd0, emissiveIntensity: .62, // condensation scatters the room's warm light: mostly self-lit
   });
+  // round 14: the drops' light. Each bead is a tiny lens: a soft bright crescent low in it (the lit room and city bent
+  // through it) and a pin-point glint up and to the left (the lamp). Additive, warm and HDR (the strokes are thin, and the
+  // brightest glints just reach the bloom), over the film.
+  const beads = mk(W, H), bd = beads.getContext('2d');
+  bd.lineCap = 'round';
+  for (const { x, y, r } of drops) {
+    bd.strokeStyle = `rgba(255,255,255,${.3 + rand() * .25})`; bd.lineWidth = Math.max(.9, r * .45);
+    bd.beginPath(); bd.arc(x, y, r * .68, Math.PI * .18, Math.PI * .82); bd.stroke();
+    bd.fillStyle = `rgba(255,255,255,${.75 + rand() * .25})`;
+    bd.beginPath(); bd.arc(x - r * .38, y - r * .4, Math.max(.6, r * .2), 0, Math.PI * 2); bd.fill();
+  }
+  const beadsTex = new THREE.CanvasTexture(beads); beadsTex.colorSpace = THREE.SRGBColorSpace;
+  const beadsMat = new THREE.MeshBasicMaterial({ map: beadsTex, color: new THREE.Color(3.2, 2.6, 1.9), transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false });
   const geo = new THREE.PlaneGeometry(width, height);
   const glass = new THREE.Mesh(geo, glassMat); glass.name = 'window-glass';
   const film = new THREE.Mesh(geo, filmMat); film.name = 'window-fog'; film.position.z = .004; film.renderOrder = 2;
-  const group = new THREE.Group(); group.add(glass, film);
+  const bead = new THREE.Mesh(geo, beadsMat); bead.name = 'window-drops'; bead.position.z = .006; bead.renderOrder = 3;
+  const group = new THREE.Group(); group.add(glass, film, bead);
 
   let progress = reduced ? 1 : 0, writing = !reduced, delay = .6;
   compose(progress);
@@ -127,7 +143,7 @@ export function createFogGlass({ width, height, text = 'welcome <3', reduced = f
     /** fade the film as the camera approaches/passes the glass (so the glide outside is clean) */
     setCameraZ(z, glassZ) {
       const k = THREE.MathUtils.clamp((z - glassZ - .25) / 1.6, 0, 1);
-      filmMat.opacity = .72 * k; glass.visible = k > .02; film.visible = k > .02;
+      filmMat.opacity = .72 * k; beadsMat.opacity = .85 * k; glass.visible = film.visible = bead.visible = k > .02;
     },
     rewrite() { if (reduced) return; progress = 0; delay = .2; writing = true; },
     /** write a new line in the fog (wipes the old one; animated unless reduced motion) */

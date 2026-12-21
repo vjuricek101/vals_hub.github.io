@@ -227,3 +227,10 @@ with a little snow from the blade. Remove "little settings". Remove the door (th
 
 - **Tone mapping:** Neutral, picked over ACES (the prototype's) and AgX from a side-by-side of the hub. Richer colour and a stronger lamp glow; the sky reads a little pinker. The pond's hand-off compensation (`outside.js`) moves from inverse-ACES to inverse-Neutral so the 3D frame still equals the pond canvas at the top-down pose.
 - **Order:** phones and safety first (quality tiers, graphics-crash recovery, a still picture while loading and without WebGL), then the look (lighting, contact shadows, window, folders).
+
+## Round 14 — light pools (2026-12-20)
+
+- **Lighting:** Val picked C from a three-way comparison (A today, B light pools, C light pools with deeper shadows). The room is now lit by its pools like the moodboard rooms: the desk lamp aims forward onto the desk (and spills onto the floor beside it), every fairy-light bulb throws a soft warm wash on the wall or ceiling behind it (`src/world/glow.js`, ceiling at a third so the top swags don't read as a light strip), and contact shadows baked once at start-up ground the furniture on the floor and the things on the desk (`src/world/contact.js`). Fill light is cut (hemisphere .32 → .18, environment .1 → .05) so the corners go dark and warm. After QA: tall furniture (desk legs, drawer pedestal, bookcase) now grounds too, the shadow sits on the floor rather than floating at rug height, phones skip the ceiling pools, and the city keeps its old moonlight angle so the roofs still match the pond's rise.
+- **Window:** the raindrops were sub-pixel clear holes that read as dark specks; they are now bigger beads with their own light (a bright crescent where they bend the room and city light, a warm glint from the lamp). The moon was a blurry sun: dimmer now so its craters read through the fog, and raised a little so it clears the transom from the hub.
+- The room stills (`public/room-still*.jpg`) were re-shot with the new look.
+
