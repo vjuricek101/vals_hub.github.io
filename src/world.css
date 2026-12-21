@@ -87,7 +87,7 @@ a { color: inherit; }
 :root[data-station="planner"].panel-over .panels { z-index: 21; }   /* round 18b: pulled up over the name and nav (main.js overNav) */
 .panel {
   position: absolute; pointer-events: auto; opacity: 0; will-change: transform, opacity;
-  transition: transform var(--dur-slow) var(--ease-camera), opacity var(--dur-base) var(--ease) .05s;   /* round 7: fast switching (was 1.15s, fade .55s after .4s) */
+  transition: transform var(--dur-slow) var(--ease-camera), opacity var(--dur-base) var(--ease) var(--dur-beat);   /* round 7: fast switching (was 1.15s, fade .55s after .4s) */
 }
 .panel.is-in { opacity: 1; }
 .panel.is-out { opacity: 0; pointer-events: none; transition: transform var(--dur-base) var(--ease-camera), opacity var(--dur-fast) var(--ease); }
@@ -121,7 +121,7 @@ a { color: inherit; }
 .panel.is-dragging .panel-grip { cursor: grabbing; }
 .panel[data-station="notes"] { top: 76px; left: 20px; bottom: 20px; width: min(calc(100vw - 40px), 1400px); }   /* classes and notes both spread wide (classes: 3 folders a row) */
 /* an open class (notes + formula sheet) needs the full width so the 4-column table reads across rows (study-guide rule) */
-[data-sub="notes"] .panel[data-station="notes"] { transition: width var(--dur-slow) var(--ease-camera), transform var(--dur-slow) var(--ease-camera), opacity var(--dur-base) var(--ease) .05s; }
+[data-sub="notes"] .panel[data-station="notes"] { transition: width var(--dur-slow) var(--ease-camera), transform var(--dur-slow) var(--ease-camera), opacity var(--dur-base) var(--ease) var(--dur-beat); }
 [data-sub="notes"] .panel.is-out[data-station="notes"] { transition: transform var(--dur-base) var(--ease-camera), opacity var(--dur-fast) var(--ease); }   /* round 7: keep the fast morph (QA #8) */
 .panel[data-station="hub"] { inset: 0; pointer-events: none; }
 .panel[data-station="hub"] .panel-body { overflow: visible; }

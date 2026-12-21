@@ -14,9 +14,7 @@
   --paper: #FBFBFD; --paper-ink: #1D1D1F; --paper-accent: #4A7BD0; --paper-warn: #C2412D;
   --paper-lavender: #E6E0FA; --paper-sky: #DCEBFA; --paper-mint: #D9F2E6; --paper-peach: #FDE5D6; --paper-rose: #F9DDE6;
   --paper-sage: #E3ECDA; --paper-blush: #F9E1E8;
-  /* light convention: key = cool moonlight upper-left, fill = warm lamp lower-right */
-  --light-key: rgba(205, 216, 236, .55);
-  --light-fill: rgba(245, 196, 106, .35);
+  /* light convention (shadows and highlights): key = cool moonlight upper-left, fill = warm lamp lower-right */
   --shadow-1: 2px 3px 6px rgba(30, 16, 8, .35);
   --shadow-2: 6px 10px 24px rgba(30, 16, 8, .45), 1px 2px 4px rgba(30, 16, 8, .3);
   --shadow-3: 14px 22px 50px rgba(20, 10, 6, .55), 2px 4px 10px rgba(20, 10, 6, .35);
@@ -37,11 +35,13 @@
   --dur-slow: .45s;    /* panels, sliding into place */
   --dur-gentle: .65s;  /* springy arrivals, fans */
   --dur-scene: 1s;     /* scene fades and camera-paced moves */
+  --dur-beat: .05s;    /* a small head start before a fade (panels) */
+  --dur-stagger: 40ms; /* per-item step in a staggered fan: calc(var(--i) * var(--dur-stagger)) */
   /* ---- page palettes (workstream 4: moved here from the page stylesheets, exact values) ---- */
   /* base */
   --white: #ffffff; --black: #000000;
   /* room and night (extra shades) */
-  --night-glass: #0e142e; --night-veil: #0c1024; --night-head: #0a0e20; --night-tab: #0e1228;
+  --night-glass: #0e142e; --night-veil: #0c1024; --night-head: #0a0e20;
   /* warm darks: ink, shadow, wood */
   --umber: #2b211c; --shade: #1e1008; --shade-deep: #140a06; --shade-tray: #100906; --shade-tray-edge: #0a0503;
   --backdrop: #0a0604; --planner-plate: #1e1410; --plate-deep: #18100d; --fullscreen: #201713; --wood-blocked: #180f0b;
@@ -78,7 +78,6 @@
   --paper-ink-2: #3a3a40; --paper-muted: #55555b; --paper-accent-ink: #3a66b5; --paper-accent-deep: #2f5aa6;
   --paper-rule: #d9d9e0; --paper-rule-2: #e4e4ea; --paper-rule-3: #eeeef2; --paper-band: #f4f4f7;
   --paper-code: #f0f0f4; --paper-row-hover: #f7f8fc; --paper-file: #f3eee6; --paper-file-sheet: #eef2f8;
-  --paper-filecard: #f4efe7; --paper-filecard-sheet: #e9f0fa; --paper-filecard-page: #eaf1fb;
   --paper-back-hover: #cfe2f7; --therefore-edge: #e9a27a; --therefore-arrow: #8a4a26; --trap-bg: #fdecea;
   /* notes: glass folders */
   /* folder glass per class (round 15): deeper than the paper pastels so the colour holds over the white files */
@@ -86,9 +85,9 @@
   /* round 17: pastel glass, lavender · sage · blush (the label's smoked pane keeps the light type readable) */
   --folder-sage: #a3bf9b; --folder-blush: #e3adc0;
   --glass-lilac-hi: #f0ecff; --glass-lilac: #c4b8f0; --glass-lilac-back: #7868b4; --glass-lilac-tint: #d6ccf6;
-  --glass-lilac-rim: #ece6ff; --glass-lilac-open: #463a78; --glass-smoke-hi: #5c6484; --glass-smoke: #121422;
-  --glass-smoke-back: #3c425c; --glass-smoke-back-2: #10121e; --glass-smoke-open: #464e6a;
-  --glass-smoke-open-2: #0e101c; --glass-mint-deep: #0a281e; --glass-mint: #96cdb4; --glass-mint-back: #508c74;
-  --glass-mint-tint: #c8ecdc; --glass-mint-rim: #e2f8ee; --glass-mint-open: #001e14; --glass-mint-open-2: #1e463c;
+  --glass-lilac-rim: #ece6ff; --glass-smoke-hi: #5c6484; --glass-smoke: #121422;
+  --glass-smoke-back: #3c425c; --glass-smoke-back-2: #10121e;
+  --glass-mint-deep: #0a281e; --glass-mint: #96cdb4; --glass-mint-back: #508c74;
+  --glass-mint-tint: #c8ecdc; --glass-mint-rim: #e2f8ee;
 }
 @media (prefers-reduced-motion: reduce) { :root { --spring: ease; } }

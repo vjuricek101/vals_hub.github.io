@@ -7,7 +7,8 @@ Status: **in production work**. The plan and its progress live in `docs/producti
 ## Read first
 
 - `docs/production-plan.md`: decisions (Vite, synced planner, course pages local plus a private copy, github.io, no analytics) and the workstreams.
-- `docs/design/brief.md`: palette, type, motifs. Every visual decision traces here.
+- `docs/design/brief.md`: the feeling and motifs. Every visual decision traces here.
+- `docs/design/system.md`: tokens, components, patterns, z-index layers, checklists (adding a note colour, verifying a change).
 - `docs/design/decisions.md`: every design round and why. Add to it when Val decides something.
 - `docs/contract.md`: module interfaces, store shape, events, file ownership.
 - `docs/office.md`: the agent office (desks, handoffs, skills).
@@ -20,7 +21,7 @@ Status: **in production work**. The plan and its progress live in `docs/producti
 - `npm run sync` copies Val's course pages from `../../classes/` into `content/` (gitignored, dev server only). Then
   Planner → sync chip → **upload course pages** (dev only) puts a private copy in Supabase Storage for the live site.
 - Debug switches: `?rt=1` path tracing, `?reduced` reduced-motion path, `?fresh` resets planner data, `?q=low|high` quality tier, `?webgl=0` the no-WebGL still.
-- Store tests: `npm run test:unit`. Colour check: `npm run lint:colours`. Planner sync setup (Supabase): `docs/sync-setup.md`.
+- Store tests: `npm run test:unit`. Colour and token checks: `npm run lint` (`lint:colours` + `lint:tokens`). Planner sync setup (Supabase): `docs/sync-setup.md`.
 
 ## Layout
 
@@ -48,6 +49,6 @@ Writers never edit the same files at once; parallel writers use separate git wor
 - Commit and push only when Val approves each one.
 - Val's taste: cozy, human, not AI-generic. No sticky-note look on the homepage, no floating motes, no grain. Study pages are light mode.
 - Effects: one rAF loop (`world.tick`), DPR ≤ 2, pause when hidden, a static still under `prefers-reduced-motion`.
-- Every interactive effect has a keyboard path. Colours only from `src/tokens.css` (`color-mix()` for transparency), timings from its `--dur-*` and easing tokens.
+- Every interactive effect has a keyboard path. Colours only from `src/tokens.css` (`color-mix()` for transparency), timings from its `--dur-*` and easing tokens (`npm run lint` checks both).
 - Check every change in the browser at desktop, 1024 px and phone before calling it done.
 - Throwaway mockups live on their own branch, never in `src/`. The round 1–11 prototype is the git tag `prototype-final`.

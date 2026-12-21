@@ -356,3 +356,11 @@ looked like a window screen.
 - Path tracing keeps its plain sheer stand-in. Building the two textures costs about 70 ms at start-up.
 - **Still to do:** the room stills (`public/room-still*.jpg`, shown while the 3D loads) still show the old tulle;
   re-shoot them with the rest of that to-do.
+
+## Round 18f: design system audit (no visual change)
+
+- New living reference `docs/design/system.md`: token families and when to use each, component catalog, patterns (keyboard, focus, stable layout, touch pads, reduced motion), the z-index layer table, breakpoints, and checklists for adding a note colour, adding or removing a token, and verifying a change. `brief.md` and CLAUDE.md point to it.
+- New check `npm run lint:tokens` (and `npm run lint` for both checks, which CI now runs): literal durations and easings in transitions and animations, `var()` names nothing defines, the 3D scene's `TOK`/`NOTE` colour copies drifting from tokens.css, and a note colour missing from any of its six places. Unused tokens are listed as a note.
+- The last literal timings became tokens at the same values: `--dur-beat` (.05s, panel fade head start) and `--dur-stagger` (40ms, per item in a fan).
+- Removed 11 tokens nothing used (`--light-key`, `--light-fill`, `--night-tab`, three `--paper-filecard*`, five `--glass-*-open*`).
+- Known debt, in order: type scale (~33 sizes), shadows (15 of 108 use tokens), radius (~30 values), `!important` (66), planner/notes naming split. Listed in system.md with the next step for each.

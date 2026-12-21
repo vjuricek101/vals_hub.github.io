@@ -2,6 +2,9 @@
 
 Source of truth for every agent in the office. Moodboard: `docs/design/moodboard/pinterest-board.jpg`.
 
+> The feeling and motifs below still hold. For current token values, components, patterns and checklists, use
+> `docs/design/system.md` (the palette here predates the pastels, the 3D room and the planner).
+
 ## The feeling
 
 A cold, clear night seen from somewhere warm. Snow on a lantern path, gold light caught in frosted glass,

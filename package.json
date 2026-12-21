@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "sync": "tools/sync-courses.sh",
     "test:unit": "node tests/unit/store.test.mjs",
-    "lint:colours": "node tools/check-colours.mjs"
+    "lint:colours": "node tools/check-colours.mjs",
+    "lint:tokens": "node tools/check-tokens.mjs",
+    "lint": "node tools/check-colours.mjs && node tools/check-tokens.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.1",

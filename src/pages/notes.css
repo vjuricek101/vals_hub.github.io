@@ -115,7 +115,7 @@
   box-shadow: inset 1px 1px 0 var(--white), 3px 5px 12px color-mix(in srgb, var(--shade) 35%, transparent);
   transform: translate3d(var(--fx, 0), calc(var(--fy, 0px) + var(--lift)), calc(var(--i) * 2px)) rotate(var(--fr, 0deg));
   transition: transform var(--dur-slow) var(--spring);
-  transition-delay: calc(var(--i) * 40ms);
+  transition-delay: calc(var(--i) * var(--dur-stagger));
   padding: 9px 11px; text-align: left; overflow: hidden;
 }
 /* two files per folder: the course page standing behind, the formula sheet in front of it */
