@@ -134,6 +134,10 @@ export default {
 
 
     function buildToday() {
+      // round 19: life to-dos (board: 'life') hang on the pegboard beside the cork; school notes stay on the cork
+      const isLife = (t) => t.board === 'life';
+      const boardOfTask = (t) => (isLife(t) ? 'life' : null);
+      const corkTasks = () => S.tasks.filter((t) => !isLife(t));
       const count = h('span', { class: 'pl-count', 'aria-live': 'polite' });
       const addBtn = h('button', { class: 'pl-btn pl-btn-gold', type: 'button', text: '+ note', onclick: () => addDraft(freeSpot()) });
       const nextChip = h('button', { class: 'pl-chip-link', type: 'button', onclick: () => go('planner', 'calendar') });
@@ -144,10 +148,17 @@ export default {
       const board = h('div', { class: 'pl-board', role: 'list', 'aria-label': 'Sticky notes for today' }, empty, jar);
       const toast = h('div', { class: 'pl-toast', role: 'status', 'aria-live': 'polite' });
 
+      // the pegboard: a walnut board of hanging tags (life to-dos that stay until done, whatever the day)
+      const pegHelp = h('p', { class: 'pl-sr', id: 'pl-tag-help', text: 'Enter to edit, Space to check off, Delete to take down, up and down arrows to move between tags.' });
+      const pegAdd = h('button', { class: 'pl-peg-add', type: 'button', 'aria-label': 'Add a life to-do', title: 'Add a life to-do', onclick: () => addLife() }, h('span', { 'aria-hidden': 'true', text: '+' }));
+      const pegList = h('ul', { class: 'pl-peg-list', 'aria-label': 'Life to-dos' });
+      const peg = h('section', { class: 'pl-peg', 'aria-labelledby': 'pl-peg-t' },
+        h('div', { class: 'pl-peg-head' }, h('h3', { class: 'pl-peg-t', id: 'pl-peg-t', text: 'life' }), pegAdd), pegHelp, pegList);
+
       const pad = notesPad();
       const sec = h('section', { class: 'pl-view pl-today', 'data-sub': 'today', 'aria-label': 'Today' },
         viewHead('today', nextChip, count, addBtn),
-        h('div', { class: 'pl-today-cols' }, pad.el, h('div', { class: 'pl-board-wrap' }, help, board)),
+        h('div', { class: 'pl-today-cols' }, pad.el, h('div', { class: 'pl-board-wrap' }, help, board), peg),
         toast);
 
       // ---------- notes pad: type like Apple Notes; task lines become post-its in the background ----------
@@ -368,7 +379,17 @@ export default {
           }
           return null;
         }
-        function parseLine(raw) {
+        // round 19: the lines under a "life" heading (# life, life:) go to the pegboard, until the next heading
+        const headText = (tx) => (/^#|:$/.test(tx) ? tx.replace(/^#+\s*/, '').replace(/:\s*$/, '').trim().toLowerCase() : null);
+        function boardOf(d) {
+          for (let x = d.previousElementSibling; x && x !== page.firstElementChild; x = x.previousElementSibling) {
+            const hd = headText(lineText(x).replace(/\u00a0/g, ' ').trim());
+            if (hd != null) return hd === 'life' ? 'life' : null;
+          }
+          return null;
+        }
+        const parseOf = (d) => parseLine(lineText(d), boardOf(d));
+        function parseLine(raw, board = null) {
           const orig = raw.replace(/\u00a0/g, ' ').trim();
           if (!orig || /^#/.test(orig) || /:$/.test(orig)) return null;
           let t = orig, priority = false, due = null;
@@ -384,11 +405,11 @@ export default {
           if (!t || t.length > 120) return null;
           const cid = COURSE_RES.find(([, re]) => re.test(orig))?.[0] || null;
           const cat = catOf(orig);   // category beats class colour; a class colour beats the mixed default
-          return { text: t, course: cid, cat: cat?.id || null, color: cat ? cat.color : cid ? TINT[course(cid)?.tint] || 'butter' : 'butter', priority, due: due?.label || null, dueAt: due?.at || null };
+          return { text: t, course: cid, cat: cat?.id || null, color: cat ? cat.color : cid ? TINT[course(cid)?.tint] || 'butter' : 'butter', priority, due: due?.label || null, dueAt: due?.at || null, board };
         }
-        const sigOf = (p) => JSON.stringify([p.text, p.color, p.due, p.priority, p.course, p.cat]);
-        const fields = (p) => ({ text: p.text, color: p.color, course: p.course, due: p.due, dueAt: p.dueAt, priority: p.priority });
-        // only what the line's tokens changed since the last sync: [text, color, due, priority, course, cat]
+        const sigOf = (p) => JSON.stringify([p.text, p.color, p.due, p.priority, p.course, p.cat, p.board]);
+        const fields = (p) => ({ text: p.text, color: p.color, course: p.course, due: p.due, dueAt: p.dueAt, priority: p.priority, board: p.board || undefined });
+        // only what the line's tokens changed since the last sync: [text, color, due, priority, course, cat, board]
         function diffPatch(oldSig, p) {
           let o; try { o = JSON.parse(oldSig); } catch { return fields(p); }
           const patch = {};
@@ -396,9 +417,10 @@ export default {
           if (p.course !== o[4]) { patch.course = p.course; patch.color = p.color; }   // a new course code recolours; else the board's colour stays
           // a new category recolours too (an older sig has no slot 5: notes that already name a category take its colour once)
           const oc = o.length > 5 ? o[5] : undefined;
-          if (p.cat !== (oc ?? null) && (p.cat || oc)) patch.color = p.cat || p.course ? p.color : nextColor();
+          if (p.cat !== (oc ?? null) && (p.cat || oc)) patch.color = p.cat || p.course ? p.color : nextColor([], null, p.board || null);
           if (p.due !== o[2]) { patch.due = p.due; patch.dueAt = p.dueAt; }
           if (p.priority !== o[3]) patch.priority = p.priority;
+          if ((p.board || null) !== (o[6] ?? null)) patch.board = p.board || undefined;   // moved under / out of the life heading
           return patch;
         }
         const lineOf = (lid) => [...page.children].find((d) => d.dataset.lid === lid) || null;
@@ -412,21 +434,21 @@ export default {
             const m = metaOf(t.line);
             if (m.task === t.id) continue;
             if (m.task && taskOf(m.task)) continue;   // the line already has its own post-it
-            const p = parseLine(lineText(d)); if (!p) continue;   // a heading / blank line now: the post-it stays on the board alone
+            const p = parseOf(d); if (!p) continue;   // a heading / blank line now: the post-it stays on the board alone
             Object.assign(m, { task: t.id, off: null, sig: sigOf(p), tt: t.text });
             changed = true;
           }
           return changed;
         }
         // can a restored post-it take its line back? (the line still exists and has no other post-it)
-        const lineFree = (lid, tid) => { if (!lid) return false; const d = lineOf(lid); if (!d || d === page.firstElementChild) return false; if (!parseLine(lineText(d))) return false; const m = meta.get(lid); return !m?.task || m.task === tid || !taskOf(m.task); };
+        const lineFree = (lid, tid) => { if (!lid) return false; const d = lineOf(lid); if (!d || d === page.firstElementChild) return false; if (!parseOf(d)) return false; const m = meta.get(lid); return !m?.task || m.task === tid || !taskOf(m.task); };
         // a post-it edited on the board: write its text back into the line, keeping the line's own tokens (due, !, course)
         function writeBack(d, m, t) {
           const cur = lineText(d).replace(/\s+/g, ' '), old = m.tt || '';
           const i = old ? cur.indexOf(old) : -1;
           const next = i >= 0 ? cur.slice(0, i) + t.text + cur.slice(i + old.length) : t.text;
           setText(d, next);
-          const p = parseLine(next);
+          const p = parseLine(next, boardOf(d));
           m.sig = p ? sigOf(p) : m.sig; m.tt = t.text; m.off = null;
         }
 
@@ -445,7 +467,7 @@ export default {
             if (m.task && !t) { m.task = null; m.off = lineText(d); }   // crumpled on the board: the line stays, off the board
             if (t && kind === 'check' && done !== t.done) { update.push({ id: t.id, patch: { done } }); rec.done.push({ id: t.id, lid, was: t.done }); }
             if (lid === caretLid) return;                                // still being typed
-            const p = i === 0 ? null : parseLine(lineText(d));
+            const p = i === 0 ? null : parseOf(d);
             if (!p) { if (t) { remove.push(t.id); rec.removed.push({ ...t }); m.task = null; m.sig = undefined; } return; }
             if (m.off != null) { if (m.off === lineText(d)) return; m.off = null; }
             const sig = sigOf(p);
@@ -467,8 +489,9 @@ export default {
           });
           for (const t of S.tasks) if (t.line && !liveIds.has(t.line)) { remove.push(t.id); rec.removed.push({ ...t }); }   // its line was deleted
           if (add.some((a) => !a.color)) {
-            const gone = new Set(remove), handed = add.filter((a) => a.color).map((a) => a.color);
-            for (const a of add) if (!a.color) { a.color = nextColor(handed, gone); handed.push(a.color); }
+            const gone = new Set(remove), handed = { life: [], school: [] };
+            for (const a of add) if (a.color) handed[a.board === 'life' ? 'life' : 'school'].push(a.color);
+            for (const a of add) if (!a.color) { const hb = handed[a.board === 'life' ? 'life' : 'school']; a.color = nextColor(hb, gone, a.board || null); hb.push(a.color); }
           }
           if (!add.length && !update.length && !remove.length) { saveNow(); return; }
           const added = store.actions.applyTaskOps({ add, update, remove });
@@ -538,7 +561,7 @@ export default {
         const { r, nw, nh } = metrics();
         const W = r.width - nw, H = r.height - nh;
         if (W <= 0 || H <= 0) return;
-        const list = S.tasks.map((t) => [t, els.get(t.id)]).filter(([t, n]) => n && !(drag && drag.id === t.id) && !(editing && editing.id === t.id));
+        const list = corkTasks().map((t) => [t, els.get(t.id)]).filter(([t, n]) => n && !(drag && drag.id === t.id) && !(editing && editing.id === t.id));
         const hOf = (n) => Math.max(nh, n.offsetHeight);
         const placed = []; // [x, y, h]
         let hNow = nh, crowded = false;
@@ -596,16 +619,16 @@ export default {
       // a new post-it with no class colour: whichever note colour the open board uses least (ties go in palette order),
       // so a batch from the today list comes out mixed rather than all butter. extra: colours handed out in this batch;
       // gone: ids leaving in the same batch (a list re-made at once would otherwise count its own old notes)
-      function nextColor(extra = [], gone = null) {
+      function nextColor(extra = [], gone = null, board = null) {   // board: the cork (null) or the pegboard ('life') — each mixes its own
         const n = Object.fromEntries(NOTE_COLORS.map((c) => [c, 0]));
-        for (const t of S.tasks) if (!t.done && t.color in n && !gone?.has(t.id)) n[t.color]++;
+        for (const t of S.tasks) if (boardOfTask(t) === board && !t.done && t.color in n && !gone?.has(t.id)) n[t.color]++;
         for (const c of extra) if (c in n) n[c]++;
         const score = (c) => (n[c] + 1) / (NOTE_WEIGHT[c] || 1);   // weighted share: a weight-2 colour gets two turns per round
         return NOTE_COLORS.reduce((best, c) => (score(c) < score(best) ? c : best), NOTE_COLORS[0]);
       }
       function freeSpot(extra = []) {   // extra: spots already handed out in the same batch
         let best = { x: .4, y: .4 }, bestD = -1;
-        const taken = [...S.tasks, ...extra];
+        const taken = [...corkTasks(), ...extra];
         for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 5; gx++) {
           if (gx === 4 && gy === 3) continue;   // the crumple jar's corner
           const x = .04 + gx * .23, y = .06 + gy * .29;
@@ -652,7 +675,7 @@ export default {
 
       function render() {
         const ids = new Set();
-        for (const t of S.tasks) {
+        for (const t of corkTasks()) {
           ids.add(t.id);
           let n = els.get(t.id);
           if (!n) { n = noteEl(t); els.set(t.id, n); board.insertBefore(n, jar); }
@@ -663,7 +686,8 @@ export default {
         layout();
         const open = S.tasks.filter((t) => !t.done).length;
         count.textContent = `${open} open${S.tasks.length - open ? ` · ${S.tasks.length - open} done` : ''}`;
-        empty.hidden = S.tasks.length > 0 || !!editing;
+        empty.hidden = corkTasks().length > 0 || !!editing;
+        renderPeg();
       }
 
       function renderNext() {
@@ -830,19 +854,134 @@ export default {
         jarBalls.append(h('span', { class: 'pl-ball', 'data-color': color, style: `--r:${hash(Date.now()) % 360}deg` }));
         if (!reduced()) jar.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-5deg)' }, { transform: 'rotate(3deg)' }, { transform: 'rotate(0)' }], { duration: 420, easing: 'ease-out' });
       }
-      function showUndo(t) {
+      function showUndo(t, verb = 'crumpled') {
         clearTimeout(toastTimer);
         const short = t.text.length > 28 ? t.text.slice(0, 26) + '…' : t.text;
-        toast.replaceChildren(h('span', { text: `crumpled “${short}”` }),
+        toast.replaceChildren(h('span', { text: `${verb} “${short}”` }),
           h('button', { class: 'pl-linkish', type: 'button', text: 'undo', onclick: () => {
             toast.classList.remove('is-on');
-            const balls = jarBalls.children; balls[balls.length - 1]?.remove();
+            if (verb === 'crumpled') { const balls = jarBalls.children; balls[balls.length - 1]?.remove(); }
             const back = { ...t }; if (!pad.lineFree(t.line, t.id)) delete back.line;   // its line was deleted, or re-typed into a new post-it
             const [nt] = store.actions.applyTaskOps({ add: [back] });   // same id, line link (re-linked by the pad), due…
-            els.get(nt.id)?.focus({ preventScroll: true });
+            (els.get(nt.id) || tagEls.get(nt.id))?.focus({ preventScroll: true });
           } }));
         toast.classList.add('is-on');
         toastTimer = setTimeout(() => toast.classList.remove('is-on'), 5000);
+      }
+
+      // ---- the pegboard: life tags (check off, edit, take down; + adds one; Enter keeps adding) ----
+      const tagEls = new Map();   // task id → tag element
+      let tagEdit = null;         // { id|null, li, input, draft }
+      function tagEl(t) {
+        const check = h('button', { class: 'pl-check', type: 'button', tabindex: '-1' }, h('span', { 'aria-hidden': 'true', text: '✓' }));
+        const del = h('button', { class: 'pl-del', type: 'button', tabindex: '-1', 'aria-label': 'Take down' }, h('span', { 'aria-hidden': 'true', text: '×' }));
+        const text = h('p', { class: 'pl-tag-text' });
+        const li = h('li', { class: 'pl-tag', tabindex: '0', 'aria-describedby': 'pl-tag-help', 'data-id': t.id },
+          h('span', { class: 'pl-tag-knob', 'aria-hidden': 'true' }), h('span', { class: 'pl-tag-cord', 'aria-hidden': 'true' }),
+          h('div', { class: 'pl-tag-card' }, check, text, del));
+        li.style.setProperty('--tilt', `${(tilt(t.id) * .35).toFixed(2)}deg`);
+        check.addEventListener('click', (e) => { e.stopPropagation(); toggleLife(t.id); });
+        del.addEventListener('click', (e) => { e.stopPropagation(); takeDown(t.id); });
+        text.addEventListener('click', () => editLife(t.id));
+        li.addEventListener('keydown', (e) => onTagKey(e, t.id));
+        return li;
+      }
+      function paintTag(li, t) {
+        li.dataset.color = t.color;
+        li.classList.toggle('is-done', !!t.done);
+        li.querySelector('.pl-tag-text').textContent = t.text;
+        const c = li.querySelector('.pl-check');
+        c.setAttribute('aria-pressed', String(!!t.done));
+        c.setAttribute('aria-label', t.done ? 'Mark not done' : 'Check off');
+        li.setAttribute('aria-label', [t.done ? 'done' : '', t.text].filter(Boolean).join(', '));
+      }
+      function renderPeg() {
+        const list = S.tasks.filter(isLife).sort((a, b) => a.done - b.done);   // done tags drop to the bottom
+        const ids = new Set(list.map((t) => t.id));
+        for (const [id, li] of tagEls) if (!ids.has(id)) { li.remove(); tagEls.delete(id); }
+        const active = document.activeElement;
+        list.forEach((t, i) => {
+          let li = tagEls.get(t.id);
+          if (!li) { li = tagEl(t); tagEls.set(t.id, li); }
+          if (!(tagEdit && tagEdit.id === t.id)) paintTag(li, t);
+          if (pegList.children[i] !== li) pegList.insertBefore(li, pegList.children[i] || null);
+        });
+        if (tagEdit?.draft && pegList.lastElementChild !== tagEdit.li) pegList.append(tagEdit.li);
+        if (active && active !== document.activeElement && active.isConnected && pegList.contains(active)) active.focus({ preventScroll: true });   // a move drops focus
+        peg.classList.toggle('is-empty', !list.length && !tagEdit);
+      }
+      function tagEditor(li, value, onDone) {
+        const input = h('input', { class: 'pl-tag-edit', type: 'text', maxlength: '120', 'aria-label': 'Life to-do', autocomplete: 'off', spellcheck: 'true' });
+        input.value = value;
+        const text = li.querySelector('.pl-tag-text'); text.hidden = true; text.after(input);
+        li.classList.add('is-editing');
+        let closed = false;
+        const finish = (save, how) => { if (closed) return; closed = true; onDone(save, input.value.trim().replace(/\s+/g, ' '), how); };
+        input.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') { e.preventDefault(); finish(true, 'key'); }
+          else if (e.key === 'Escape') { e.preventDefault(); finish(false, 'key'); }
+        });
+        input.addEventListener('blur', () => finish(true, 'blur'));
+        input.focus({ preventScroll: true }); input.setSelectionRange(input.value.length, input.value.length);   // at once: keys typed right after Enter land here, not on the tag
+        return input;
+      }
+      function editLife(id) {
+        if (tagEdit) return;
+        const t = taskOf(id), li = tagEls.get(id); if (!t || !li) return;
+        tagEdit = { id, li };
+        tagEdit.input = tagEditor(li, t.text, (save, text, how) => {
+          tagEdit = null;
+          li.classList.remove('is-editing'); li.querySelector('.pl-tag-edit')?.remove(); li.querySelector('.pl-tag-text').hidden = false;
+          const cur = taskOf(id);
+          if (save && text && cur && text !== cur.text) store.actions.editTask(id, text); else renderPeg();
+          if (how === 'key' && li.isConnected) li.focus({ preventScroll: true });
+        });
+      }
+      function addLife() {
+        if (tagEdit?.draft) { tagEdit.input.focus({ preventScroll: true }); return; }
+        if (tagEdit) tagEdit.input.blur();
+        const li = tagEl({ id: `draft${Date.now()}` });
+        li.classList.add('is-draft'); li.removeAttribute('tabindex'); li.removeAttribute('aria-describedby');
+        li.dataset.color = nextColor([], null, 'life');
+        pegList.append(li); peg.classList.remove('is-empty');
+        li.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        tagEdit = { id: null, li, draft: true };
+        tagEdit.input = tagEditor(li, '', (save, text, how) => {
+          tagEdit = null; li.remove();
+          if (save && text) {
+            const [nt] = store.actions.applyTaskOps({ add: [{ text, color: catOf(text)?.color || li.dataset.color, board: 'life', x: .4, y: .4 }] });
+            const el = tagEls.get(nt.id);
+            if (el && !reduced()) { el.classList.add('is-new'); el.addEventListener('animationend', () => el.classList.remove('is-new'), { once: true }); }
+            if (how === 'key') addLife();   // Enter: the next tag, like typing a list
+          } else { renderPeg(); if (how === 'key') pegAdd.focus({ preventScroll: true }); }
+        });
+      }
+      function toggleLife(id) {
+        const t = taskOf(id), li = tagEls.get(id); if (!t) return;
+        if (!t.done && li) spark(li.querySelector('.pl-check'));
+        store.actions.toggleTask(id);   // emits task:done → the room reacts, same as a post-it
+      }
+      function takeDown(id) {
+        const t = taskOf(id); if (!t) return;
+        const li = tagEls.get(id), tags = () => [...pegList.querySelectorAll('.pl-tag:not(.is-draft)')], i = tags().indexOf(li);
+        const had = !!li?.contains(document.activeElement), snapshot = { ...t };
+        store.actions.removeTask(id);
+        if (had) { const rest = tags(); (rest[Math.min(i, rest.length - 1)] || pegAdd).focus({ preventScroll: true }); }
+        showUndo(snapshot, 'took down');
+      }
+      function onTagKey(e, id) {
+        if (e.target !== e.currentTarget) return;
+        const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+        if (step) {
+          e.preventDefault();
+          const tags = [...pegList.querySelectorAll('.pl-tag:not(.is-draft)')], i = tags.indexOf(e.currentTarget);
+          tags[clamp(i + step, 0, tags.length - 1)]?.focus();
+          return;
+        }
+        if (e.key === 'Enter') { e.preventDefault(); editLife(id); }
+        else if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); toggleLife(id); }
+        else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); takeDown(id); }
       }
 
       // ---- keyboard ----

@@ -52,6 +52,7 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
   `removeBlock(id)` → the removed block. All emit `'schedule'` once.
 - **Tasks, more fields (round 5b).** Optional `line` (the notes-pad line that made it; board-made notes have none),
   `course`, `due` (label: 'today' | 'tomorrow' | 'Fri' | 'Jan 8' …), `dueAt` (ISO), `priority` (bool), `est` (minutes).
+  Round 19: optional `board: 'life'` puts a task on the Today pegboard instead of the cork (pad lines under a `life` heading get it).
   `applyTaskOps({ add, update:[{id,patch}], remove:[ids] })` = one batched change → ONE `'tasks'` event, then
   `'task:done'` for each first completion made by an update (adds never fire it). Returns the added tasks.
 - **Notes pad (round 5b).** `state.pad.lines[] = { id, kind:'title'|'text'|'bullet'|'check', text, done, indent, task, sig, off }`

@@ -364,3 +364,22 @@ looked like a window screen.
 - The last literal timings became tokens at the same values: `--dur-beat` (.05s, panel fade head start) and `--dur-stagger` (40ms, per item in a fan).
 - Removed 11 tokens nothing used (`--light-key`, `--light-fill`, `--night-tab`, three `--paper-filecard*`, five `--glass-*-open*`).
 - Known debt, in order: type scale (~33 sizes), shadows (15 of 108 use tokens), radius (~30 values), `!important` (66), planner/notes naming split. Listed in system.md with the next step for each.
+
+## Round 19: the life pegboard and a dressed-up Today desk (2026-12-21)
+
+Val wanted non-academic to-dos (laundry, transfer AP credit, insta post, edit music) on their own board, apart from
+the cork of school notes. From five mockups Val picked **B, a pegboard beside the cork**, and asked for a richer look:
+"Make a white corkboard … make the table and corkboard boujeer. Use more white and expensive woods."
+- **Look (Today only):** the pad, cork and pegboard sit on a walnut desk. The cork is now white cork in a white-oak frame
+  with a thin brass edge; the pad is whiter paper; the jar has a brass lid and an ink label. The room and the other
+  planner tabs are unchanged. New material tokens: `--walnut-*`, `--oak-*`, `--wcork-*`, `--brass*`, `--tag-paper`.
+- **The pegboard:** walnut with brass-rimmed holes, in the same oak frame. Each life to-do hangs from a brass knob as a
+  white tag with its colour down the left edge. Beside the cork on wide windows (its tags scroll); a strip above the cork
+  on mid widths, where the cork gives up that height so the desk still fits; between the pad and the cork on phones.
+- **Getting there:** lines typed under a `life` heading in the notes pad (`life:` or `# life`) hang on the pegboard, up to
+  the next heading; renaming the heading moves them back to the cork. The brass **+** adds one straight to the pegboard,
+  and Enter keeps adding. Life to-dos stay until checked off or taken down, whatever the day.
+- **On a tag:** click the ring or Space to check off (the room's spark fires, done tags drop to the bottom), click the
+  words or Enter to edit (the pad line follows), × or Delete to take down with undo, arrow keys move between tags.
+- Data: a task carries `board: 'life'`; anything else is the cork. Life to-dos still show in the schedule's to-do tray
+  and on the room's easel.

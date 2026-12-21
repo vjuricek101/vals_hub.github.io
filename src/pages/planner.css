@@ -1012,3 +1012,156 @@
   .pl-pick-it, .pl-pick-in { min-height: 44px; }
   .sp-item { padding: 10px; }
 }
+
+/* =====================================================================
+   ROUND 19 — the Today desk: walnut under everything, white cork in a white-oak frame, brass, and the life
+   pegboard (life to-dos hang on tags beside the cork; a strip above it when the window is narrower)
+   ===================================================================== */
+.pl-today {
+  --oak-grain-face: repeating-linear-gradient(90deg, color-mix(in srgb, var(--oak-grain) 8%, transparent) 0 1px, transparent 1px 4px, color-mix(in srgb, var(--white) 14%, transparent) 4px 5px, transparent 5px 11px);
+  --walnut-grain: repeating-linear-gradient(91deg, color-mix(in srgb, var(--shade-deep) 10%, transparent) 0 1px, transparent 1px 7px, color-mix(in srgb, var(--glow-wood) 5%, transparent) 7px 8px, transparent 8px 19px);
+  --walnut-figure: repeating-linear-gradient(89.3deg, color-mix(in srgb, var(--shade-deep) 8%, transparent) 0 2px, transparent 2px 41px);
+}
+.pl-full-body { container: plpanel / inline-size; }   /* full screen lays Today out by its own width too */
+.pl-today .pl-head { box-shadow: var(--edge-light), var(--shadow-1), inset 0 0 0 1px color-mix(in srgb, var(--brass) 38%, transparent); }
+
+/* the desk */
+.pl-today-cols {
+  grid-template-columns: minmax(250px, 340px) minmax(0, 1fr);
+  grid-template-areas: "pad peg" "pad board"; grid-template-rows: auto 1fr;
+  padding: 16px; border-radius: 22px;
+  background:
+    radial-gradient(70% 60% at 88% 0%, color-mix(in srgb, var(--glow-wood) 20%, transparent), transparent 60%),   /* lamp */
+    radial-gradient(120% 80% at 50% 125%, color-mix(in srgb, var(--shade-deep) 55%, transparent), transparent 60%),
+    var(--walnut-grain), var(--walnut-figure),
+    linear-gradient(178deg, var(--walnut-light), var(--walnut-mid) 55%, var(--walnut-dark));
+  box-shadow: var(--shadow-3), inset 0 1px 0 color-mix(in srgb, var(--glow-rim) 18%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--brass) 22%, transparent);
+}
+.pl-today .pl-pad { grid-area: pad; }
+.pl-today .pl-board-wrap { grid-area: board; }
+
+/* the notes pad: whiter paper with a brass hairline */
+.pl-today .pl-pad {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--white) 70%, transparent), transparent 40%), var(--tag-paper);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brass) 30%, transparent), var(--shadow-2);
+}
+
+/* white cork in a white-oak frame */
+.pl-today .pl-board {
+  border: 12px solid transparent; border-radius: 14px;
+  background:
+    radial-gradient(80% 60% at 10% 0%, color-mix(in srgb, var(--white) 70%, transparent), transparent 60%) padding-box,
+    radial-gradient(70% 70% at 100% 100%, color-mix(in srgb, var(--lantern) 10%, transparent), transparent 60%) padding-box,
+    radial-gradient(color-mix(in srgb, var(--wcork-fleck) 22%, transparent) .8px, transparent 1.3px) 0 0 / 5px 5px padding-box,
+    radial-gradient(color-mix(in srgb, var(--wcork-fleck) 14%, transparent) 1px, transparent 1.6px) 2px 3px / 9px 8px padding-box,
+    radial-gradient(color-mix(in srgb, var(--white) 95%, transparent) .8px, transparent 1.3px) 1px 1px / 7px 6px padding-box,
+    linear-gradient(160deg, var(--wcork-light), var(--wcork-dark)) padding-box,
+    var(--oak-grain-face) border-box,
+    linear-gradient(180deg, var(--oak-light), var(--oak-dark)) border-box;
+  box-shadow: var(--shadow-3), inset 0 0 0 1px color-mix(in srgb, var(--brass) 65%, transparent), inset 0 2px 7px color-mix(in srgb, var(--shade) 22%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--white) 40%, transparent); outline-offset: -1px;
+}
+/* with the pegboard strip above it (mid widths) the cork gives up the strip's height, so the desk still fits the window */
+.pl-today .pl-board { height: calc(clamp(312px, 64vh - 190px, 540px) + var(--grow-h, 0px)); }
+.pl-today .pl-board-empty { color: var(--planner-ink-2); text-shadow: none; }
+.pl-today .pl-jar-lid { background: linear-gradient(var(--brass-light), var(--brass) 55%, var(--brass-dark)); }
+.pl-today .pl-jar-glass {
+  border-color: color-mix(in srgb, var(--white) 90%, transparent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--white) 60%, transparent), color-mix(in srgb, var(--white) 18%, transparent));
+  box-shadow: 0 6px 12px color-mix(in srgb, var(--shade) 16%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--brass) 25%, transparent);
+}
+.pl-today .pl-jar-label { font-size: 13px; color: var(--planner-ink-2); text-shadow: none; }
+
+/* the pegboard: walnut with brass-rimmed holes, in the same oak frame */
+.pl-peg {
+  grid-area: peg; position: relative; min-width: 0;
+  display: flex; align-items: center; gap: 12px; padding: 8px 10px;
+  border: 12px solid transparent; border-radius: 14px;
+  background:
+    radial-gradient(circle, var(--shade-deep) 0 2.2px, var(--brass) 2.5px 3.3px, transparent 3.6px) 12px 12px / 24px 24px padding-box,
+    radial-gradient(70% 45% at 20% 0%, color-mix(in srgb, var(--glow-wood) 14%, transparent), transparent 60%) padding-box,
+    repeating-linear-gradient(92deg, color-mix(in srgb, var(--shade-deep) 12%, transparent) 0 1px, transparent 1px 6px, color-mix(in srgb, var(--glow-wood) 5%, transparent) 6px 7px, transparent 7px 15px) padding-box,
+    linear-gradient(180deg, var(--walnut-peg), var(--walnut-peg-dark)) padding-box,
+    var(--oak-grain-face) border-box,
+    linear-gradient(180deg, var(--oak-light), var(--oak-dark)) border-box;
+  box-shadow: var(--shadow-3), inset 0 2px 8px color-mix(in srgb, var(--shade-deep) 45%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--brass) 70%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--white) 40%, transparent); outline-offset: -1px;
+}
+.pl-peg-head { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pl-peg-t { margin: 0; font: italic 400 24px/1 var(--font-display); color: var(--starlight); text-shadow: 1px 2px 3px color-mix(in srgb, var(--shade-deep) 60%, transparent); }
+.pl-peg-add {
+  position: relative; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: linear-gradient(160deg, var(--brass-light), var(--brass) 60%, var(--brass-dark)); color: var(--umber) !important;
+  font-size: 22px; font-weight: 600; line-height: 1;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--white) 60%, transparent), 0 2px 6px color-mix(in srgb, var(--shade-deep) 45%, transparent);
+  transition: transform var(--dur-base) var(--spring);
+}
+.pl-peg-add::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; }   /* 44 px to hit */
+.pl-peg-add:hover { transform: scale(1.08); }
+.pl-peg-list {
+  flex: 1; min-width: 0; margin: 0; padding: 2px 4px 10px; list-style: none;
+  display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--brass) 45%, transparent) transparent;
+}
+
+/* a tag: brass knob, a cord, a white card with its colour down the left edge */
+.pl-tag { position: relative; flex: none; width: 184px; display: flex; flex-direction: column; align-items: center; }
+.pl-tag-knob { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--brass-hi) 0 18%, var(--brass-light) 42%, var(--brass-dark) 100%); box-shadow: 1px 2px 3px color-mix(in srgb, var(--shade-deep) 60%, transparent); }
+.pl-tag-cord { width: 1.5px; height: 14px; background: color-mix(in srgb, var(--glow-paper) 75%, transparent); }
+.pl-tag-card {
+  --c: var(--note-butter);
+  position: relative; width: 100%; min-height: 50px; padding: 14px 30px 10px 44px;
+  border-left: 6px solid var(--c); border-radius: 3px 3px 5px 5px; color: var(--umber);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--white) 70%, transparent), transparent 45%), var(--tag-paper);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brass) 30%, transparent), 0 6px 12px color-mix(in srgb, var(--shade-deep) 45%, transparent);
+  transform: rotate(var(--tilt, 0deg)); transform-origin: 50% -14px; transition: transform var(--dur-base) var(--spring);
+}
+.pl-tag-card::before { content: ""; position: absolute; left: 50%; top: 4px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; border: 1.5px solid var(--brass); background: var(--walnut-peg-dark); }
+.pl-tag[data-color="sage"] .pl-tag-card { --c: var(--note-sage); }
+.pl-tag[data-color="sky"] .pl-tag-card { --c: var(--note-sky); }
+.pl-tag[data-color="lilac"] .pl-tag-card { --c: var(--note-lilac); }
+.pl-tag[data-color="rose"] .pl-tag-card { --c: var(--note-rose); }
+.pl-tag[data-color="peach"] .pl-tag-card { --c: var(--note-peach); }
+.pl-tag[data-color="blush"] .pl-tag-card, .pl-tag[data-color="berry"] .pl-tag-card { --c: var(--note-blush); }
+.pl-tag .pl-check { left: 10px; top: 50%; margin-top: -11px; }
+.pl-tag .pl-del { right: 0; top: 50%; margin-top: -14px; }
+.pl-tag:hover .pl-del, .pl-tag:focus-within .pl-del { opacity: .85; }
+.pl-tag-text { margin: 0; font-family: var(--font-hand); font-size: 22px; line-height: 1.1; word-break: break-word; cursor: text; }
+.pl-tag-edit { display: block; width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; outline: none; font: 600 22px/1.1 var(--font-hand); color: var(--umber); }
+.pl-tag:hover .pl-tag-card { transform: rotate(calc(var(--tilt, 0deg) * .4)) translateY(-1px); }
+.pl-tag:focus-visible { outline: none; }
+.pl-tag:focus-visible .pl-tag-card, .pl-tag.is-editing .pl-tag-card { outline: 2.5px solid var(--lantern); outline-offset: 3px; transform: rotate(0deg); }
+.pl-tag.is-done .pl-check { background: var(--umber); border-color: var(--umber); }
+.pl-tag.is-done .pl-check span { color: var(--cream); }
+.pl-tag.is-done .pl-tag-text { text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: color-mix(in srgb, var(--umber) 55%, transparent); color: var(--note-done); }
+.pl-tag.is-done .pl-tag-card { filter: saturate(.75); }
+.pl-tag.is-draft .pl-check, .pl-tag.is-draft .pl-del, .pl-tag.is-editing .pl-del { visibility: hidden; }
+.pl-tag.is-new .pl-tag-card, .pl-tag.is-draft .pl-tag-card { animation: plSwing var(--dur-slow) var(--spring) both; }
+@keyframes plSwing { from { transform: rotate(calc(var(--tilt, 0deg) + 9deg)); opacity: 0; } to { transform: rotate(var(--tilt, 0deg)); opacity: 1; } }
+
+/* wide: three columns (pad · cork · pegboard); the pegboard takes the cork's height and its tags scroll */
+@container plpanel (min-width: 1000px) {
+  .pl-today-cols { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr) minmax(200px, 236px); grid-template-areas: "pad board peg"; grid-template-rows: auto; gap: 18px; }
+  .pl-peg { contain: size; flex-direction: column; align-items: stretch; padding: 12px 8px; }
+  .pl-peg-head { flex-direction: row; justify-content: space-between; padding: 0 2px 0 6px; }
+  .pl-peg-list { flex-direction: column; align-items: center; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 4px 4px 10px; gap: 10px; }
+  .pl-tag { width: 100%; max-width: 200px; }
+  .pl-today .pl-board { height: calc(clamp(430px, 64vh - 32px, 640px) + var(--grow-h, 0px)); }
+}
+/* narrow: pad, then the pegboard strip, then the cork */
+@container plpanel (max-width: 760px) {
+  .pl-today-cols { grid-template-columns: minmax(0, 1fr); grid-template-areas: "pad" "peg" "board"; grid-template-rows: auto; padding: 10px; gap: 12px; }
+  .pl-today .pl-board { height: calc(clamp(460px, 64vh, 660px) + var(--grow-h, 0px)); }
+}
+@media (max-width: 640px) {
+  .pl-today-cols { padding: 10px; border-radius: 18px; }
+  .pl-today .pl-board, .pl-peg { border-width: 8px; }
+  .pl-today .pl-board { height: max(520px, 72vh); }
+  .pl-peg { padding: 6px 6px 6px 8px; gap: 8px; }
+  .pl-peg-t { font-size: 20px; }
+  .pl-tag { width: 156px; }
+  .pl-tag-card { padding: 13px 26px 9px 38px; }
+  .pl-tag .pl-check { left: 7px; width: 24px; height: 24px; margin-top: -10px; }
+  .pl-tag-text, .pl-tag-edit { font-size: 20px; }
+}
+.pl-full .pl-today .pl-board { height: calc(100dvh - 222px); }

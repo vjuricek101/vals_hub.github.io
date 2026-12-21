@@ -230,7 +230,7 @@ const withId = (arr) => (Array.isArray(arr) ? arr.filter((x) => isObj(x) && type
 /** Type-check and clean a slice that came from outside this browser (an import file, the sync server).
  *  Returns the cleaned copy, or null when it isn't the right shape at all. Scratch HTML goes through the sanitizer. */
 function cleanSlice(k, v) {
-  if (k === 'tasks') return withId(v)?.map((t) => ({ ...t, text: str(t.text, 500), done: !!t.done, x: Math.min(1, Math.max(0, num(t.x, .4))), y: Math.min(1, Math.max(0, num(t.y, .4))) })) ?? null;
+  if (k === 'tasks') return withId(v)?.map((t) => ({ ...t, text: str(t.text, 500), done: !!t.done, board: t.board === 'life' ? 'life' : undefined, x: Math.min(1, Math.max(0, num(t.x, .4))), y: Math.min(1, Math.max(0, num(t.y, .4))) })) ?? null;
   if (k === 'deadlines') return withId(v)?.filter((d) => !Number.isNaN(Date.parse(d.due))).map((d) => ({ ...d, title: str(d.title, 200) || 'untitled', due: new Date(d.due).toISOString(), course: typeof d.course === 'string' ? d.course : null, kind: KINDS.has(d.kind) ? d.kind : 'other' })) ?? null;
   if (k === 'blocks') return withId(v)?.filter((b) => DAY_RE.test(b.day)).map((b) => { const start = Math.min(1425, Math.max(0, num(b.start, 540))); return { ...b, label: str(b.label, 200), start, end: Math.min(1440, Math.max(start + 15, num(b.end, start + 60))), skip: Array.isArray(b.skip) ? b.skip.filter((x) => DAY_RE.test(x)) : undefined }; }) ?? null;
   if (k === 'pad') { const lines = isObj(v) ? withId(v.lines) : null; return lines && { lines: lines.map((l) => ({ ...l, kind: str(l.kind, 20) || 'text', text: str(l.text, 2000) })) }; }
