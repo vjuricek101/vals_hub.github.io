@@ -45,7 +45,7 @@ const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 // d = desktop / landscape, m = portrait phone (panel sits in the lower ~58%, so the subject is shifted up)
 export const STATIONS = {
   // round 5: the hub is a close establishing shot of the desk under the big window (+ the easel and calendar), not the whole room
-  hub: { d: { p: [-.25, 1.66, 1.35], t: [-.25, 1.42, -3], fov: 46, fitW: 5.9, s: [0, .1] }, m: { p: [-.25, 1.62, 2.35], t: [-.25, 1.55, -3], fov: 64, fitW: 3.9, s: [0, .12] } },   // centred on the window + desk (x = -.25)
+  hub: { d: { p: [-.25, 1.66, 1.35], t: [-.25, 1.42, -3], fov: 46, fitW: 5.9, s: [0, .1] }, m: { p: [-.25, 1.62, 2.35], t: [-.25, 1.45, -3], fov: 64, fitW: 3.9, s: [0, .12] } },   // centred on the window + desk (x = -.25)
   planner: { d: { p: [-1.75, 1.78, -.55], t: [.25, .92, -2.75], fov: 46, s: [-.42, 0] }, m: { p: [-.3, 2.05, .3], t: [-.05, .95, -2.7], fov: 62, s: [0, .52] } },
   notes: { d: { p: [-1.75, 1.55, -.3], t: [-2.45, 1.3, -2.85], fov: 46, s: [.42, 0] }, m: { p: [-2.2, 1.6, .55], t: [-2.5, 1.3, -2.8], fov: 60, s: [0, .52] } },
   outside: { d: { p: [POND.x, POND.y + 25, POND.z + 10.5], t: [POND.x, POND.y, POND.z - .5], fov: 48, s: [.14, .02] }, m: { p: [POND.x, POND.y + 34, POND.z + 16], t: [POND.x, POND.y, POND.z - 1], fov: 62, s: [0, .42] } },

@@ -21,8 +21,8 @@ Deps: three 0.170.0, three-mesh-bvh 0.8.3, three-gpu-pathtracer 0.0.23 from npm,
 ### Store — `src/store.js`
 ```js
 import { store } from './store.js';
-store.state            // { today, tasks[], deadlines[], blocks[], schedule[], courses[], notes[], formulas{}, pad{lines[]}, scratch{notes[],openId}, links{items[]}, nav{station,sub,course}, focus }
-store.on(evt, fn)      // returns unsubscribe. Events: 'change' (any), 'tasks', 'task:done' (task), 'nav' ({station,sub,course,from}), 'focus' (focus|null), 'schedule' (today's blocks, once per committed block change), 'pad' (pad), 'scratch' (scratch), 'links' (links)
+store.state            // { today, tasks[], archive[], deadlines[], blocks[], schedule[], courses[], notes[], formulas{}, pad{lines[]}, scratch{notes[],openId}, links{items[]}, nav{station,sub,course}, focus }
+store.on(evt, fn)      // returns unsubscribe. Events: 'change' (any), 'tasks', 'task:done' (task), 'nav' ({station,sub,course,from}), 'focus' (focus|null), 'schedule' (today's blocks, once per committed block change), 'pad' (pad), 'scratch' (scratch), 'links' (links), 'archive' (round 22: the archive changed)
 store.emit(evt, payload)
 store.now()            // THE shared clock: real time, pinned to the sample day (state.today) if the real date is > 2 days away
 store.dayKey(date)     // 'YYYY-MM-DD' (local) — the format of block.day
@@ -54,6 +54,9 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
   `course`, `due` (label: 'today' | 'tomorrow' | 'Fri' | 'Jan 8' …), `dueAt` (ISO), `priority` (bool), `est` (minutes).
   Round 19: optional `board: 'life'` puts a task on the Today pegboard instead of the cork (pad lines under a `life` heading get it).
   Round 20: optional `prio: 'high'|'med'|'low'|null`. When `prio` is absent, the older `priority: true` reads as high. Rank: high, med, unmarked, low.
+  Round 22: archived tasks live in `state.archive[]` (not `state.tasks`) with `archived` (ms timestamp) and `padText`
+  (the pad line's text, restored on unarchive). They persist and sync inside the `tasks` slice; load splits them by
+  `archived`. `archiveTask(id, padText)` / `unarchiveTask(id, patch?)` move one task across and emit `'tasks'` then `'archive'`.
   `applyTaskOps({ add, update:[{id,patch}], remove:[ids] })` = one batched change → ONE `'tasks'` event, then
   `'task:done'` for each first completion made by an update (adds never fire it). Returns the added tasks.
 - **Notes pad (round 5b).** `state.pad.lines[] = { id, kind:'title'|'text'|'bullet'|'check', text, done, indent, task, sig, off }`

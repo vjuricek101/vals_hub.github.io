@@ -32,7 +32,7 @@ export const DOORS = [
   // the ice is the centre; the doors float in the open water around it. Inside = Space, or tap the window's reflection.
   // round 7: nudged inside the rink boards
   { id: 'calendar', label: 'calendar', href: '#planner/calendar', kind: 'planet', inner: 'star', wide: [.18, .18], tall: [.22, .15] },
-  { id: 'planner', label: 'planner', href: '#planner/today', kind: 'star', wide: [.6, .155], tall: [.66, .2] },
+  { id: 'planner', label: 'planner', href: '#planner/today', kind: 'star', wide: [.6, .155], tall: [.66, .15] },   // round 22: up off the moon on phones
   { id: 'notes', label: 'notes', href: '#notes/classes', kind: 'planet', inner: 'flower', wide: [.21, .8], tall: [.24, .8] },   // round 8: up a little so the hanging tag clears the boards
   { id: 'office', label: 'office', href: '#hub', kind: 'jar', v: 1, wide: [.84, .74], tall: [.7, .76] },   // the way inside (replaces the window's reflection)
 ];

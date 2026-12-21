@@ -61,6 +61,8 @@
   --brass-light: #f1dba6; --brass: #c9a35f; --brass-dark: #9c7638; --brass-hi: #fff4d6; --tag-paper: #fffdf8;
   /* round 20: priority — HIGH red, MED yellow, LOW green (always with the word) */
   --prio-high: #b8402f; --prio-med: #e2b33a; --prio-med-ink: #3d2c05; --prio-low: #3f7a30;
+  /* round 22: the desk drawers' sage felt lining */
+  --felt: #8a9c83; --felt-dark: #6d7f67;
   /* planner paper and ink */
   --planner-ink-2: #5a4a3f; --planner-cream-2: #e6d3b6; --paper-warm: #fbf2df; --paper-card: #fff8ea;
   --paper-pick: #fffaf0; --pad-paper: #fdf8ee; --pad-ink: #1f1a16; --pad-heading: #5d4f43; --pad-caret: #c98a1a;
@@ -79,7 +81,7 @@
   --kind-hw-ink: #2d5487; --kind-admin-bg: #f5e0d8; --kind-admin-ink: #8a3b2c; --block-class: #e5adb6;
   --block-light: #f0d68f; --block-rest: #bccca4; --block-review: #c9b2de;
   /* scratchpad */
-  --scratch-accent: #e3ad35; --scratch-accent-ink: #a87412; --scratch-ink: #1c1a17; --scratch-dim: #86817a;
+  --scratch-accent: #e3ad35; --scratch-accent-ink: #a87412; --scratch-ink: #1c1a17;
   --scratch-paper: #fcfaf5; --scratch-side: #f4f0e8; --scratch-check-ring: #bdb6ad; --scratch-muted: #6c665f;
   /* notes: light paper greys and blues */
   --paper-ink-2: #3a3a40; --paper-muted: #55555b; --paper-accent-ink: #3a66b5; --paper-accent-deep: #2f5aa6;

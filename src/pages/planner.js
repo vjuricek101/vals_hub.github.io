@@ -152,7 +152,7 @@ export default {
       const count = h('span', { class: 'pl-count', 'aria-live': 'polite' });
       const addBtn = h('button', { class: 'pl-btn pl-btn-gold', type: 'button', text: '+ note', onclick: () => addDraft(freeSpot()) });
       const nextChip = h('button', { class: 'pl-chip-link', type: 'button', onclick: () => go('planner', 'calendar') });
-      const help = h('p', { class: 'pl-sr', id: 'pl-note-help', text: 'Enter to edit, Space to check off, Delete to crumple, arrow keys to move. 1, 2 or 3 for high, medium or low priority, 0 for none, P to pick.' });
+      const help = h('p', { class: 'pl-sr', id: 'pl-note-help', text: 'Enter to edit, Space to check off, Delete to crumple, arrow keys to move. 1, 2 or 3 for high, medium or low priority, 0 for none, P to pick, A to archive.' });
       const jarBalls = h('div', { class: 'pl-jar-balls' });
       const jar = h('div', { class: 'pl-jar', 'aria-hidden': 'true' }, h('div', { class: 'pl-jar-lid' }), h('div', { class: 'pl-jar-glass' }, jarBalls), h('span', { class: 'pl-jar-label', text: 'crumpled' }));
       const empty = h('p', { class: 'pl-board-empty', text: 'no notes' });
@@ -160,16 +160,36 @@ export default {
       const toast = h('div', { class: 'pl-toast', role: 'status', 'aria-live': 'polite' });
 
       // the pegboard: a walnut board of hanging tags (life to-dos that stay until done, whatever the day)
-      const pegHelp = h('p', { class: 'pl-sr', id: 'pl-tag-help', text: 'Enter to edit, Space to check off, Delete to take down, up and down arrows to move between tags. 1, 2 or 3 for high, medium or low priority, 0 for none, P to pick.' });
+      const pegHelp = h('p', { class: 'pl-sr', id: 'pl-tag-help', text: 'Enter to edit, Space to check off, Delete to take down, up and down arrows to move between tags. 1, 2 or 3 for high, medium or low priority, 0 for none, P to pick, A to archive.' });
       const pegAdd = h('button', { class: 'pl-peg-add', type: 'button', 'aria-label': 'Add a life to-do', title: 'Add a life to-do', onclick: () => addLife() }, h('span', { 'aria-hidden': 'true', text: '+' }));
       const pegList = h('ul', { class: 'pl-peg-list', 'aria-label': 'Life to-dos' });
       const peg = h('section', { class: 'pl-peg', 'aria-labelledby': 'pl-peg-t' },
         h('div', { class: 'pl-peg-head' }, h('h3', { class: 'pl-peg-t', id: 'pl-peg-t', text: 'life' }), pegAdd), pegHelp, pegList);
 
+      // round 22: the desk drawers (archived tasks): school notes and life to-dos, under the desk
+      const DRAWER_ICO = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3.5 7.5h13v8.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1zM2.5 4.5a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1v3h-15zM8 11h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      const LIFT_ICO = '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 15V5M5.5 9.5 10 5l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      const drawers = {};
+      for (const kind of ['school', 'life']) {
+        const countEl = h('span', { class: 'pl-drawer-n' });
+        const list = h('ul', { class: 'pl-drawer-list', 'aria-label': `Archived ${kind === 'life' ? 'life to-dos' : 'school notes'}` });
+        const tray = h('div', { class: 'pl-drawer-tray', id: `pl-drawer-${kind}`, hidden: '' }, list);
+        const front = h('button', { class: 'pl-drawer-front', type: 'button', 'aria-expanded': 'false', 'aria-controls': `pl-drawer-${kind}` },
+          h('span', { class: 'pl-drawer-pull', 'aria-hidden': 'true' }),
+          h('span', { class: 'pl-drawer-card' }, h('span', { class: 'pl-drawer-name', text: kind }), countEl));
+        const el = h('div', { class: 'pl-drawer', 'data-kind': kind }, tray, front);
+        front.addEventListener('click', () => toggleDrawer(kind));
+        el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawers[kind].open) { e.preventDefault(); e.stopPropagation(); toggleDrawer(kind, false); front.focus({ preventScroll: true }); } });
+        el.addEventListener('focusout', (e) => { if (drawers[kind].open && e.relatedTarget && !el.contains(e.relatedTarget)) toggleDrawer(kind, false); });
+        drawers[kind] = { el, front, tray, list, countEl, open: false, cards: new Map() };
+      }
+      const drawerHelp = h('p', { class: 'pl-sr', id: 'pl-drawer-help', text: 'Enter or U to put it back, arrow keys to move between cards, Escape to close the drawer.' });
+      const drawersEl = h('div', { class: 'pl-drawers' }, drawers.school.el, drawers.life.el, drawerHelp);
+
       const pad = notesPad();
       const sec = h('section', { class: 'pl-view pl-today', 'data-sub': 'today', 'aria-label': 'Today' },
         viewHead('today', nextChip, count, addBtn),
-        h('div', { class: 'pl-today-cols' }, pad.el, h('div', { class: 'pl-board-wrap' }, help, board), peg),
+        h('div', { class: 'pl-today-cols' }, pad.el, h('div', { class: 'pl-board-wrap' }, help, board), peg, drawersEl),
         toast);
 
       // ---------- notes pad: type like Apple Notes; task lines become post-its in the background ----------
@@ -557,7 +577,33 @@ export default {
         for (const m of meta.values()) if (m.task && m.tt === undefined) m.tt = taskOf(m.task)?.text;
         if (relink()) saveSoon();
         decorateAll();
-        return { el, page, focusEnd, sync, lineFree };
+        // round 22: the desk drawer. Archiving takes the task's line out of the list (its text rides along with the task);
+        // unarchiving writes it back (school notes at the end of today's list, life to-dos at the end of the life list)
+        // under the same line id, so relink() reattaches the same task instead of the pad making a new one.
+        function dropLine(lid) {
+          const d = lid && lineOf(lid); if (!d || d === page.firstElementChild) return null;
+          const txt = lineText(d); d.remove(); meta.delete(lid); decorateAll(); saveSoon(); return txt;
+        }
+        function restoreLine(t, text) {
+          if (lineFree(t.line, t.id)) {   // the line survived (another device's pad kept it): take it back, don't write a twin
+            const m = metaOf(t.line), p = parseOf(lineOf(t.line));
+            Object.assign(m, { task: t.id, off: null, sig: sigOf(p), tt: t.text });
+            decorateAll(); saveSoon(); return;
+          }
+          const lid = t.line && !lineOf(t.line) ? t.line : newLid();
+          const d = mkLine({ text: text || t.text, id: lid }), ls = [...page.children];
+          const lifeAt = ls.findIndex((x, k) => k > 0 && isLifeHead(lineText(x)));
+          let after;
+          if (isLife(t) && lifeAt > 0) {   // the last line of the life list (up to the next heading)
+            after = ls[lifeAt]; for (let k = lifeAt + 1; k < ls.length && !headText(lineText(ls[k]).trim()); k++) if (lineText(ls[k]).trim()) after = ls[k];
+          } else {   // the last written line of today's list, above the life heading
+            after = ls[0]; for (let k = 1; k < (lifeAt > 0 ? lifeAt : ls.length); k++) if (lineText(ls[k]).trim()) after = ls[k];
+          }
+          after.after(d);
+          if (lid !== t.line) store.actions.applyTaskOps({ update: [{ id: t.id, patch: { line: lid } }] });
+          relink(); decorateAll(); saveSoon();
+        }
+        return { el, page, focusEnd, sync, lineFree, dropLine, restoreLine };
       }
 
 
@@ -695,7 +741,13 @@ export default {
         const cur = prioOf(taskOf(id));
         const opts = PRIOS.map((p) => h('button', { class: 'pl-prio-opt', type: 'button', role: 'radio', 'data-prio': p, 'aria-checked': String(p === cur), 'aria-label': PRIO_SAY[p], tabindex: p === (cur || 'high') ? '0' : '-1' },
           h('span', { class: 'pl-prio-dot', 'aria-hidden': 'true' }), PRIO_WORD[p]));
-        const pop = h('div', { class: 'pl-prio-pop', role: 'radiogroup', 'aria-label': 'Priority' }, ...opts);
+        const arch = h('button', { class: 'pl-prio-arch', type: 'button', tabindex: '-1', 'aria-label': 'Archive', title: 'archive' });
+        arch.innerHTML = DRAWER_ICO;
+        const pop = h('div', { class: 'pl-prio-pop' }, h('div', { class: 'pl-prio-group', role: 'radiogroup', 'aria-label': 'Priority' }, ...opts),
+          h('span', { class: 'pl-prio-sep', 'aria-hidden': 'true' }), arch);   // round 22: archive sits apart from the three levels
+        const stops = [...opts, arch];
+        arch.addEventListener('pointerdown', (e) => e.stopPropagation());
+        arch.addEventListener('click', (e) => { e.stopPropagation(); closePrio(false); archive(id); });
         pop.addEventListener('pointerdown', (e) => e.stopPropagation());   // a gap between pills isn't a drag or an edit
         // a tag's pills hang off the pegboard frame, not inside the scrolling strip, so the strip can't clip them
         const strip = wrap.closest('.pl-peg-list'), host = strip ? strip.closest('.pl-peg') : wrap;
@@ -718,9 +770,10 @@ export default {
         }
         pop.addEventListener('keydown', (e) => {
           e.stopPropagation();
-          const i = opts.indexOf(document.activeElement), mv = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-          if (mv) { e.preventDefault(); opts[(i + mv + opts.length) % opts.length].focus(); }
+          const i = stops.indexOf(document.activeElement), mv = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+          if (mv) { e.preventDefault(); stops[(i + mv + stops.length) % stops.length].focus(); }
           else if (e.key === 'Escape') { e.preventDefault(); closePrio(true); }
+          else if (e.key === 'a' || e.key === 'A') { e.preventDefault(); closePrio(false); archive(id); }
           else if (/^[0-3]$/.test(e.key)) { e.preventDefault(); setPrio(id, e.key === '0' ? null : PRIOS[+e.key - 1]); closePrio(true); }
           else if (e.key === 'Tab') closePrio(false);
         });
@@ -743,6 +796,7 @@ export default {
         if (e.metaKey || e.ctrlKey || e.altKey) return false;
         if (/^[0-3]$/.test(e.key)) { e.preventDefault(); setPrio(id, e.key === '0' ? null : PRIOS[+e.key - 1]); return true; }
         if (e.key === 'p' || e.key === 'P') { e.preventDefault(); openPrio(holder.querySelector('.pl-prio-wrap'), id); return true; }
+        if (e.key === 'a' || e.key === 'A') { e.preventDefault(); archive(id); return true; }   // round 22: into the desk drawer
         return false;
       }
 
@@ -797,6 +851,7 @@ export default {
         count.textContent = `${open} open${S.tasks.length - open ? ` · ${S.tasks.length - open} done` : ''}`;
         empty.hidden = corkTasks().length > 0 || !!editing;
         renderPeg();
+        renderDrawers();
       }
 
       function renderNext() {
@@ -969,6 +1024,7 @@ export default {
         toast.replaceChildren(h('span', { text: `${verb} “${short}”` }),
           h('button', { class: 'pl-linkish', type: 'button', text: 'undo', onclick: () => {
             toast.classList.remove('is-on');
+            if (verb === 'archived') { unarchive(t.id); return; }
             if (verb === 'crumpled') { const balls = jarBalls.children; balls[balls.length - 1]?.remove(); }
             const back = { ...t }; if (!pad.lineFree(t.line, t.id)) delete back.line;   // its line was deleted, or re-typed into a new post-it
             const [nt] = store.actions.applyTaskOps({ add: [back] });   // same id, line link (re-linked by the pad), due…
@@ -977,6 +1033,103 @@ export default {
         toast.classList.add('is-on');
         toastTimer = setTimeout(() => toast.classList.remove('is-on'), 5000);
       }
+
+      // ---- round 22: the desk drawers. Archive (the drawer button in the priority pills, or A) files a note or tag away;
+      // its pad line leaves the list and rides along. Unarchive (the lift button on its card, Enter or U) puts the note
+      // back on the cork in its priority's row (a tag back on the pegboard) and writes its line back into the pad. ----
+      const kindOf = (t) => (isLife(t) ? 'life' : 'school');
+      function archive(id) {
+        const t = taskOf(id); if (!t) return;
+        const kind = kindOf(t), n = els.get(id) || tagEls.get(id), hadFocus = n?.contains(document.activeElement);
+        if (editing?.id === id) finishEdit(false);
+        const padText = pad.dropLine(t.line);
+        const fly = n && !reduced() && n.isConnected;
+        let ghost = null;
+        if (fly) {   // the note itself flies to its drawer (the crumple flight, without the crumple)
+          const a = n.getBoundingClientRect(), b = drawers[kind].front.getBoundingClientRect();
+          ghost = n.cloneNode(true); ghost.classList.add('pl-arch-ghost'); ghost.removeAttribute('tabindex'); ghost.setAttribute('aria-hidden', 'true');
+          Object.assign(ghost.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px` });
+          document.body.append(ghost);
+          const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+          ghost.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(.18)`, opacity: .2 }],
+            { duration: 520, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }).finished.then(() => { ghost.remove(); bumpDrawer(kind); }, () => ghost.remove());
+        }
+        store.actions.archiveTask(id, padText);
+        if (!fly) bumpDrawer(kind);
+        if (hadFocus) ([...els.values(), ...tagEls.values()][0] || drawers[kind].front).focus({ preventScroll: true });
+        showUndo(t, 'archived');
+        announce(`${t.text}: archived in the ${kind} drawer`);
+      }
+      function bumpDrawer(kind) {
+        if (reduced()) return;
+        drawers[kind].front.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(2px)' }, { transform: 'translateY(0)' }], { duration: 240, easing: 'ease-out' });
+      }
+      function unarchive(id) {
+        const a = S.archive.find((k) => k.id === id); if (!a) return;
+        const kind = kindOf(a), patch = {};
+        if (kind === 'school') { const p = prioOf(a); Object.assign(patch, freeSpot([], p ? PRIO_ROWS[p] : undefined)); }   // a fresh spot in its priority's row
+        const card = drawers[kind].cards.get(id), next = card && (card.nextElementSibling || card.previousElementSibling);
+        const t = store.actions.unarchiveTask(id, patch); if (!t) return;
+        pad.restoreLine(t, a.padText);
+        const back = els.get(id) || tagEls.get(id);
+        if (back && !reduced()) { back.classList.add('is-new'); back.addEventListener('animationend', () => back.classList.remove('is-new'), { once: true }); }
+        (next?.isConnected ? next : drawers[kind].front).focus({ preventScroll: true });
+        if (!drawers[kind].list.children.length) toggleDrawer(kind, false);
+        announce(`${t.text}: back on the ${kind === 'life' ? 'pegboard' : 'cork'}`);
+      }
+      function toggleDrawer(kind, want) {
+        const d = drawers[kind], open = want ?? !d.open;
+        if (open === d.open) return;
+        if (open) for (const k of Object.keys(drawers)) if (k !== kind) toggleDrawer(k, false);
+        d.open = open; d.front.setAttribute('aria-expanded', String(open)); d.el.classList.toggle('is-open', open);
+        if (open) { d.tray.hidden = false; renderDrawer(kind); }
+        else if (reduced() || !d.tray.isConnected) d.tray.hidden = true;
+        else {
+          let fin = false; const end = () => { if (fin) return; fin = true; if (!d.open) d.tray.hidden = true; d.tray.classList.remove('is-closing'); };
+          d.tray.classList.add('is-closing'); d.tray.addEventListener('animationend', end, { once: true }); setTimeout(end, 600);
+        }
+      }
+      function drawerCard(a, kind) {
+        const lift = h('button', { class: 'pl-drawer-lift', type: 'button', tabindex: '-1', 'aria-label': 'Unarchive', title: 'put back' });
+        lift.innerHTML = LIFT_ICO;
+        const text = h('p', { class: 'pl-drawer-text' });
+        const prio = h('span', { class: 'pl-drawer-prio' });
+        const li = h('li', { class: 'pl-drawer-item', tabindex: '-1', 'data-id': a.id, 'aria-describedby': 'pl-drawer-help' }, text, prio, lift);
+        li.style.setProperty('--tilt', `${(tilt(a.id) * .4).toFixed(2)}deg`);
+        lift.addEventListener('click', (e) => { e.stopPropagation(); unarchive(a.id); });
+        li.addEventListener('keydown', (e) => {
+          const items = [...drawers[kind].list.children], i = items.indexOf(li), mv = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+          if (mv) { e.preventDefault(); const to = items[(i + mv + items.length) % items.length]; rove(kind, to); to.focus({ preventScroll: false }); }
+          else if (e.key === 'Enter' || e.key === 'u' || e.key === 'U') { e.preventDefault(); unarchive(a.id); }
+          else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); const to = e.key === 'Home' ? items[0] : items[items.length - 1]; rove(kind, to); to.focus(); }
+        });
+        li.addEventListener('focus', () => rove(kind, li));
+        return li;
+      }
+      const rove = (kind, li) => { for (const c of drawers[kind].list.children) c.tabIndex = c === li ? 0 : -1; };
+      function renderDrawer(kind) {
+        const d = drawers[kind], items = S.archive.filter((a) => kindOf(a) === kind);
+        d.countEl.textContent = items.length ? String(items.length) : '';
+        d.front.setAttribute('aria-label', `${kind} drawer, ${items.length ? `${items.length} archived` : 'empty'}`);
+        d.el.classList.toggle('is-empty', !items.length);
+        const ids = new Set(items.map((a) => a.id));
+        for (const [id, li] of d.cards) if (!ids.has(id)) { li.remove(); d.cards.delete(id); }
+        items.forEach((a, i) => {
+          let li = d.cards.get(a.id);
+          if (!li) { li = drawerCard(a, kind); d.cards.set(a.id, li); }
+          li.dataset.color = a.color || 'butter'; li.classList.toggle('is-done', !!a.done); li.style.setProperty('--i', String(Math.min(i, 12)));
+          li.querySelector('.pl-drawer-text').textContent = a.text;
+          const p = prioOf(a), pt = li.querySelector('.pl-drawer-prio');
+          pt.hidden = !p; if (p) { pt.dataset.prio = p; pt.className = 'pl-drawer-prio pl-prio-tag'; pt.replaceChildren(h('span', { class: 'pl-prio-dot', 'aria-hidden': 'true' }), PRIO_WORD[p]); }
+          li.setAttribute('aria-label', [a.done ? 'done' : '', a.text, p ? PRIO_SAY[p] : ''].filter(Boolean).join(', '));
+          if (d.list.children[i] !== li) d.list.insertBefore(li, d.list.children[i] || null);
+        });
+        if (![...d.list.children].some((c) => c.tabIndex === 0) && d.list.firstElementChild) d.list.firstElementChild.tabIndex = 0;
+      }
+      const renderDrawers = () => { renderDrawer('school'); renderDrawer('life'); };
+      const offDrawerClick = (e) => { for (const k of Object.keys(drawers)) if (drawers[k].open && !drawers[k].el.contains(e.target)) toggleDrawer(k, false); };
+      document.addEventListener('pointerdown', offDrawerClick, true);
+      cleanups.push(store.on('archive', renderDrawers), () => document.removeEventListener('pointerdown', offDrawerClick, true));
 
       // ---- the pegboard: life tags (check off, edit, take down; + adds one; Enter keeps adding) ----
       const tagEls = new Map();   // task id → tag element

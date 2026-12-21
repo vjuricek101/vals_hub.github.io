@@ -424,3 +424,31 @@ Val: "remove the arrows and draggy button at the top of all the planner tab/subt
 centre that moved the window) and the two top corner brackets are gone on every planner tab. The two bottom corners
 stay, so the window still grows diagonally (the bottom-right one is the keyboard path: arrows grow or shrink, Home
 makes it the smallest). A window moved off-centre by the old grip comes back centred; the smallest size is centred.
+
+## Round 22: audit verdicts and the desk drawers (2026-12-21)
+
+Val: "Use the office and my previous decisions to make informed decisions and implement or ignore." The Studio desk
+went through the final audit against past rounds:
+
+- **Done:** (1) schedule and scratchpad heights come from one `--pl-room` (the window less the header and padding), so
+  neither scrolls the page on a laptop; (2) the scratchpad's dim text uses `--scratch-muted`, and `--scratch-dim` is gone;
+  (3) text is 13 px or more everywhere (eyebrows, the sync chip, legends, counts, pills, the folder table), with the dense
+  calendar grid labels at 11 px; (4) the phone room camera aims a little lower so the desk is in frame (the portrait
+  still `room-still-portrait.jpg` should be re-shot to match); (5) on phone, a header that only has the expand button
+  keeps it at the right, not stretched; (8) on phone the pond's planner tag sits higher, off the moon.
+- **Left alone:** (6) the › in the nav stays put: Val kept it still in round 18. (7) the gold expand button and its
+  new tab stay: chosen on purpose in round 15.
+
+Val: "can we also have an archive button added to the low-medium-high priority tracking. Add archived tasks to the
+drawers underneath the desk and then I am able to unarchive them and it adds them back to the list and sticky notes."
+
+- **Archive** is a fourth button in the priority pills (a small drawer icon after a divider), or A on a focused note
+  or tag. The note flies into its drawer, and its pad line leaves the list (its text is kept with it). Undo in the toast.
+- **Drawers:** two walnut drawers under the desk, "school" (cork notes) and "life" (pegboard tags), each with a brass
+  pull and a paper label with the count. Opening one slides a sage-felt tray up over the desk; Escape or a click
+  outside closes it. Cards keep their colour and priority.
+- **Unarchive:** the lift button on a card, or Enter / U. The note goes back on the cork in its priority's row (a
+  tag back on the pegboard) and its line goes back into the pad, school lines above the `life` heading, life lines at
+  the end of the life list.
+- **Not added:** deleting from a drawer (the jar already does that) and naming drawers by course.
+- Today's cork now sizes itself from `--pl-room` less the drawer row, so the desk and drawers fit at 1280×800 and 1024×768.

@@ -106,6 +106,17 @@ const page = withClipLinks('<!doctype html><html><head><meta charset="utf-8"><ti
 ok(page.indexOf('<script>') > page.indexOf('<head>') && page.indexOf('<script>') < page.indexOf('<meta') && page.includes('https://s.example/a?token=1'), 'course page: clip links script goes first in <head>');
 ok(!page.slice(page.indexOf('<script>') + 8, page.indexOf('</script>')).includes('</'), 'course page: links JSON cannot close the script early');
 ok(withClipLinks('<p>no head</p>', {}).startsWith('<script>'), 'course page: a page without <head> still gets the script');
+// round 22: the desk drawer (archive) rides inside the tasks slice
+persistence.applyRemote('tasks', [{ id: 'tA', text: 'keep me', prio: 'med', line: 'pA' }, { id: 'tB', text: 'other' }]);
+const arc = store.actions.archiveTask('tA', 'keep me fri');
+ok(arc && S.tasks.map((t) => t.id).join() === 'tB' && S.archive[0].id === 'tA' && S.archive[0].padText === 'keep me fri', 'archive moves a task into the drawer with its pad text');
+ok(persistence.read('tasks').some((t) => t.id === 'tA' && t.archived > 0) && !persistence.isEmpty('tasks'), 'archived tasks are saved and synced inside the tasks slice');
+persistence.applyRemote('tasks', persistence.read('tasks'));
+ok(S.tasks.map((t) => t.id).join() === 'tB' && S.archive.map((t) => t.id).join() === 'tA', 'a synced tasks slice splits back into live + drawer');
+const back = store.actions.unarchiveTask('tA', { x: .2 });
+ok(back && !('archived' in back) && !('padText' in back) && back.prio === 'med' && back.x === .2 && S.archive.length === 0 && S.tasks.some((t) => t.id === 'tA'), 'unarchive returns it to the board, keeping priority');
+ok(store.actions.archiveTask('nope') === null && store.actions.unarchiveTask('nope') === null, 'archive / unarchive ignore unknown ids');
+store.actions.archiveTask('tB');
 store.actions.addTask('before reset');
 persistence.reset();
 ok(SLICES.every((k) => persistence.isEmpty(k) && !persistence.updated()[k]), 'reset empties every slice and clears stamps');

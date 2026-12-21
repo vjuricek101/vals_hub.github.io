@@ -19,6 +19,7 @@ Every colour, duration and easing lives here. Stylesheets reference them with `v
 | Light | `--lantern` (focus, gold), `--ember`, `--starlight` (light text on dark), `--cream`, `--frost`, `--frost-dim`, `--moon` | Accents and glow. Gold is the house accent |
 | Paper | `--paper`, `--paper-*`, `--sepia`, `--sepia-deep`, `--umber` (the planner's `--ink`) | Light study surfaces (planner pages, notes). Study pages are light mode |
 | Note pastels | `--note-{butter,rose,sage,sky,lilac,blush,peach}` + `--tint-{same}` | Sticky notes and category colour. `--note-*` is the fill, `--tint-*` the readable ink on it |
+| Desk | `--walnut-*`, `--brass*`, `--felt`, `--felt-dark` (round 22: the drawer trays' sage lining) | The Today desk, pegboard frame and the archive drawers |
 | Folders | `--folder-*`, `--glass-{lilac,smoke,mint}-*` | Class folders on the notes shelf |
 | Shadow | `--shadow-1/2/3`, `--edge-light` | Lift: 1 = resting chip, 2 = card/panel, 3 = lifted/dragged. `--edge-light` is the lit top-left rim |
 | Type | `--font-display` (Fraunces), `--font-ui` (Manrope), `--font-hand` (Caveat), `--font-mono` | Display for titles, UI for everything else, hand for notes and the jar |
@@ -70,6 +71,7 @@ are BEM (`.nt-cp__btn--go`). Keep each page's own convention when adding to it.
 | Panel `.panel`, bottom corners `.panel-size` | world.css | per station | `.is-in`, `.is-out`, `panel-over` on `<html>` | Corners hidden on phone |
 | Folder `.nt-folder` | notes.css | glass colour per class | open/closed, back button | |
 | Desk button `.nt-deskbtn`, pager `.nt-pager__btn` | notes.css ~251 | — | `[hidden]` | |
+| Desk drawer `.pl-drawer` | planner.css (round 22) | `[data-kind]` school or life | `.is-open`, `.is-empty`, tray `.is-closing`; front has `aria-expanded` | Tray `.pl-drawer-tray` (z 9) rises over the desk; cards `.pl-drawer-item` rove with arrows, Enter/U unarchives |
 | Full-screen dialog `dialog.pl-full` | planner.css | — | sets `--grow-h: 0px` | Native `<dialog>`, Escape closes |
 
 Disabled states are rare on purpose: the site hides an unavailable control with `visibility: hidden` so the

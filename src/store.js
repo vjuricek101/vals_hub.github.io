@@ -28,6 +28,9 @@ const state = {
   user: { name: 'val', hubName: "val's hub" },
   // immediate tasks — sticky notes (x,y in 0..1 of the board); `line` = the notes-pad line that made it
   tasks: emptySlice.tasks(),
+  // round 22: archived tasks (the desk drawer). Kept out of `tasks` so nothing else sees them, but saved and synced
+  // inside the tasks slice with an `archived` stamp (sliceOut / setTasks below), so the server needs no new slice.
+  archive: [],
   // hard deadlines: { id, title, due (ISO), course (course id | null), kind: hw | lab | exam | admin | other }
   deadlines: emptySlice.deadlines(),
   // time blocks (minutes from midnight) on a local 'YYYY-MM-DD' day. kind deep|class|light|rest|review|blocked|task;
@@ -108,6 +111,20 @@ const actions = {
   removeBlock(bid) { const b = state.blocks.find((x) => x.id === bid); if (!b) return null; state.blocks = state.blocks.filter((x) => x !== b); emit('schedule', state.schedule); return b; },
   // Batched post-it changes (the notes pad): ONE 'tasks' event, then 'task:done' for each first-time completion made by an
   // update (adds never fire it — a line that was already ticked isn't a new win). add[].id is kept if unused (undo).
+  /** round 22: put a task in the desk drawer (padText: its notes-pad line, so unarchiving can write it back) */
+  archiveTask(id, padText) {
+    const t = state.tasks.find((k) => k.id === id); if (!t) return null;
+    const a = { ...t, archived: Date.now(), padText: typeof padText === 'string' ? padText.slice(0, 500) : undefined };
+    state.tasks = state.tasks.filter((k) => k.id !== id); state.archive = [a, ...state.archive.filter((k) => k.id !== id)];
+    emit('tasks', state.tasks); emit('archive', state.archive); return a;
+  },
+  /** round 22: take a task back out of the drawer (patch: fields to change on the way, e.g. a fresh cork spot) */
+  unarchiveTask(id, patch = {}) {
+    const a = state.archive.find((k) => k.id === id); if (!a) return null;
+    const { archived, padText, ...t } = { ...a, ...patch };
+    state.archive = state.archive.filter((k) => k.id !== id); state.tasks = [...state.tasks.filter((k) => k.id !== id), t];
+    emit('tasks', state.tasks); emit('archive', state.archive); return t;
+  },
   applyTaskOps({ add = [], update = [], remove = [] } = {}) {
     const added = [], firsts = [];
     if (remove.length) { const gone = new Set(remove); state.tasks = state.tasks.filter((t) => !gone.has(t.id)); }
@@ -179,7 +196,7 @@ const actions = {
     emit('deadlines', state.deadlines); emit('schedule', state.schedule); return d;
   },
   /** Everything the planner holds, as one JSON-safe object (the export file, minus its wrapper). */
-  snapshot() { return JSON.parse(JSON.stringify(Object.fromEntries(SLICES.map((k) => [k, state[k]])))); },
+  snapshot() { return JSON.parse(JSON.stringify(Object.fromEntries(SLICES.map((k) => [k, sliceOut(k)])))); },
   /** The export file: { app, v, exportedAt, data }. importData() reads the same shape back. */
   exportData() { return { app: EXPORT_APP, v: 1, exportedAt: new Date().toISOString(), data: actions.snapshot() }; },
   /** Replace planner data from an export file. Returns { ok, error?, counts }. Unknown or missing slices are left alone. */
@@ -230,7 +247,7 @@ const withId = (arr) => (Array.isArray(arr) ? arr.filter((x) => isObj(x) && type
 /** Type-check and clean a slice that came from outside this browser (an import file, the sync server).
  *  Returns the cleaned copy, or null when it isn't the right shape at all. Scratch HTML goes through the sanitizer. */
 function cleanSlice(k, v) {
-  if (k === 'tasks') return withId(v)?.map((t) => ({ ...t, text: str(t.text, 500), done: !!t.done, board: t.board === 'life' ? 'life' : undefined, prio: ['high', 'med', 'low'].includes(t.prio) ? t.prio : t.prio === null ? null : undefined, x: Math.min(1, Math.max(0, num(t.x, .4))), y: Math.min(1, Math.max(0, num(t.y, .4))) })) ?? null;
+  if (k === 'tasks') return withId(v)?.map((t) => ({ ...t, text: str(t.text, 500), done: !!t.done, board: t.board === 'life' ? 'life' : undefined, prio: ['high', 'med', 'low'].includes(t.prio) ? t.prio : t.prio === null ? null : undefined, archived: num(t.archived) > 0 ? num(t.archived) : undefined, padText: t.archived && typeof t.padText === 'string' ? str(t.padText, 500) : undefined, x: Math.min(1, Math.max(0, num(t.x, .4))), y: Math.min(1, Math.max(0, num(t.y, .4))) })) ?? null;
   if (k === 'deadlines') return withId(v)?.filter((d) => !Number.isNaN(Date.parse(d.due))).map((d) => ({ ...d, title: str(d.title, 200) || 'untitled', due: new Date(d.due).toISOString(), course: typeof d.course === 'string' ? d.course : null, kind: KINDS.has(d.kind) ? d.kind : 'other' })) ?? null;
   if (k === 'blocks') return withId(v)?.filter((b) => DAY_RE.test(b.day)).map((b) => { const start = Math.min(1425, Math.max(0, num(b.start, 540))); return { ...b, label: str(b.label, 200), start, end: Math.min(1440, Math.max(start + 15, num(b.end, start + 60))), skip: Array.isArray(b.skip) ? b.skip.filter((x) => DAY_RE.test(x)) : undefined }; }) ?? null;
   if (k === 'pad') { const lines = isObj(v) ? withId(v.lines) : null; return lines && { lines: lines.map((l) => ({ ...l, kind: str(l.kind, 20) || 'text', text: str(l.text, 2000) })) }; }
@@ -245,15 +262,18 @@ function cleanSlice(k, v) {
   }
   return null;
 }
-const isEmptySlice = (k) => (k === 'pad' ? !state.pad.lines.some((l) => l.id !== 'p0') : k === 'scratch' ? !state.scratch.notes.length : k === 'links' ? !state.links.items.length : !state[k].length);
+const isEmptySlice = (k) => (k === 'pad' ? !state.pad.lines.some((l) => l.id !== 'p0') : k === 'scratch' ? !state.scratch.notes.length : k === 'links' ? !state.links.items.length : k === 'tasks' ? !state.tasks.length && !state.archive.length : !state[k].length);
+/** round 22: the tasks slice as saved / synced = live tasks + archived ones (each with its `archived` stamp) */
+const sliceOut = (k) => (k === 'tasks' ? [...state.tasks, ...state.archive] : state[k]);
+function setTasks(all) { state.tasks = all.filter((t) => !t.archived); state.archive = all.filter((t) => t.archived); }
 const stamp = (k) => { updated[k] = Math.max(Date.now(), (updated[k] || 0) + 1); return updated[k]; };   // never goes backwards
 /** Swap a whole slice (import, sync). opts.remote = it came from sync, so its change event must not be counted as a
  *  local edit (no echo back to the server). */
 function replaceSlice(k, v, { remote = false } = {}) {
-  state[k] = k === 'pad' && !v.lines.length ? emptySlice.pad() : v;
+  if (k === 'tasks') setTasks(v); else state[k] = k === 'pad' && !v.lines.length ? emptySlice.pad() : v;
   stamp(k);
   applying = remote ? k : null;
-  try { emit(EVENT_OF[k], k === 'blocks' ? state.schedule : state[k]); } finally { applying = null; }
+  try { emit(EVENT_OF[k], k === 'blocks' ? state.schedule : state[k]); if (k === 'tasks') emit('archive', state.archive); } finally { applying = null; }
 }
 let applying = null;   // the slice a remote update is writing right now (its own change event must not count as local)
 
@@ -261,7 +281,7 @@ function load() {
   if (/[?&]fresh\b/.test(location.search)) { localStorage.removeItem(SAVE_KEY); return; }
   const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
   if (saved?.v === 1) {
-    for (const k of SLICES) if (k in saved) { const c = cleanSlice(k, saved[k]); if (c) state[k] = c; }
+    for (const k of SLICES) if (k in saved) { const c = cleanSlice(k, saved[k]); if (c) { if (k === 'tasks') setTasks(c); else state[k] = c; } }
     Object.assign(updated, saved.updated || {});
     if (saved.seq > seq) seq = saved.seq;
     return;
@@ -279,7 +299,7 @@ function load() {
   if (old.seq > seq) seq = old.seq;
   writeNow();   // the legacy key stays put (harmless) so a rollback to the prototype still finds it
 }
-const payload = () => JSON.stringify({ v: 1, seq, updated, ...Object.fromEntries(SLICES.map((k) => [k, state[k]])) });
+const payload = () => JSON.stringify({ v: 1, seq, updated, ...Object.fromEntries(SLICES.map((k) => [k, sliceOut(k)])) });
 function writeNow() { try { localStorage.setItem(SAVE_KEY, payload()); } catch { /* full / private mode: in-memory only */ } }
 try { load(); } catch { /* no storage / bad JSON: start empty */ }
 
@@ -294,7 +314,7 @@ addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); s
 /** For src/sync/: read and write slices with their timestamps, without echoing remote writes back as local edits. */
 export const persistence = {
   updated: () => ({ ...updated }),
-  read: (k) => { const c = JSON.parse(JSON.stringify(state[k])); if (k === 'scratch') delete c.openId; return c; },
+  read: (k) => { const c = JSON.parse(JSON.stringify(sliceOut(k))); if (k === 'scratch') delete c.openId; return c; },
   isEmpty: isEmptySlice,
   /** Write a slice from the sync server. Returns this browser's new stamp for it, or null if the data was unusable. */
   applyRemote(k, v) {
