@@ -7,14 +7,15 @@ import './planner.css';
 import { mountDataPanel } from './planner-data.js';
 import { sanitizeHtml } from '../sanitize.js';
 
-const NOTE_COLORS = ['butter', 'rose', 'sage', 'sky', 'lilac'];
+const NOTE_COLORS = ['sage', 'berry', 'butter', 'sky', 'lilac', 'rose'];
+const NOTE_WEIGHT = { sage: 2, berry: 2 };   // round 16: sage and berry come up twice as often in the mix
 const DAY_START = 7 * 60, DAY_END = 24 * 60, SNAP = 15;
 const AUTO_START = 11 * 60;   // plan all / a to-do clicked into the schedule never lands before 11am (Val's day starts then)
-const TINT = { lavender: 'lilac', sky: 'sky', mint: 'sage' }; // course tint → palette slot
+const TINT = { lavender: 'lilac', sky: 'sky', mint: 'sage', sage: 'sage', berry: 'berry', rose: 'rose' }; // course tint → palette slot
 // categories by keyword (whole words, any case): each has its own note colour and a small word on the post-it.
 // First match wins, so "work on pset" is hw, not work.
 const CATS = [
-  { id: 'hw', color: 'rose', re: /\b(hw\d*|psets?\d*|homework|problem\s*sets?)\b/i },
+  { id: 'hw', color: 'berry', re: /\b(hw\d*|psets?\d*|homework|problem\s*sets?)\b/i },
   { id: 'study', color: 'lilac', re: /\b(study|studying|review|exams?|midterms?|quiz(zes)?)\b/i },
   { id: 'move', color: 'sage', re: /\b(gym|skate|skating|workout|run|running|climb|climbing|swim|swimming|yoga)\b/i },
   { id: 'work', color: 'sky', re: /\b(work|shift|meeting)\b/i },
@@ -597,7 +598,8 @@ export default {
         const n = Object.fromEntries(NOTE_COLORS.map((c) => [c, 0]));
         for (const t of S.tasks) if (!t.done && t.color in n && !gone?.has(t.id)) n[t.color]++;
         for (const c of extra) if (c in n) n[c]++;
-        return NOTE_COLORS.reduce((best, c) => (n[c] < n[best] ? c : best), NOTE_COLORS[0]);
+        const score = (c) => (n[c] + 1) / (NOTE_WEIGHT[c] || 1);   // weighted share: a weight-2 colour gets two turns per round
+        return NOTE_COLORS.reduce((best, c) => (score(c) < score(best) ? c : best), NOTE_COLORS[0]);
       }
       function freeSpot(extra = []) {   // extra: spots already handed out in the same batch
         let best = { x: .4, y: .4 }, bestD = -1;
