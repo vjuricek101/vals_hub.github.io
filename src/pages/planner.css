@@ -30,7 +30,7 @@
 .pl [data-tint="sky"]   { --t: var(--note-sky);   --ti: var(--tint-sky); }
 .pl [data-tint="sage"]  { --t: var(--note-sage);  --ti: var(--tint-sage); }
 .pl [data-tint="rose"]  { --t: var(--note-rose);  --ti: var(--tint-rose); }
-.pl [data-tint="berry"] { --t: var(--note-berry); --ti: var(--tint-berry); }
+.pl [data-tint="blush"], .pl [data-tint="berry"] { --t: var(--note-blush); --ti: var(--tint-blush); }
 .pl [data-tint="butter"]{ --t: var(--note-butter);--ti: var(--tint-butter); }
 
 /* ---------- shared chrome ---------- */
@@ -162,7 +162,7 @@
 .pl-note[data-color="sage"]  { --c: var(--note-sage); }
 .pl-note[data-color="sky"]   { --c: var(--note-sky); }
 .pl-note[data-color="lilac"] { --c: var(--note-lilac); }
-.pl-note[data-color="berry"] { --c: var(--note-berry); }
+.pl-note[data-color="blush"], .pl-note[data-color="berry"] { --c: var(--note-blush); }   /* berry: round 16 notes, shown as blush */
 .pl-note:hover { transform: rotate(calc(var(--tilt, 0deg) * .6)) translate(-1px, -2px); z-index: 3; }
 .pl-note:focus-visible .pl-paper { outline: 2.5px solid var(--lantern); outline-offset: 4px; }
 .pl-note:focus-visible { z-index: 4; }
@@ -266,7 +266,7 @@
 .pl-swatch[data-c="sage"] { background: var(--note-sage); }
 .pl-swatch[data-c="sky"] { background: var(--note-sky); }
 .pl-swatch[data-c="lilac"] { background: var(--note-lilac); }
-.pl-swatch[data-c="berry"] { background: var(--note-berry); }
+.pl-swatch[data-c="blush"] { background: var(--note-blush); }
 .pl-swatch[aria-checked="true"] { border: 2.5px solid var(--ink); transform: scale(1.12); }
 
 /* crumple jar — glass catches the fairy lights */
@@ -292,7 +292,7 @@
 .pl-ball[data-color="sage"] { background-color: var(--note-sage); }
 .pl-ball[data-color="sky"] { background-color: var(--note-sky); }
 .pl-ball[data-color="lilac"] { background-color: var(--note-lilac); }
-.pl-ball[data-color="berry"] { background-color: var(--note-berry); }
+.pl-ball[data-color="blush"], .pl-ball[data-color="berry"] { background-color: var(--note-blush); }
 .pl-jar-label { margin-top: 3px; font-size: 11.5px; letter-spacing: .04em; color: var(--cream); text-shadow: 1px 1px 2px color-mix(in srgb, var(--shade-deep) 80%, transparent); }
 .pl-jar.is-target { transform: scale(1.12); }
 .pl-jar.is-target .pl-jar-glass { border-color: var(--lantern); box-shadow: 0 0 22px color-mix(in srgb, var(--lantern) 55%, transparent), 6px 10px 14px color-mix(in srgb, var(--shade-deep) 40%, transparent); }

@@ -15,7 +15,7 @@ export const TOK = {
   night0: '#060a18', night1: '#0c1430', night2: '#18214a', dusk: '#3b2b5e', duskGlow: '#c79ac4', frost: '#cdd8ec',
   frostDim: '#8e9bb8', lantern: '#f5c46a', ember: '#e88f4a', starlight: '#fff3d2', sepia: '#8a7d72', sepiaDeep: '#3a332f', cream: '#fbe7b5',
 };
-const NOTE = { butter: '#fbe9a6', rose: '#f6c9cf', sage: '#cfe3c4', sky: '#c9dcf2', lilac: '#dcd0f2', berry: '#e8b0c8' };
+const NOTE = { butter: '#fbe9a6', rose: '#f6c9cf', sage: '#cfe3c4', sky: '#c9dcf2', lilac: '#dcd0f2', blush: '#f4cbd9', berry: '#f4cbd9' };
 const HAND = '"Caveat", "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive';
 const UI = '"Manrope", "Avenir Next", "Segoe UI", system-ui, sans-serif';
 const DISPLAY = '"Fraunces", Georgia, "Times New Roman", serif';

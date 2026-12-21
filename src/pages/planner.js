@@ -7,15 +7,15 @@ import './planner.css';
 import { mountDataPanel } from './planner-data.js';
 import { sanitizeHtml } from '../sanitize.js';
 
-const NOTE_COLORS = ['sage', 'berry', 'butter', 'sky', 'lilac', 'rose'];
-const NOTE_WEIGHT = { sage: 2, berry: 2 };   // round 16: sage and berry come up twice as often in the mix
+const NOTE_COLORS = ['sage', 'blush', 'lilac', 'butter', 'sky'];   // rose stays drawable (old notes) but is out of the mix: too close to blush
+const NOTE_WEIGHT = { sage: 2, blush: 2, lilac: 2 };   // round 17: the soft trio comes up twice as often in the mix
 const DAY_START = 7 * 60, DAY_END = 24 * 60, SNAP = 15;
 const AUTO_START = 11 * 60;   // plan all / a to-do clicked into the schedule never lands before 11am (Val's day starts then)
-const TINT = { lavender: 'lilac', sky: 'sky', mint: 'sage', sage: 'sage', berry: 'berry', rose: 'rose' }; // course tint → palette slot
+const TINT = { lavender: 'lilac', sky: 'sky', mint: 'sage', sage: 'sage', blush: 'blush', rose: 'rose' }; // course tint → palette slot
 // categories by keyword (whole words, any case): each has its own note colour and a small word on the post-it.
 // First match wins, so "work on pset" is hw, not work.
 const CATS = [
-  { id: 'hw', color: 'berry', re: /\b(hw\d*|psets?\d*|homework|problem\s*sets?)\b/i },
+  { id: 'hw', color: 'blush', re: /\b(hw\d*|psets?\d*|homework|problem\s*sets?)\b/i },
   { id: 'study', color: 'lilac', re: /\b(study|studying|review|exams?|midterms?|quiz(zes)?)\b/i },
   { id: 'move', color: 'sage', re: /\b(gym|skate|skating|workout|run|running|climb|climbing|swim|swimming|yoga)\b/i },
   { id: 'work', color: 'sky', re: /\b(work|shift|meeting)\b/i },

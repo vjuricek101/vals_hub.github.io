@@ -79,7 +79,7 @@ const FORMULAS = {
 store.state.formulas = { ...FORMULAS, ...SHEETS, ...(store.state.formulas || {}) };
 
 /* ------------------------------------------------------------------ helpers */
-const TONES = ['lavender', 'sky', 'sage', 'peach', 'berry'];
+const TONES = ['lavender', 'sage', 'blush', 'sky'];
 const sheetFor = (cid) => store.state.formulas[cid] || [];
 const courseById = (cid) => store.state.courses.find((c) => c.id === cid);
 

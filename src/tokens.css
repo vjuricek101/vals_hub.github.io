@@ -8,11 +8,11 @@
   --cream: #fbe7b5; --lantern: #f5c46a; --ember: #e88f4a; --starlight: #fff3d2;
   /* sticky notes (warm pastels that read under candlelight) */
   --note-butter: #fbe9a6; --note-rose: #f6c9cf; --note-sage: #cfe3c4; --note-sky: #c9dcf2; --note-lilac: #dcd0f2;
-  --note-berry: #e8b0c8;   /* round 16: berry, a deeper raspberry than rose */
+  --note-blush: #f4cbd9;   /* round 17: soft blush (cooler than rose, which left the mix) */
   /* light-mode paper for notes + formula sheets (study-guide-style) */
   --paper: #FBFBFD; --paper-ink: #1D1D1F; --paper-accent: #4A7BD0; --paper-warn: #C2412D;
   --paper-lavender: #E6E0FA; --paper-sky: #DCEBFA; --paper-mint: #D9F2E6; --paper-peach: #FDE5D6; --paper-rose: #F9DDE6;
-  --paper-sage: #E3ECDA; --paper-berry: #F4DAE6;
+  --paper-sage: #E3ECDA; --paper-blush: #F9E1E8;
   /* light convention: key = cool moonlight upper-left, fill = warm lamp lower-right */
   --light-key: rgba(205, 216, 236, .55);
   --light-fill: rgba(245, 196, 106, .35);
@@ -65,7 +65,7 @@
   --pin-red: #c4553f; --pin-light: #ffd9cf; --pin-dark: #7d2c1f; --today-ink: #8a2f1f; --error-ink: #9c3a26;
   --error-on-dark: #f3a98a; --highlight-bg: #fbe3b8;
   /* planner tints and deadline kinds */
-  --tint-rose: #a8473a; --tint-lilac: #5f4b9c; --tint-sky: #33609b; --tint-sage: #46753c; --tint-butter: #85660f; --tint-berry: #8c3460;
+  --tint-rose: #a8473a; --tint-lilac: #5f4b9c; --tint-sky: #33609b; --tint-sage: #46753c; --tint-butter: #85660f; --tint-blush: #9a4562;
   --kind-exam: #b5523a; --kind-exam-bg: #fbd9c4; --kind-exam-ink: #6e2414; --kind-exam-row: #fde6d6;
   --kind-exam-on: #fff6ea; --kind-lab-bg: #dfeedd; --kind-lab-ink: #355d2c; --kind-hw-bg: #e3ebf7;
   --kind-hw-ink: #2d5487; --kind-admin-bg: #f5e0d8; --kind-admin-ink: #8a3b2c; --block-class: #e5adb6;
@@ -81,8 +81,9 @@
   --paper-back-hover: #cfe2f7; --therefore-edge: #e9a27a; --therefore-arrow: #8a4a26; --trap-bg: #fdecea;
   /* notes: glass folders */
   /* folder glass per class (round 15): deeper than the paper pastels so the colour holds over the white files */
-  --folder-lavender: #6b58b8; --folder-sky: #3f73b8; --folder-mint: #3f8f72; --folder-peach: #c9733f; --folder-rose: #b85a7a;
-  --folder-sage: #5d8a5a; --folder-berry: #94386a;   /* round 16: more sage and berry on the shelf */
+  --folder-lavender: #b3a6e0; --folder-sky: #3f73b8; --folder-mint: #3f8f72; --folder-peach: #c9733f; --folder-rose: #b85a7a;
+  /* round 17: pastel glass, lavender · sage · blush (the label's smoked pane keeps the light type readable) */
+  --folder-sage: #a3bf9b; --folder-blush: #e3adc0;
   --glass-lilac-hi: #f0ecff; --glass-lilac: #c4b8f0; --glass-lilac-back: #7868b4; --glass-lilac-tint: #d6ccf6;
   --glass-lilac-rim: #ece6ff; --glass-lilac-open: #463a78; --glass-smoke-hi: #5c6484; --glass-smoke: #121422;
   --glass-smoke-back: #3c425c; --glass-smoke-back-2: #10121e; --glass-smoke-open: #464e6a;

@@ -36,11 +36,11 @@ const state = {
   get schedule() { const k = dayKey(now()); return this.blocks.filter((b) => occursOn(b, k)); },
   courses: [
     { id: 'cs217', code: 'CS 217', title: 'ML Accelerators', glass: 'fluted', tint: 'lavender', page: 'classes/cs217/html/cs217_coursepage.html' },
-    { id: 'ee180', code: 'EE 180', title: 'Digital Systems', glass: 'fluted', tint: 'sky', page: 'classes/ee180/html/ee180_coursepage.html' },
-    { id: 'ee292a', code: 'EE 292A', title: 'Digital Design Flow', glass: 'fluted', tint: 'sage', page: 'classes/ee292a/html/ee292a_coursepage.html' },
-    { id: 'ee272', code: 'EE 272', title: 'Accelerator Design', glass: 'fluted', tint: 'berry', page: 'classes/ee272/html/ee272_coursepage.html' },
-    { id: 'physics41', code: 'PHYS 41', title: 'Mechanics', glass: 'fluted', tint: 'sage', page: 'classes/physics41/html/ph41_coursepage.html' },
-    { id: 'ee102a', code: 'EE 102A', title: 'Signals & Systems', glass: 'fluted', tint: 'berry', page: 'classes/ee102a/html/ee102a_coursepage.html' },
+    { id: 'ee180', code: 'EE 180', title: 'Digital Systems', glass: 'fluted', tint: 'sage', page: 'classes/ee180/html/ee180_coursepage.html' },
+    { id: 'ee292a', code: 'EE 292A', title: 'Digital Design Flow', glass: 'fluted', tint: 'blush', page: 'classes/ee292a/html/ee292a_coursepage.html' },
+    { id: 'ee272', code: 'EE 272', title: 'Accelerator Design', glass: 'fluted', tint: 'sage', page: 'classes/ee272/html/ee272_coursepage.html' },
+    { id: 'physics41', code: 'PHYS 41', title: 'Mechanics', glass: 'fluted', tint: 'blush', page: 'classes/physics41/html/ph41_coursepage.html' },
+    { id: 'ee102a', code: 'EE 102A', title: 'Signals & Systems', glass: 'fluted', tint: 'lavender', page: 'classes/ee102a/html/ee102a_coursepage.html' },
   ],
   notes: [],      // notes desk fills: { id, course, title, updated, blocks:[{type,text}] }
   formulas: {},   // notes desk fills: { [courseId]: [{ tag, title, chips, rows:[{name, formula, intuition, application, example, warn}] }] }

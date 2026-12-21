@@ -78,7 +78,7 @@
 .nt-folder[data-tint="peach"] { --tint: var(--folder-peach); }
 .nt-folder[data-tint="rose"] { --tint: var(--folder-rose); }
 .nt-folder[data-tint="sage"] { --tint: var(--folder-sage); }
-.nt-folder[data-tint="berry"] { --tint: var(--folder-berry); }
+.nt-folder[data-tint="blush"] { --tint: var(--folder-blush); }
 .nt-folder[data-tint] {
   --back-bg: linear-gradient(165deg, color-mix(in srgb, var(--tint) 55%, transparent), color-mix(in srgb, var(--tint) 30%, transparent) 70%);
   --glass-bg:
@@ -182,7 +182,7 @@
   /* clear glass: a lighter pane over the tinted flap, lit along its top edge */
   background:
     linear-gradient(150deg, color-mix(in srgb, var(--white) 22%, transparent), transparent 55%),
-    color-mix(in srgb, var(--night-0) 26%, transparent);   /* a pane of smoked glass on the coloured flap */
+    color-mix(in srgb, var(--night-0) 40%, transparent);   /* a pane of smoked glass on the coloured flap (darker since the glass went pastel) */
   border: 1px solid color-mix(in srgb, var(--white) 30%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--white) 55%, transparent), 0 6px 18px color-mix(in srgb, var(--shade) 30%, transparent);
   color: var(--starlight); text-align: left;
@@ -335,7 +335,7 @@
 .nt-chip[data-tone="peach"] { background: var(--paper-peach); }
 .nt-chip[data-tone="rose"] { background: var(--paper-rose); }
 .nt-chip[data-tone="sage"] { background: var(--paper-sage); }
-.nt-chip[data-tone="berry"] { background: var(--paper-berry); }
+.nt-chip[data-tone="blush"] { background: var(--paper-blush); }
 
 .nt-paper__foot { margin-top: 22px; padding-top: 4px; border-top: 1px dashed var(--nt-rule); font-size: 13px; color: var(--nt-muted); }
 .nt-paper__foot code { font-family: var(--font-mono); font-size: 12.5px; color: var(--nt-ink); background: var(--paper-code); padding: 1px 6px; border-radius: 4px; word-break: break-all; }
@@ -377,7 +377,7 @@
 .nt-fblock[data-tone="peach"] { --band: var(--paper-peach); }
 .nt-fblock[data-tone="rose"] { --band: var(--paper-rose); }
 .nt-fblock[data-tone="sage"] { --band: var(--paper-sage); }
-.nt-fblock[data-tone="berry"] { --band: var(--paper-berry); }
+.nt-fblock[data-tone="blush"] { --band: var(--paper-blush); }
 .nt-fblock__band { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--band); border-bottom: 1.5px solid var(--paper-rule); }
 .nt-fblock__tag { font: 800 12px/1 var(--font-ui); letter-spacing: .08em; padding: 5px 8px; border-radius: 6px; background: color-mix(in srgb, var(--white) 75%, transparent); color: var(--nt-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--paper-ink) 15%, transparent); }
 .nt-fblock__title { margin: 0; flex: 1; font: 700 17px/1.25 var(--font-ui); color: var(--nt-ink); }
