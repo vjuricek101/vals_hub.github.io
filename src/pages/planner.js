@@ -9,13 +9,14 @@ import { sanitizeHtml } from '../sanitize.js';
 
 const NOTE_COLORS = ['butter', 'rose', 'sage', 'sky', 'lilac'];
 const DAY_START = 7 * 60, DAY_END = 24 * 60, SNAP = 15;
+const AUTO_START = 11 * 60;   // plan all / a to-do clicked into the schedule never lands before 11am (Val's day starts then)
 const TINT = { lavender: 'lilac', sky: 'sky', mint: 'sage' }; // course tint → palette slot
 // categories by keyword (whole words, any case): each has its own note colour and a small word on the post-it.
 // First match wins, so "work on pset" is hw, not work.
 const CATS = [
   { id: 'hw', color: 'rose', re: /\b(hw\d*|psets?\d*|homework|problem\s*sets?)\b/i },
   { id: 'study', color: 'lilac', re: /\b(study|studying|review|exams?|midterms?|quiz(zes)?)\b/i },
-  { id: 'move', color: 'sage', re: /\b(gym|skate|skating|workout|climb|climbing|swim|swimming|yoga)\b/i },
+  { id: 'move', color: 'sage', re: /\b(gym|skate|skating|workout|run|running|climb|climbing|swim|swimming|yoga)\b/i },
   { id: 'work', color: 'sky', re: /\b(work|shift|meeting)\b/i },
 ];
 const catOf = (text) => CATS.find((c) => c.re.test(text || '')) || null;
@@ -913,10 +914,10 @@ export default {
     const blockTint = (b) => (b.taskId ? taskOf(b.taskId)?.color || 'butter' : b.deadlineId ? tintOf(deadlineOf(b.deadlineId)?.course) : null);
     const isFree = (day, s, e, skip) => !blocksOn(day).some((b) => b.id !== skip && b.start < e && s < b.end);
     // the first free stretch of `dur` minutes from now (today) or the start of the day — blocked time counts as taken
-    function nextFree(dur, from = todayKey()) {
+    function nextFree(dur, from = todayKey(), earliest = DAY_START) {
       for (let i = 0; i < 7; i++) {
         const day = addDays(from, i);
-        let s = day === todayKey() ? Math.ceil(Math.max(DAY_START, nowMin()) / SNAP) * SNAP : DAY_START;
+        let s = day === todayKey() ? Math.ceil(Math.max(earliest, nowMin()) / SNAP) * SNAP : earliest;
         for (; s + dur <= DAY_END; s += SNAP) if (isFree(day, s, s + dur)) return { day, start: s, end: s + dur };
       }
       return null;
@@ -976,7 +977,7 @@ export default {
       const ek = (bid, day) => `${bid}@${day}`;
 
       const helpId = `pl-tg-help-${uid}`, gridHelpId = `pl-tg-ghelp-${uid}`;
-      const help = h('p', { class: 'pl-sr', id: helpId, text: `Arrow keys move the block by 15 minutes${fixedDay ? '' : ', left and right by a day'}. Shift with up or down changes its length. Delete removes it. Space checks off a to-do. R repeats it weekly. F2 renames. Enter keeps, Escape puts it back.` });
+      const help = h('p', { class: 'pl-sr', id: helpId, text: `Arrow keys move the block by 15 minutes${fixedDay ? '' : ', left and right by a day'}. Shift with up or down changes its length. Delete removes it. N moves it to the next day. Space checks off a to-do. R repeats it weekly. F2 renames. Enter keeps, Escape puts it back.` });
       const gridHelp = h('p', { class: 'pl-sr', id: gridHelpId, text: `Arrow keys pick a time${fixedDay ? '' : ' and day'}. Enter adds a block there.` });
       const range = h('h3', { class: 'pl-tg-range' });
       const prevBtn = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Previous week', title: 'Previous week', text: '‹', onclick: () => shiftWeek(-1) });
@@ -1044,12 +1045,14 @@ export default {
         const check = h('button', { class: 'pl-tb-check pl-tb-tool', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: 'Done' });
         const rep = h('button', { class: 'pl-tb-rep pl-tb-tool', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: 'Repeat weekly', text: '↻' });
         const del = h('button', { class: 'pl-tb-del pl-tb-tool', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: 'Delete', text: '×' });
+        const nxt = h('button', { class: 'pl-tb-next pl-tb-tool', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: 'Move to the next day', text: '→' });
         const n = h('div', { class: 'pl-tb', tabindex: '0', role: 'button', 'aria-roledescription': 'movable block', 'aria-describedby': helpId, 'data-id': b.id },
-          check, h('span', { class: 'pl-tb-label' }), h('span', { class: 'pl-tb-time' }), h('span', { class: 'pl-tb-tools' }, rep, del),
+          check, h('span', { class: 'pl-tb-label' }), h('span', { class: 'pl-tb-time' }), h('span', { class: 'pl-tb-tools' }, nxt, rep, del),
           h('span', { class: 'pl-tb-grip', 'aria-hidden': 'true' }));
         check.addEventListener('click', () => toggleDone(b.id));
         rep.addEventListener('click', () => toggleRepeat(b.id));
         del.addEventListener('click', () => deleteAt(b.id, n.dataset.day || dayOf(b)));
+        nxt.addEventListener('click', () => nextDay(b.id, n.dataset.day || dayOf(b)));
         n.addEventListener('pointerdown', (e) => { if (e.target.closest('.pl-tb-tool, .pl-tb-input, .pl-tb-ask')) return; onDown(e, b.id, e.target.closest('.pl-tb-grip') ? 'resize' : 'move'); });
         n.addEventListener('dblclick', (e) => { const x = blockById(b.id); if (x && !x.taskId && !x.deadlineId && !e.target.closest('.pl-tb-tool, .pl-tb-ask')) startLabel(b.id, false); });
         n.addEventListener('keydown', (e) => onKey(e, b.id));
@@ -1072,6 +1075,7 @@ export default {
         if (labelEdit?.bid !== b.id) n.querySelector('.pl-tb-label').textContent = lbl;
         n.querySelector('.pl-tb-time').textContent = fmtRange(b.start, b.end);
         n.querySelector('.pl-tb-rep').setAttribute('aria-pressed', String(b.repeat === 'weekly'));
+        n.querySelector('.pl-tb-next').hidden = b.repeat === 'weekly';   // a weekly block moves as a series (drag / arrows)
         n.setAttribute('aria-label', [lbl, b.kind === 'blocked' ? 'blocked' : '', done ? 'done' : '', b.repeat === 'weekly' ? 'every week' : '', dayLong(day), fmtRange(b.start, b.end)].filter(Boolean).join(', '));
         n.title = `${lbl} · ${fmtRange(b.start, b.end)}`;
       }
@@ -1206,6 +1210,15 @@ export default {
         const a = ask; if (!a) return; ask = null;
         a.box.remove(); a.n.classList.remove('is-asking');
         if (refocus && a.n.isConnected) a.n.focus({ preventScroll: true });
+      }
+      // → / N: same time on the next day; the view stays where it is (undo in the status line)
+      function nextDay(bid, view) {
+        const b = blockById(bid); if (!b || b.repeat === 'weekly') return;
+        const from = placement(b);
+        if (kb?.id === bid) kb.base = from;
+        commit(bid, from, { ...from, day: addDays(from.day, 1) }, 'next', view);
+        const n = elFor(bid);   // still on screen (the week view): keep it focused; else undo, so the keyboard isn't stranded
+        (n?.isConnected ? n : undoBtn).focus({ preventScroll: true });
       }
       function deleteAt(bid, day) {
         const b = blockById(bid); if (!b) return;
@@ -1567,6 +1580,7 @@ export default {
           const dd = e.key === 'ArrowLeft' ? -1 : 1;
           to = { ...cur, day: addDays(cur.day, dd) }; view = addDays(occ, dd);
         } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteAt(id, occ); return; }
+        else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); nextDay(id, occ); return; }
         else if (e.key === 'F2') { if (!b.taskId && !b.deadlineId) { e.preventDefault(); startLabel(id, false); } return; }
         else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); toggleRepeat(id); return; }
         else if (e.key === ' ' && b.kind === 'task') { e.preventDefault(); toggleDone(id); return; }
@@ -1612,7 +1626,7 @@ export default {
       const api = {
         el, render, dragIn,
         placeNext(item) {   // tray chip click / Enter: the next free stretch from now (or from the shown day)
-          const slot = nextFree(item.est, fixedDay ? shownDay() : todayKey());
+          const slot = nextFree(item.est, fixedDay ? shownDay() : todayKey(), AUTO_START);
           if (!slot) { setStatus('no free time this week', null); announce('No free time in the next seven days.'); return null; }
           const b = addBlock(blockFromItem(item, slot.day, slot.start), 'scheduled');
           const n = elFor(b.id); if (n) keepInView(n);
@@ -1624,7 +1638,7 @@ export default {
           const from = fixedDay ? shownDay() : todayKey(), ids = [];
           let left = 0;
           for (const it of items) {
-            const slot = nextFree(it.est, from);
+            const slot = nextFree(it.est, from, AUTO_START);
             if (!slot) { left++; continue; }
             ids.push(store.actions.addBlock(blockFromItem(it, slot.day, slot.start)).id);
           }
@@ -1827,10 +1841,6 @@ export default {
     // =====================================================================
     function buildSched() {
       const status = h('p', { class: 'pl-sched-status' });
-      const focusBtn = h('button', { class: 'pl-btn pl-btn-gold pl-focus-start', type: 'button', onclick: () => { const b = focusBlock(); store.actions.startFocus(25, b ? blockLabel(b) : 'focus'); stopBtn.focus(); } });
-      const stopBtn = h('button', { class: 'pl-btn pl-focus-stop', type: 'button', text: 'stop', 'aria-label': 'Stop focus', onclick: () => { store.actions.stopFocus(); focusBtn.focus(); } });
-      const focusState = h('span', { class: 'pl-focus-state', 'aria-live': 'polite' });
-      const focusRow = h('div', { class: 'pl-focus' }, focusBtn, stopBtn, focusState);
       const trayList = h('ul', { class: 'pl-tray-list', 'aria-labelledby': 'pl-tray-h' });
       const trayEmpty = h('p', { class: 'pl-tray-empty', text: 'none' });
       const planAll = h('button', { class: 'pl-btn pl-btn-gold pl-plan-all', type: 'button', text: 'plan all',
@@ -1849,24 +1859,16 @@ export default {
       const sec = h('section', { class: 'pl-view pl-sched', 'data-sub': 'schedule', 'aria-label': 'Schedule' },
         viewHead('schedule'),
         h('div', { class: 'pl-sched-cols' },
-          h('div', { class: 'pl-wood pl-day-panel' }, h('div', { class: 'pl-sched-top' }, h('div', { class: 'pl-sched-date' }, prevDay, dateH, nextDay, backToday), status), focusRow, day.el),
+          h('div', { class: 'pl-wood pl-day-panel' }, h('div', { class: 'pl-sched-top' }, h('div', { class: 'pl-sched-date' }, prevDay, dateH, nextDay, backToday), status), day.el),
           tray));
 
       const sorted = () => [...S.schedule].sort((a, b) => a.start - b.start);
       const focusBlock = () => { const m = nowMin(), items = sorted().filter((b) => b.kind !== 'blocked'); return items.find((b) => m >= b.start && m < b.end) || items.find((b) => b.start > m) || null; };
-      function renderFocus() {
-        const f = S.focus, b = focusBlock();
-        focusBtn.hidden = !!f; stopBtn.hidden = !f;
-        focusBtn.textContent = `focus 25 min${b ? ` · ${blockLabel(b)}` : ''}`;
-        focusBtn.setAttribute('aria-label', `Start a 25 minute focus session${b ? ` on ${blockLabel(b)}` : ''}`);
-        if (f) { const end = new Date(f.startedAt + f.minutes * 6e4); focusState.textContent = `focusing · ${f.label} · until ${fmtClock(end.getHours() * 60 + end.getMinutes())}`; }
-        else focusState.textContent = '';
-      }
       function renderStatus() {
         const m = nowMin(), items = sorted(), off = day.dayOffset();
         const cur = items.find((b) => m >= b.start && m < b.end), nxt = items.find((b) => b.start > m);
         const label = dateLabel(); if (dateH.textContent !== label) dateH.textContent = label;
-        prevDay.disabled = off === 0; backToday.hidden = off === 0; focusRow.hidden = off !== 0;
+        prevDay.disabled = off === 0; backToday.hidden = off === 0;
         if (off !== 0) {   // a later day: how full it is, not "now"
           const n = blocksOn(day.day()).filter((b) => b.kind !== 'blocked').length, txt = n ? `${n} planned` : 'nothing planned yet';
           if (status.textContent !== txt) status.textContent = txt;
@@ -1874,7 +1876,6 @@ export default {
         }
         const txt = cur ? `now · ${blockLabel(cur)} · until ${fmtClock(cur.end)}` : nxt ? `free until ${fmtClock(nxt.start)}` : 'free';
         if (status.textContent !== txt) status.textContent = txt;
-        renderFocus();
       }
       function placeItem(it, i) {
         const b = day.placeNext(it);
@@ -1902,7 +1903,7 @@ export default {
         planAll.setAttribute('aria-label', `Plan all ${items.length} to-do${items.length === 1 ? '' : 's'} on ${day.dayOffset() ? dateLabel().split(' · ')[0] : 'today'}, due soonest and priority first`);
       }
       renderStatus(); renderTray();
-      cleanups.push(store.on('schedule', () => { renderStatus(); renderTray(); }), store.on('tasks', renderTray), store.on('focus', renderFocus));
+      cleanups.push(store.on('schedule', () => { renderStatus(); renderTray(); }), store.on('tasks', renderTray));
       return { sec, shown: day.shown, tick() { renderStatus(); renderTray(); day.render(); }, course: () => focusBlock()?.course ?? null };
     }
 

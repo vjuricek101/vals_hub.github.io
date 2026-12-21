@@ -664,9 +664,6 @@
 }
 
 /* ---------- focus timer (schedule) ---------- */
-.pl-focus { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: -8px 0 16px; }
-.pl-focus-start { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pl-focus-state { font-size: 13.5px; color: var(--cream); }
 
 /* ---------- touch: ≥ 44px hit areas without changing what you see (invisible ::before pads) ---------- */
 @media (max-width: 640px), (pointer: coarse) {
