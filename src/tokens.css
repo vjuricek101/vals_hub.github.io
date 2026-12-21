@@ -24,7 +24,64 @@
   --font-ui: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
   /* motion */
-  --ease-camera: cubic-bezier(.65, 0, .25, 1);
-  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --ease: ease;                                /* colour, opacity, small state changes */
+  --ease-out: cubic-bezier(.2, .7, .2, 1);     /* things moving into place */
+  --ease-camera: cubic-bezier(.65, 0, .25, 1); /* camera and big moves */
+  --spring: cubic-bezier(.34, 1.56, .64, 1);   /* playful arrivals: folders, notes, buttons */
+  /* durations: one scale for every transition and animation */
+  --dur-fast: .15s;    /* hover, colour, focus */
+  --dur-base: .25s;    /* state changes, small moves */
+  --dur-slow: .45s;    /* panels, sliding into place */
+  --dur-gentle: .65s;  /* springy arrivals, fans */
+  --dur-scene: 1s;     /* scene fades and camera-paced moves */
+  /* ---- page palettes (workstream 4: moved here from the page stylesheets, exact values) ---- */
+  /* base */
+  --white: #ffffff; --black: #000000;
+  /* room and night (extra shades) */
+  --night-glass: #0e142e; --night-veil: #0c1024; --night-head: #0a0e20; --night-tab: #0e1228;
+  /* warm darks: ink, shadow, wood */
+  --umber: #2b211c; --shade: #1e1008; --shade-deep: #140a06; --shade-tray: #100906; --shade-tray-edge: #0a0503;
+  --backdrop: #0a0604; --planner-plate: #1e1410; --plate-deep: #18100d; --fullscreen: #201713; --wood-blocked: #180f0b;
+  --glass-text-shadow: #0a0814;
+  /* warm lights: glow, highlight */
+  --glow-paper: #fffaeb; --glow-rim: #ffeccd; --glow-cream: #fffcf0; --glow-glass: #fff8e8; --glow-glint: #fff6e1;
+  --glow-wood: #ffdcb4; --glow-lamp: #f5b464; --glow-ember: #f5aa5a; --glow-tool: #fffcf4;
+  /* materials: cork, paper, wood, jar */
+  --cork-edge: #462f22; --cork-light: #966846; --cork-dark: #704c34; --paper-shadow: #5a3214; --paper-burn: #6e3c19;
+  --tape: #78501e; --curl-shade: #78461e; --check-shadow: #3c1e0a; --block-shade: #783c14; --block-shadow: #50280f;
+  --wood-mid: #563c2e; --wood-dark: #3a2820; --wood-head: #3d2b22; --jar-lid-light: #b98a5a; --jar-lid-dark: #7a5438;
+  --spark: #fffbe8; --search-tint: #766c60;
+  /* planner paper and ink */
+  --planner-ink-2: #5a4a3f; --planner-cream-2: #e6d3b6; --paper-warm: #fbf2df; --paper-card: #fff8ea;
+  --paper-pick: #fffaf0; --pad-paper: #fdf8ee; --pad-ink: #1f1a16; --pad-heading: #5d4f43; --pad-caret: #c98a1a;
+  --pad-bullet: #8a7d70; --pad-check-ring: #b6aa9c; --pad-done: #9f958a; --pad-check-fill: #e0a63a;
+  --pad-status: #6f6357; --note-done: #5c4b40; --day-out: #7a685b; --field-placeholder: #8a776a; --field-bg: #fffdf6;
+  --field-placeholder-2: #9c9084; --block-time: #4a3a30; --block-blocked: #e8e1d5; --block-blocked-ink: #4a3f36;
+  /* planner accents: gold, ember, red */
+  --gold-top: #ffe0a0; --gold-bottom: #e2a64e; --gold-hover-top: #ffe8b4; --gold-hover-mid: #f8cf7e;
+  --gold-hover-bottom: #e8ae58; --amber-focus: #c27a2c; --amber-pin: #a8721e; --block-deep: #e7a35c;
+  --pin-red: #c4553f; --pin-light: #ffd9cf; --pin-dark: #7d2c1f; --today-ink: #8a2f1f; --error-ink: #9c3a26;
+  --error-on-dark: #f3a98a; --highlight-bg: #fbe3b8;
+  /* planner tints and deadline kinds */
+  --tint-rose: #a8473a; --tint-lilac: #5f4b9c; --tint-sky: #33609b; --tint-sage: #46753c; --tint-butter: #85660f;
+  --kind-exam: #b5523a; --kind-exam-bg: #fbd9c4; --kind-exam-ink: #6e2414; --kind-exam-row: #fde6d6;
+  --kind-exam-on: #fff6ea; --kind-lab-bg: #dfeedd; --kind-lab-ink: #355d2c; --kind-hw-bg: #e3ebf7;
+  --kind-hw-ink: #2d5487; --kind-admin-bg: #f5e0d8; --kind-admin-ink: #8a3b2c; --block-class: #e5adb6;
+  --block-light: #f0d68f; --block-rest: #bccca4; --block-review: #c9b2de;
+  /* scratchpad */
+  --scratch-accent: #e3ad35; --scratch-accent-ink: #a87412; --scratch-ink: #1c1a17; --scratch-dim: #86817a;
+  --scratch-paper: #fcfaf5; --scratch-side: #f4f0e8; --scratch-check-ring: #bdb6ad; --scratch-muted: #6c665f;
+  /* notes: light paper greys and blues */
+  --paper-ink-2: #3a3a40; --paper-muted: #55555b; --paper-accent-ink: #3a66b5; --paper-accent-deep: #2f5aa6;
+  --paper-rule: #d9d9e0; --paper-rule-2: #e4e4ea; --paper-rule-3: #eeeef2; --paper-band: #f4f4f7;
+  --paper-code: #f0f0f4; --paper-row-hover: #f7f8fc; --paper-file: #f3eee6; --paper-file-sheet: #eef2f8;
+  --paper-filecard: #f4efe7; --paper-filecard-sheet: #e9f0fa; --paper-filecard-page: #eaf1fb;
+  --paper-back-hover: #cfe2f7; --therefore-edge: #e9a27a; --therefore-arrow: #8a4a26; --trap-bg: #fdecea;
+  /* notes: glass folders */
+  --glass-lilac-hi: #f0ecff; --glass-lilac: #c4b8f0; --glass-lilac-back: #7868b4; --glass-lilac-tint: #d6ccf6;
+  --glass-lilac-rim: #ece6ff; --glass-lilac-open: #463a78; --glass-smoke-hi: #5c6484; --glass-smoke: #121422;
+  --glass-smoke-back: #3c425c; --glass-smoke-back-2: #10121e; --glass-smoke-open: #464e6a;
+  --glass-smoke-open-2: #0e101c; --glass-mint-deep: #0a281e; --glass-mint: #96cdb4; --glass-mint-back: #508c74;
+  --glass-mint-tint: #c8ecdc; --glass-mint-rim: #e2f8ee; --glass-mint-open: #001e14; --glass-mint-open-2: #1e463c;
 }
 @media (prefers-reduced-motion: reduce) { :root { --spring: ease; } }

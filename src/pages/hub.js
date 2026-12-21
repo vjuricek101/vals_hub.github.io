@@ -54,7 +54,7 @@ export default {
       if (!all.length) {
         html = `<a class="due due--empty" href="#planner/calendar"><span class="due-k">next deadline</span><span class="due-cd due-cd--word"><b>none yet</b></span><span class="due-v">add your first deadline →</span></a>`;
       } else if (!pick) {
-        html = `<a class="due" href="#planner/calendar"><span class="due-k">next deadline</span><span class="due-cd due-cd--word"><b>none</b></span><span class="due-v">nothing due, enjoy it</span></a>`;
+        html = `<a class="due due--none" href="#planner/calendar"><span class="due-k">next deadline</span><span class="due-cd due-cd--word"><b>none</b></span><span class="due-v">nothing due, enjoy it</span></a>`;
       } else {
         const { d, at: due } = pick, isLate = pick === late;
         const when = whenText(due, now);

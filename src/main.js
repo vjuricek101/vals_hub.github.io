@@ -11,6 +11,15 @@ import hubPage from './pages/hub.js';
 import { bootSync } from './sync/index.js';
 
 bootSync();   // signed-in browsers start syncing now; everyone else never loads the sync client
+// after a new deploy, an open tab may ask for page chunks that no longer exist: reload once to pick up the new build.
+// Only page chunks (ice, sync and the path tracer have their own fallbacks). The flag is cleared only once a page
+// chunk loads, so a connection that keeps failing gets the retry card, never a reload loop.
+const RELOADED = 'hub.v1.reloaded';
+addEventListener('vite:preloadError', (e) => {
+  if (!/\/(planner|notes)-[\w-]+\.(js|css)\b/.test(String(e.payload?.message || e.payload || ''))) return;
+  try { if (sessionStorage.getItem(RELOADED)) return; sessionStorage.setItem(RELOADED, '1'); } catch { return; }
+  e.preventDefault(); location.reload();
+});
 const reducedMotion = prefersReducedMotion();
 if (reducedMotion) document.documentElement.classList.add('reduced-motion');
 const params = new URLSearchParams(location.search);
@@ -76,9 +85,11 @@ function loadPage(id) {
     pageCache.set(id, (async () => {
       try {
         const mod = await PAGE_MODULES[id]();
+        try { sessionStorage.removeItem(RELOADED); } catch { /* private mode */ }
         return mod.default;
       } catch (e) {
-        console.warn(`[world] pages/${id}.js not ready — showing a placeholder.`, e?.message || e);
+        console.warn(`[world] pages/${id}.js didn't load — showing a retry card.`, e?.message || e);
+        pageCache.delete(id);   // a later visit tries again
         return placeholderPage(id);
       }
     })());
@@ -90,7 +101,9 @@ function placeholderPage(id) {
   return {
     id, subs: n.subs, label: n.label, subLabels: n.subLabels || {},
     mount(el, ctx) {
-      el.innerHTML = `<div class="placeholder glass"><p class="eyebrow">${n.label.toLowerCase()}</p><h2 data-heading tabindex="-1"></h2><p>not built yet</p></div>`;
+      el.innerHTML = `<div class="placeholder glass"><p class="eyebrow">${n.label.toLowerCase()}</p><h2 data-heading tabindex="-1"></h2>
+        <p>This part didn’t load. Check your connection, then try again.</p><button type="button" class="placeholder-retry">reload</button></div>`;
+      el.querySelector('.placeholder-retry').addEventListener('click', () => location.reload());
       const h = el.querySelector('h2');
       const set = (sub) => { h.textContent = (n.subLabels?.[sub] || n.label).toLowerCase(); };
       set(ctx.sub);
@@ -244,7 +257,7 @@ function morphOut(el, to, done) {
       el.style.transform = `translate(${to.left - r.left}px, ${to.top - r.top}px) scale(${Math.max(.08, to.width / r.width)}, ${Math.max(.08, to.height / r.height)})`;
     }
   }
-  setTimeout(done, reducedMotion ? 220 : 320);   // round 7: matches the .3s fold-out (was 900)
+  setTimeout(done, reducedMotion ? 270 : 320);   // a little longer than the fold-out / reduced-motion fade (--dur-base, .25s)
 }
 
 async function route() {

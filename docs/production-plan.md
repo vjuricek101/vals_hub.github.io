@@ -54,12 +54,12 @@ The prototype is kept as the local tag `prototype-final` (pushed only with Val's
 - [x] Study-page rules hold: the formula sheets are light, table-style (Formula / Rule · Intuition · Application · Example / Check), one block at a time, with the indented ↳ therefore. The six synced course pages are light (#FBFBFD) with concept maps; they are edited in `classes/`, not here.
 
 ### 4. UI polish
-- [ ] Hub: name ↔ pill baseline, scrim over bright areas, deadline link hover and focus.
-- [ ] Nav pill: active and current states, the phone sub-page strip, 44 px targets.
-- [ ] Planner: tab transitions, ← / → wrap, type-to-write; arrows never fire inside inputs, the calendar grid, blocks or lists.
-- [ ] Notes: folder hover and open, tidy and drag, the course page ⇄ formula sheet switch.
-- [ ] Pond: entry transition into the room.
-- [ ] Everywhere: colours from tokens only, one easing and duration scale, loading, empty and error states, favicon and app icon, OG image, 404 page.
+- [x] Hub: name and pill line up (2 px apart), scrim behind the deadline, hover and focus on every deadline state (the "nothing due" state got one).
+- [x] Nav pill: active and current states, the phone sub-page strip; touch targets are 44 px or taller.
+- [x] Planner: ← / → wrap, type-to-write, and no tab switching inside inputs, the week grid or the pad (checked by keyboard).
+- [x] Notes: folder hover and open, tidy and drag, the course page ⇄ formula sheet switch (checked; the tidy timer now matches its transition).
+- [x] Pond: entry into the room works and lands on the hub. Refining the motion itself moves to workstream 5.
+- [x] Everywhere: every stylesheet colour comes from `src/tokens.css` (146 page colours moved there at exact values, checked by a computed-colour diff of nine page states; `npm run lint:colours` keeps it that way). One duration scale (`--dur-fast` … `--dur-scene`) and named easings for every CSS transition and animation. A page that fails to load shows a retry card; a tab open across a deploy reloads once. Favicon, Apple touch icon, share image (`og.jpg`, 1200×630) with Open Graph tags, and a 404 page.
 
 ### 5. Lighting and 3D (motion-engineer)
 - [ ] Lighting rig (moon key upper-left, lamp and candle fill lower-right, fairy-light rim), contact shadows and AO, shadow bias, raster matched to the traced rest frame.
@@ -70,6 +70,7 @@ The prototype is kept as the local tag `prototype-final` (pushed only with Val's
 - [ ] Fluted folders: real refraction, light chromatic edge, pointer glint, crisp labels.
 - [ ] Life: candle flicker drives light intensity, fairy twinkle, tulle sway, chair idle. No motes.
 - [ ] Perf tiers by GPU, KTX2 textures, merged static meshes, poster for first paint, WebGL context loss. Budgets: 60 fps on an M1, 30 fps on a mid-range phone.
+- [ ] Carried over from workstream 4: a no-WebGL fallback that keeps the planner and notes usable; canvas and WebAnimations colours and timings in JS (pond, landing, planner flourishes) onto the token and duration scales; the pond → room motion.
 
 ### 6. Accessibility (qa-reviewer after every workstream)
 - [ ] Keyboard paths for every hotspot, focus rings, skip link, landmarks and labels, AA contrast over the scene, reduced motion and `prefers-contrast`.

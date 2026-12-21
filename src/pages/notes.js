@@ -486,7 +486,7 @@ export default {
 
       stage.querySelector('[data-tidy]')._tidy = () => {
         pos[lay()] = {}; savePos(); topZ = 0;
-        if (!reduced) { root.classList.add('is-tidying'); setTimeout(() => root.classList.remove('is-tidying'), 650); }
+        if (!reduced) { root.classList.add('is-tidying'); setTimeout(() => root.classList.remove('is-tidying'), 700); }
         folders.forEach((f) => { apply(f, 0, 0); f.style.zIndex = ''; });
         say('folders tidied back into a row');
       };

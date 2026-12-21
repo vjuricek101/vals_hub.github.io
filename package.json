@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "sync": "tools/sync-courses.sh",
-    "test:unit": "node tests/unit/store.test.mjs"
+    "test:unit": "node tests/unit/store.test.mjs",
+    "lint:colours": "node tools/check-colours.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.1",

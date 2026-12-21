@@ -19,7 +19,7 @@ Status: **in production work**. The plan and its progress live in `docs/producti
 - `npm run build` → `dist/` (base `/vals_hub.github.io/`), `npm run preview` → http://localhost:4173/vals_hub.github.io/.
 - `npm run sync` copies Val's course pages from `../../classes/` into `content/` (gitignored, dev server only).
 - Debug switches: `?rt=1` path tracing, `?reduced` reduced-motion path, `?fresh` resets planner data.
-- Store tests: `npm run test:unit`. Planner sync setup (Supabase): `docs/sync-setup.md`.
+- Store tests: `npm run test:unit`. Colour check: `npm run lint:colours`. Planner sync setup (Supabase): `docs/sync-setup.md`.
 
 ## Layout
 
@@ -47,6 +47,6 @@ Writers never edit the same files at once; parallel writers use separate git wor
 - Commit and push only when Val approves each one.
 - Val's taste: cozy, human, not AI-generic. No sticky-note look on the homepage, no floating motes, no grain. Study pages are light mode.
 - Effects: one rAF loop (`world.tick`), DPR ≤ 2, pause when hidden, a static still under `prefers-reduced-motion`.
-- Every interactive effect has a keyboard path. Colours only from `src/tokens.css`.
+- Every interactive effect has a keyboard path. Colours only from `src/tokens.css` (`color-mix()` for transparency), timings from its `--dur-*` and easing tokens.
 - Check every change in the browser at desktop, 1024 px and phone before calling it done.
 - Throwaway mockups live on their own branch, never in `src/`. The round 1–11 prototype is the git tag `prototype-final`.
