@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { defineConfig } from 'vite';
 
@@ -6,7 +6,7 @@ import { defineConfig } from 'vite';
 const PAGES_BASE = '/vals_hub.github.io/';
 const CONTENT_DIR = resolve(import.meta.dirname, 'content');
 
-/** Dev only: serve content/*.html (Val's local course-page copies) byte for byte, without Vite's HTML transform,
+/** Dev only: serve content/*.html (Val's local course-page copies) byte for byte (and a file list per course), without Vite's HTML transform,
  *  so the iframe gets no injected dev client and no rewritten URLs. Their clips/ still go through Vite's static files.
  *  content/ is gitignored and never imported, so it never reaches dist/. */
 function rawCoursePages() {
@@ -16,6 +16,26 @@ function rawCoursePages() {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const path = decodeURIComponent((req.url || '').split('?')[0]);
+        // /content/<course>/files.json: what the local copy holds (the planner's "upload course pages" reads it)
+        const list = path.match(/^\/content\/([a-z0-9]+)\/files\.json$/);
+        if (list) {
+          const dir = resolve(CONTENT_DIR, list[1]);
+          try {
+            const files = [];
+            for (const sub of ['', 'clips']) {
+              const names = await readdir(resolve(dir, sub)).catch(() => []);
+              for (const n of names) {
+                if (!/^[\w.-]+$/.test(n) || (!sub && !n.endsWith('_coursepage.html'))) continue;
+                const st = await stat(resolve(dir, sub, n));
+                if (st.isFile()) files.push({ path: sub ? `${sub}/${n}` : n, size: st.size });
+              }
+            }
+            if (!files.some((f) => f.path.endsWith('.html'))) throw new Error('no page');
+            res.setHeader('Content-Type', 'application/json'); res.setHeader('Cache-Control', 'no-store');
+            res.end(JSON.stringify(files));
+          } catch { res.statusCode = 404; res.end(); }
+          return;
+        }
         if (!path.startsWith('/content/') || !path.endsWith('.html')) return next();
         const file = resolve(CONTENT_DIR, '.' + path.slice('/content'.length));
         if (!file.startsWith(CONTENT_DIR + sep)) return next();   // no ../ escapes

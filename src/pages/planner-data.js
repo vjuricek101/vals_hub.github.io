@@ -3,6 +3,7 @@
 // The Supabase client loads only when the panel opens or the browser is already signed in (src/sync/index.js).
 import { getSync } from '../sync/index.js';
 import { AUTH_STORAGE_KEY } from '../sync/config.js';
+import { uploadCourses } from '../sync/course-pages.js';
 
 const LABEL = { 'signed-out': 'sync off', syncing: 'syncing…', synced: 'synced', offline: 'offline', error: 'sync problem' };
 
@@ -23,6 +24,7 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
   try { signedInHere = !!localStorage.getItem(AUTH_STORAGE_KEY); } catch { /* private mode */ }
   let sync = null, offSync = null, st = { status: signedInHere ? 'syncing' : 'signed-out', email: null };
   let step = 'email', email = '', code = '', busy = false, pendingImport = null;   // typed values survive repaints
+  let upload = '';   // course-pages upload progress / result (dev server only)
 
   const dot = el('span', { class: 'pl-sync-dot', 'aria-hidden': 'true' });
   const chipText = el('span', { text: LABEL[st.status] });
@@ -82,6 +84,23 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
       el('div', { class: 'pl-data-row' }, input, el('button', { class: 'pl-btn pl-btn-gold', type: 'submit', text: 'send code', disabled: busy || !sync })));
   }
 
+  // dev server only: copy the course pages (content/) to Val's private storage, so the live site can show them to Val
+  function coursesSection() {
+    if (!import.meta.env.DEV || !st.email) return null;
+    return el('section', { class: 'pl-data-sec' },
+      el('h3', { class: 'pl-data-h', text: 'course pages' }),
+      el('p', { class: 'pl-data-p pl-data-dim', text: 'copy them to your account so the live site shows them when you’re signed in. Run npm run sync first.' }),
+      el('div', { class: 'pl-data-row' },
+        el('button', { class: 'pl-btn', type: 'button', text: 'upload course pages', disabled: busy, onclick: () => run(async () => {
+          upload = 'starting…'; paint();
+          const res = await uploadCourses(sync, store.state.courses.map((c) => c.id), ({ course, done, total }) => { upload = `${course}: ${done} of ${total}`; paint(); });
+          const got = res.filter((r) => !r.missing), miss = res.filter((r) => r.missing).map((r) => r.course);
+          upload = `uploaded ${got.length} course page${got.length === 1 ? '' : 's'} (${got.reduce((n, r) => n + r.sent, 0)} files changed)${miss.length ? ` · no local copy: ${miss.join(', ')}` : ''}`;
+          announce('Course pages uploaded.');
+        }) })),
+      upload ? el('p', { class: 'pl-data-p pl-data-dim', role: 'status', text: upload }) : null);
+  }
+
   function fileSection() {
     const file = el('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: () => readFile(file.files?.[0]) });
     const kids = [
@@ -132,7 +151,7 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
     if (pop.hidden) return;
     const had = pop.contains(document.activeElement) ? document.activeElement : null;
     const keep = had?.getAttribute('aria-label') || had?.textContent;
-    pop.replaceChildren(syncSection(), fileSection(), msg);
+    pop.replaceChildren(...[syncSection(), coursesSection(), fileSection(), msg].filter(Boolean));
     if (had && !pop.contains(had)) {   // repainted: put focus back on the matching control
       const match = [...pop.querySelectorAll('input, button')].find((x) => (x.getAttribute('aria-label') || x.textContent) === keep);
       (match || pop.querySelector('input, button'))?.focus();

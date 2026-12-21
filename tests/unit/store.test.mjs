@@ -101,6 +101,11 @@ ok(g2.course?.id === 'ee180' && g2.items[0].href === 'https://www.github.com/foo
 ok(g2.items[1].type === 'link' && g2.items[0].note === 'just a thought', 'parse: plain line right after a link is its note');
 ok(g2.items[1].href === 'https://en.wikipedia.org/wiki/Systolic_array_(computing)', 'parse: keeps a bracket that belongs to the URL');
 ok(P.groups.flatMap((g) => g.items).every((i) => i.type !== 'link' || /^https?:/.test(i.href)) && safeUrl('javascript:alert(1)') === null && g2.items[1].title === 'see, and javascript:alert(1)', 'parse: only http(s) links; empty brackets tidied');
+const { withClipLinks } = await import(new URL('../../src/sync/course-pages.js', import.meta.url));
+const page = withClipLinks('<!doctype html><html><head><meta charset="utf-8"><title>x</title></head><body></body></html>', { 'clips/a.mp4': 'https://s.example/a?token=1', 'clips/</script>.jpg': 'x' });
+ok(page.indexOf('<script>') > page.indexOf('<head>') && page.indexOf('<script>') < page.indexOf('<meta') && page.includes('https://s.example/a?token=1'), 'course page: clip links script goes first in <head>');
+ok(!page.slice(page.indexOf('<script>') + 8, page.indexOf('</script>')).includes('</'), 'course page: links JSON cannot close the script early');
+ok(withClipLinks('<p>no head</p>', {}).startsWith('<script>'), 'course page: a page without <head> still gets the script');
 store.actions.addTask('before reset');
 persistence.reset();
 ok(SLICES.every((k) => persistence.isEmpty(k) && !persistence.updated()[k]), 'reset empties every slice and clears stamps');

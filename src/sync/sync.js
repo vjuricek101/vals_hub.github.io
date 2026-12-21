@@ -18,6 +18,7 @@ import { mergeSlice } from './merge.js';
 import { SUPABASE_URL, SUPABASE_KEY, AUTH_STORAGE_KEY } from './config.js';
 
 const TABLE = 'planner_slices';
+const COURSE_BUCKET = 'course-pages';   // private files (supabase/schema.sql): Val's course pages
 const META_KEY = 'hub.v1.sync';
 const PUSH_DELAY = 1200;
 // slices added after the table was first set up: if the server hasn't been updated for one yet (its check constraint
@@ -179,6 +180,10 @@ export function createSync() {
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     sendCode, verifyCode, signOut,
     syncNow: () => run(),
+    /** The signed-in person's id once the saved session is read (null when signed out). */
+    async userId() { const { data } = await client.auth.getSession(); return data?.session?.user?.id || null; },
+    /** The private course-pages bucket (src/sync/course-pages.js uses it). */
+    files: () => client.storage.from(COURSE_BUCKET),
     destroy() { offLocal(); unsubscribe(); document.removeEventListener('visibilitychange', onVisible); removeEventListener('online', onOnline); removeEventListener('offline', onOffline); removeEventListener('pagehide', flush); },
   };
   return api;

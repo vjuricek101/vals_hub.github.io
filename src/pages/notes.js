@@ -4,6 +4,9 @@ import './notes.css';
 import { store } from '../store.js';
 import SHEETS from './notes-sheets.js'; // round 9: EE 272, PHYS 41, EE 102A formula sheets
 import { linksDocHTML, wireLinksDoc, linksLabel, linksCount } from './notes-links.js';
+import { getSync } from '../sync/index.js';
+import { AUTH_STORAGE_KEY } from '../sync/config.js';
+import { openCoursePage } from '../sync/course-pages.js';
 
 /* ------------------------------------------------------------------ content (sample) */
 // round 11: a class folder holds just two things: the course page and the formula sheet (the sample notes are gone)
@@ -88,6 +91,18 @@ const CONTENT = new URL(`${import.meta.env.BASE_URL}content/`, location.href); /
 const pageUrl = (cid) => new URL(`${cid}/${cid}_coursepage.html`, CONTENT).href;
 const SYNC_CMD = 'npm run sync';
 const haveCopy = new Map(); // course id → Promise<true | false | 'down'>; only a found copy is cached, so a later sync shows up on remount
+/** Live site: the page from Val's private storage when Val is signed in (src/sync/course-pages.js). Visitors never
+ *  load the sync code: without a saved session this answers 'signed-out' straight away. */
+function privatePage(cid) {
+  let signedIn = false;
+  try { signedIn = !!localStorage.getItem(AUTH_STORAGE_KEY); } catch { /* private mode */ }
+  if (!signedIn) return Promise.resolve({ state: 'signed-out' });
+  return getSync().then((s) => openCoursePage(s, cid)).catch(() => ({ state: 'error' }));
+}
+/** Where course `cid`'s page comes from: the dev server's content/ copy, or (live) Val's private storage. */
+const loadPage = (cid) => (import.meta.env.DEV
+  ? checkCopy(cid).then((ok) => (ok === true ? { state: 'ok', url: pageUrl(cid) } : { state: ok === 'down' ? 'down' : 'missing' }))
+  : privatePage(cid));
 function checkCopy(cid) {
   if (!import.meta.env.DEV) return Promise.resolve(false);   // course pages are never published: no request, no 404
   if (haveCopy.has(cid)) return haveCopy.get(cid);
@@ -172,7 +187,7 @@ function coursePageHTML(c) {
       ${shelfBackHTML()}
       <span class="nt-chip" data-tone="${c.tint}">${c.code}</span>
       <span class="nt-cp__title">course page</span>
-      <a class="nt-cp__btn nt-cp__btn--ghost" href="${url}" target="_blank" rel="noopener">new tab <span aria-hidden="true">↗</span></a>
+      <a class="nt-cp__btn nt-cp__btn--ghost" href="${url}" target="_blank" rel="noopener" hidden>new tab <span aria-hidden="true">↗</span></a>
       <button type="button" class="nt-cp__btn nt-cp__btn--go" data-cp="expand" aria-label="Expand the ${c.code} course page to full screen">
         <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         expand
@@ -188,18 +203,24 @@ function coursePageHTML(c) {
 
 // Dev (npm run dev) explains how to get the page; the live site only ever shows the friendly placeholder,
 // because course pages stay on Val's laptop (docs/production-plan.md, decision: local-only).
-const copyMissingHTML = (c, down) => {
-  if (!import.meta.env.DEV) return down ? `
+const copyMissingHTML = (c, state) => {
+  const sheetGo = sheetFor(c.id).length ? '<button type="button" class="nt-linkbtn nt-cp__empty-go" data-switch="sheet">open the formula sheet →</button>' : '';
+  if (!import.meta.env.DEV) return state === 'error' ? `
   <div class="nt-cp__empty">
-    <p class="nt-cp__empty-title">Can’t reach the site right now.</p>
+    <p class="nt-cp__empty-title">Can’t reach the course page right now.</p>
     <p>Check your connection, then reload.</p>
+  </div>` : state === 'missing' ? `
+  <div class="nt-cp__empty">
+    <p class="nt-cp__empty-title">The ${c.code} course page isn’t uploaded yet.</p>
+    <p>On your laptop, in <code>personal_web</code>: <code>npm run sync</code>, then <code>npm run dev</code>, then Planner → the sync chip → <b>upload course pages</b>.</p>
+    ${sheetGo}
   </div>` : `
   <div class="nt-cp__empty">
-    <p class="nt-cp__empty-title">The ${c.code} course page lives on Val’s laptop.</p>
-    <p>It isn’t published here.${sheetFor(c.id).length ? ' The formula sheet is.' : ''}</p>
-    ${sheetFor(c.id).length ? '<button type="button" class="nt-linkbtn nt-cp__empty-go" data-switch="sheet">open the formula sheet →</button>' : ''}
+    <p class="nt-cp__empty-title">The ${c.code} course page is private.</p>
+    <p>Val: sign in from the planner (the sync chip at the top) to read it here.${sheetFor(c.id).length ? ' The formula sheet is open to everyone.' : ''}</p>
+    ${sheetGo}
   </div>`;
-  return down ? `
+  return state === 'down' ? `
   <div class="nt-cp__empty">
     <p class="nt-cp__empty-title">Can’t reach the dev server.</p>
     <p>The ${c.code} course page is fine; the server that serves this page has stopped. Start it again in <code>personal_web</code>, then reload:</p>
@@ -555,14 +576,15 @@ export default {
       document.addEventListener('fullscreenchange', onFs);
       document.addEventListener('webkitfullscreenchange', onFs);
 
-      checkCopy(c.id).then((ok) => {
+      loadPage(c.id).then((r) => {
         if (!alive) return;
-        if (ok !== true) { dlg.dataset.missing = 'true'; body.innerHTML = copyMissingHTML(c, ok === 'down'); return; }
+        if (r.state !== 'ok') { dlg.dataset.missing = 'true'; body.innerHTML = copyMissingHTML(c, r.state); return; }
+        const tab = dlg.querySelector('.nt-cp__btn--ghost'); if (tab) { tab.href = r.url; tab.hidden = false; }
         const f = document.createElement('iframe');
         f.className = 'nt-cp__frame';
         f.title = `${c.code} course page`;
         f.loading = 'lazy';   // built with the course-page doc; loads once it's on screen (narrow screens show the file list first)
-        f.src = pageUrl(c.id);
+        f.src = r.url;
         f.addEventListener('load', () => {
           try { frameWin = f.contentWindow; frameWin.addEventListener('keydown', onFrameKey); } catch { frameWin = null; }
         });

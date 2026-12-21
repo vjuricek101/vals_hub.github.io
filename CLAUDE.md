@@ -6,7 +6,7 @@ Status: **in production work**. The plan and its progress live in `docs/producti
 
 ## Read first
 
-- `docs/production-plan.md`: decisions (Vite, synced planner, local-only course pages, github.io, no analytics) and the workstreams.
+- `docs/production-plan.md`: decisions (Vite, synced planner, course pages local plus a private copy, github.io, no analytics) and the workstreams.
 - `docs/design/brief.md`: palette, type, motifs. Every visual decision traces here.
 - `docs/design/decisions.md`: every design round and why. Add to it when Val decides something.
 - `docs/contract.md`: module interfaces, store shape, events, file ownership.
@@ -17,7 +17,8 @@ Status: **in production work**. The plan and its progress live in `docs/producti
 - `npm install`, then `npm run dev` → http://localhost:5173/ (`#pond`, `#hub`, `#planner/today`, `#notes/classes`).
 - Phone on the same Wi-Fi: `npm run dev -- --host`. Opt-in only: on shared Wi-Fi anyone on the network can open it.
 - `npm run build` → `dist/` (base `/vals_hub.github.io/`), `npm run preview` → http://localhost:4173/vals_hub.github.io/.
-- `npm run sync` copies Val's course pages from `../../classes/` into `content/` (gitignored, dev server only).
+- `npm run sync` copies Val's course pages from `../../classes/` into `content/` (gitignored, dev server only). Then
+  Planner → sync chip → **upload course pages** (dev only) puts a private copy in Supabase Storage for the live site.
 - Debug switches: `?rt=1` path tracing, `?reduced` reduced-motion path, `?fresh` resets planner data, `?q=low|high` quality tier, `?webgl=0` the no-WebGL still.
 - Store tests: `npm run test:unit`. Colour check: `npm run lint:colours`. Planner sync setup (Supabase): `docs/sync-setup.md`.
 

@@ -80,3 +80,33 @@ begin
   end if;
 end;
 $$;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Course pages (private files). Val's course pages and their clips, uploaded from the laptop (dev server → Planner →
+-- sync → "upload course pages"), so the live site can show them to Val when signed in. Visitors never get them.
+-- One private bucket; every file lives under "<your user id>/<course>/…", and only that signed-in person can read,
+-- add, change or remove files under their own id.
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('course-pages', 'course-pages', false, 52428800)   -- 50 MB a file (the free plan's limit)
+on conflict (id) do update set public = false;
+
+drop policy if exists "read own course pages" on storage.objects;
+create policy "read own course pages" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'course-pages' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists "add own course pages" on storage.objects;
+create policy "add own course pages" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'course-pages' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists "change own course pages" on storage.objects;
+create policy "change own course pages" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'course-pages' and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id = 'course-pages' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists "remove own course pages" on storage.objects;
+create policy "remove own course pages" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'course-pages' and (storage.foldername(name))[1] = (select auth.uid())::text);

@@ -66,6 +66,11 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
   unit-tested). Only http(s) hrefs survive `cleanLink`. An empty title means "name it from the address". A planner slice:
   saved, exported and synced like the others (merged by id). Every action emits `'links'`. The short-lived notepad shape
   `{ text }` migrates on load, each link filed under the class its heading named.
+- **Course pages online.** `src/sync/course-pages.js`: `uploadCourses(sync, ids, onProgress)` (dev only; reads the
+  dev server's `/content/<c>/files.json`) mirrors `content/<c>/` to the private bucket `course-pages` under
+  `<uid>/<c>/`. `openCoursePage(sync, id)` → `{ state: 'ok', url }` (a same-origin blob: URL whose clip src/poster
+  values are swapped for 6 h signed links) or `'missing' | 'signed-out' | 'error'`. `notes.js` uses it online only;
+  dev keeps serving `/content/` directly.
 - **Persistence (round 5b).** `tasks`, `blocks`, `pad` and `scratch` save to `localStorage['valhub.planner.v1']`
   (debounced 300 ms after `'tasks'`/`'schedule'`/`'pad'`/`'scratch'`, flushed on `pagehide`) and load on start.
   `?fresh` in the URL, or `actions.resetPlanner()` + reload, starts from the sample again. Everything else stays in memory.

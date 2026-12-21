@@ -32,6 +32,22 @@ The links in each class folder are a newer slice. Run all of `supabase/schema.sq
 New query → paste → Run) so the server accepts it. Until then the rest of the planner keeps syncing and the
 links stay on the device you added them on.
 
+## Course pages (private, for Val only)
+
+The class pages themselves never go in the public repo. Signed-in Val can still open them on the live site,
+because the dev server uploads a private copy to a Supabase Storage bucket called `course-pages`. The rules in
+`supabase/schema.sql` let a signed-in person read and write only the files under their own user id, and the bucket
+is not public, so nobody else can list or fetch them.
+
+1. **Create the bucket (once):** run all of `supabase/schema.sql` again (SQL Editor → New query → paste → Run).
+2. **Upload (whenever a page changes):** on the laptop, `npm run sync`, then `npm run dev`, open
+   http://localhost:5173/#planner/today, click the **sync** chip, and press **upload course pages**. Only changed
+   clips are sent again; the pages are always re-sent, and files that no longer exist locally are removed.
+3. **View:** on the live site, sign in from the planner, then open a class folder. The page loads with your session;
+   its video clips play through links that expire after 6 hours.
+
+The free tier holds 1 GB of storage, and the six classes take about 50 MB. One file can be at most 50 MB.
+
 ## Afterwards
 
 - **Turn off new sign-ups:** Authentication → Sign In / Providers → turn off "Allow new users to sign up". Your

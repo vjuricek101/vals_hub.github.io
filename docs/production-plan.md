@@ -10,7 +10,7 @@ commit, and nothing is pushed without that approval.
 |---|---|---|
 | Build setup | **Vite** | `package.json` at the repo root. three.js, three-mesh-bvh and three-gpu-pathtracer come from npm (pinned to the vendored versions) instead of `vendor/`. `npm run dev` serves the site, `npm run dev -- --host` serves it to a phone on the same Wi-Fi (network mode is opt-in because shared Wi-Fi exposes it), and `npm run build` writes `dist/`. |
 | Planner data | **Synced across devices** | Offline-first: localStorage stays the cache, and a sync adapter mirrors it to a backend once Val signs in. Supabase is recommended (Postgres, row-level security, email magic link). The publishable key is public by design; RLS keeps each row private to its owner. Val creates the project (free tier) and turns off new sign-ups once Val's own account exists. No secrets in the client or the repo. |
-| Course pages online | **Local-only, with a placeholder** | `content/` stays gitignored. In dev, Vite serves it at `/content/`. Online, an opened folder shows a calm "this page lives on Val's laptop" card, and the formula sheet still works. |
+| Course pages online | **Local-only in the repo, plus a private copy for Val** | `content/` stays gitignored. In dev, Vite serves it at `/content/`. Online, signed-in Val sees each page from a private Supabase Storage bucket (`course-pages`, owner-only RLS; Val uploads from the dev server). Everyone else sees a calm "this page is private" card, and the formula sheet still works. (Updated 2026-12-20, after go-live.) |
 | Domain | **github.io** | Base path `/vals_hub.github.io/`. |
 | Analytics | **None** | |
 
