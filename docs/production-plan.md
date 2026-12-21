@@ -45,7 +45,7 @@ The prototype is kept as the local tag `prototype-final` (pushed only with Val's
 - [x] Hub deadline states: none, under an hour, overdue, later today, very long titles. A one-second tick while the tab is visible, through the shared loop.
 - [x] Sync: `src/sync/` adapter behind the same store API (email-code sign-in, pull, push with debounce, server-stamped versions with a stale-write check, merge by id on conflict, realtime, offline handling). SQL schema and RLS policies in `supabase/schema.sql`. The public URL and publishable key live in `src/sync/config.js`, so there's no env setup.
 - [x] Supabase set up by Val (2026-12-20). Verified end to end between two browsers: upload, live updates (~4 s), first sign-in merge, same-moment edits on both (both kept), deletes, scratch notes. Anonymous reads and writes are refused.
-- [ ] Needs Val: turn off new sign-ups (Authentication → Sign In / Providers).
+- [x] Val turned off new sign-ups (Authentication → Sign In / Providers), 2026-12-20.
 - [x] Deadlines are real data: add from the calendar's "hard deadlines" card (the class is picked from the title), remove from a selected deadline.
 
 ### 3. Content pipeline
@@ -92,6 +92,6 @@ site, because Pages still serves the raw branch root.
 
 ## Needs Val along the way
 - Approve each commit and push.
-- Workstream 2: ~~create the Supabase project and sign in once~~ (done). Turn off new sign-ups.
+- Workstream 2: ~~create the Supabase project and sign in once~~ (done). ~~Turn off new sign-ups~~ (done). Re-run `supabase/schema.sql` for the resources slice.
 - Workstream 7: switch GitHub Pages to the Actions source.
 - Sign-off on each page in the browser.
