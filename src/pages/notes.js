@@ -3,6 +3,7 @@
 import './notes.css';
 import { store } from '../store.js';
 import SHEETS from './notes-sheets.js'; // round 9: EE 272, PHYS 41, EE 102A formula sheets
+import { resourcesHTML, wireResources } from './notes-resources.js';
 
 /* ------------------------------------------------------------------ content (sample) */
 // round 11: a class folder holds just two things: the course page and the formula sheet (the sample notes are gone)
@@ -318,9 +319,9 @@ function sheetHTML(c) {
 /* ------------------------------------------------------------------ module */
 export default {
   id: 'notes',
-  subs: ['classes', 'notes'],
+  subs: ['classes', 'notes', 'resources'],
   label: 'Course notes',
-  subLabels: { classes: 'Classes', notes: 'Notes' },
+  subLabels: { classes: 'Classes', notes: 'Notes', resources: 'Resources' },
 
   mount(el, ctx = {}) {
     const reduced = !!ctx.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -599,21 +600,23 @@ export default {
     function render(s, { fan = false, focus = null } = {}) {
       const prev = sub;
       if (s === 'formulas') { if (ui.course) ui.note[ui.course] = 'sheet'; s = 'notes'; } // old links
-      sub = ['classes', 'notes'].includes(s) ? s : 'classes';
+      sub = ['classes', 'notes', 'resources'].includes(s) ? s : 'classes';
       deskOff();
       while (cleanups.length) cleanups.pop()();
       root.dataset.sub = sub;
       if (sub === 'classes') stage.innerHTML = classesHTML();
+      else if (sub === 'resources') stage.innerHTML = resourcesHTML();
       else stage.innerHTML = notesHTML(fan || (prev === 'classes' && !reduced));
       bindFolders();
       bindDrag();
       wireCoursePage();
+      if (sub === 'resources') cleanups.push(wireResources(stage, { say }));
       // coming back to the shelf (button or browser Back): land on the folder you just left
       if (!focus && sub === 'classes' && prev && prev !== 'classes' && ui.course) focus = `.nt-folder[data-open-course="${ui.course}"]`;
       if (focus) stage.querySelector(focus)?.focus({ preventScroll: true });
       ui.lastSub = sub;
       // tell the world which class is open (the ice's cursive mode writes that class's formula)
-      if (store.state.nav?.station === 'notes') store.actions.setNav?.('notes', sub, { course: sub === 'classes' ? null : ui.course });
+      if (store.state.nav?.station === 'notes') store.actions.setNav?.('notes', sub, { course: sub === 'notes' ? ui.course : null });
     }
 
     // a finished drag swallows its own click (capture, before the open-folder handler)

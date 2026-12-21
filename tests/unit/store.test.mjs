@@ -57,6 +57,37 @@ ok(m2.lines.map((x) => x.id).join() === 'p0,p1,p9', 'merge: pad lines union');
 const m3 = mergeSlice('scratch', { notes: [{ id: 'n', html: 'old', updated: 1 }], openId: 'n' }, { notes: [{ id: 'n', html: 'new', updated: 2 }, { id: 'm', html: 'x' }] });
 ok(m3.notes[0].html === 'new' && m3.notes.length === 2 && m3.openId === 'n', 'merge: newest scratch note wins, keeps local openId');
 ok(mergeSlice('tasks', [], undefined).length === 0, 'merge: tolerates a missing side');
+// useful resources: a plain-text slice
+store.actions.setLinks('# CS 217\nslides https://example.com/a');
+ok(S.links.text.startsWith('# CS 217') && !persistence.isEmpty('links'), 'setLinks stores the notepad');
+ok(persistence.applyRemote('links', { text: 5 }) === null && persistence.applyRemote('links', { text: 'x' }) && S.links.text === 'x', 'remote links must be text');
+const m4 = mergeSlice('links', { text: 'a\nb' }, { text: 'b\n c\n\n' });
+ok(m4.text === 'a\nb\n c', 'merge: links keep mine and add lines only theirs has');
+const { parseLinks, safeUrl } = await import(new URL('../../src/pages/links-format.js', import.meta.url));
+const courses = [{ id: 'cs217', code: 'CS 217', tint: 'lavender' }, { id: 'ee180', code: 'EE 180', tint: 'sky' }];
+const P = parseLinks([
+  'loose https://loose.example.org/x',
+  '',
+  '# cs217 stuff',
+  '- Lecture slides - https://web.stanford.edu/class/cs217/slides.pdf.',
+  'the week 3 ones are best',
+  'https://www.youtube.com/watch?v=abc',
+  'EE 180:',
+  'www.github.com/foo/my-cool_repo',
+  'just a thought',
+  'see (https://en.wikipedia.org/wiki/Systolic_array_(computing)), and javascript:alert(1)',
+].join('\n'), courses);
+ok(P.count === 5 && P.groups.length === 3, 'parse: 5 links in 3 groups');
+ok(P.groups[0].title === '' && P.groups[0].items[0].title === 'loose', 'parse: links before any heading go in an untitled group');
+ok(P.groups[1].course?.id === 'cs217' && P.groups[1].title === 'cs217 stuff', 'parse: heading tinted by the course code in it');
+const sl = P.groups[1].items[0];
+ok(sl.title === 'Lecture slides' && sl.href.endsWith('slides.pdf') && sl.kind === 'pdf' && sl.note === 'the week 3 ones are best', 'parse: title, trailing dot trimmed, pdf kind, next line is its note');
+ok(P.groups[1].items[1].kind === 'video' && P.groups[1].items[1].host === 'youtube.com', 'parse: youtube is a video');
+const g2 = P.groups[2];
+ok(g2.course?.id === 'ee180' && g2.items[0].href === 'https://www.github.com/foo/my-cool_repo' && g2.items[0].title === 'My cool repo' && g2.items[0].kind === 'code', 'parse: www. link, title from the path');
+ok(g2.items[1].type === 'link' && g2.items[0].note === 'just a thought', 'parse: plain line right after a link is its note');
+ok(g2.items[1].href === 'https://en.wikipedia.org/wiki/Systolic_array_(computing)', 'parse: keeps a bracket that belongs to the URL');
+ok(P.groups.flatMap((g) => g.items).every((i) => i.type !== 'link' || /^https?:/.test(i.href)) && safeUrl('javascript:alert(1)') === null && g2.items[1].title === 'see, and javascript:alert(1)', 'parse: only http(s) links; empty brackets tidied');
 store.actions.addTask('before reset');
 persistence.reset();
 ok(SLICES.every((k) => persistence.isEmpty(k) && !persistence.updated()[k]), 'reset empties every slice and clears stamps');

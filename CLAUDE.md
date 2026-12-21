@@ -14,7 +14,7 @@ Status: **in production work**. The plan and its progress live in `docs/producti
 
 ## Run
 
-- `npm install`, then `npm run dev` → http://localhost:5173/ (`#pond`, `#hub`, `#planner/today`, `#notes/classes`).
+- `npm install`, then `npm run dev` → http://localhost:5173/ (`#pond`, `#hub`, `#planner/today`, `#notes/classes`, `#notes/resources`).
 - Phone on the same Wi-Fi: `npm run dev -- --host`. Opt-in only: on shared Wi-Fi anyone on the network can open it.
 - `npm run build` → `dist/` (base `/vals_hub.github.io/`), `npm run preview` → http://localhost:4173/vals_hub.github.io/.
 - `npm run sync` copies Val's course pages from `../../classes/` into `content/` (gitignored, dev server only).

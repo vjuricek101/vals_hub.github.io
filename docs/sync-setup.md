@@ -26,6 +26,12 @@ Planner → the **sync off** chip (top right) → enter your email → **send co
 The first device to sign in uploads its planner. A device that signs in later with its own planner merges it in;
 an empty one just takes the account's copy.
 
+## After an update that adds a slice
+
+The resources notepad (notes → resources) is a newer slice. Run all of `supabase/schema.sql` again (SQL Editor →
+New query → paste → Run) so the server accepts it. Until then the rest of the planner keeps syncing and the
+resources list stays on the device you typed it on.
+
 ## Afterwards
 
 - **Turn off new sign-ups:** Authentication → Sign In / Providers → turn off "Allow new users to sign up". Your
@@ -36,7 +42,7 @@ an empty one just takes the account's copy.
 
 ## How sync decides
 
-Each slice (tasks, deadlines, blocks, pad, scratchpad) is saved whole. The server gives every saved copy a version
+Each slice (tasks, deadlines, blocks, pad, scratchpad, resources) is saved whole. The server gives every saved copy a version
 (its own clock, set by a trigger in `supabase/schema.sql`), and a device sends its edit along with the version it
 started from. If someone else saved first, the server refuses the write instead of overwriting it.
 
@@ -44,7 +50,8 @@ started from. If someone else saved first, the server refuses the write instead 
 - Changed only on the server: this device takes the server's copy.
 - Changed on both, or a device signs in for the first time with its own planner: the two copies are merged item by
   item, so nothing either side added is lost (a note edited on both keeps the newer edit; for anything else this
-  device's version wins), and the merge goes up.
+  device's version wins; the resources notepad keeps this device's text plus any line only the other copy has), and
+  the merge goes up.
 - Device clocks are never compared, so a phone with the wrong time can't win or lose by it.
 - The one trade-off: something deleted on one device while the other was offline with its own edits to the same
   slice comes back after the merge. Delete it again.

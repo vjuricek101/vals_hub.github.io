@@ -437,6 +437,64 @@
 /* =============================================================== responsive (container = panel width) */
 /* medium panels (the room's notes panel is ≤ 880px): the open folder becomes a strip of files above the desk,
    so the course page and the paper get the panel's full width */
+/* =============================================================== RESOURCES · a notepad of links, shown tidy */
+.nt-res__count { font: 600 14px/1 var(--font-ui); color: var(--frost-dim); letter-spacing: .02em; }
+.nt-res__paper { max-width: 1180px; align-self: center; padding: clamp(18px, 2.6vw, 30px) clamp(16px, 2.8vw, 34px) 18px; border-radius: 4px 8px 8px 8px; }
+.nt-res__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 18px; }
+.nt-res__bar .nt-sheet__kicker { margin: 0; }
+.nt-res :focus-visible { outline-color: var(--nt-accent-ink); }
+.nt-res .nt-head :focus-visible { outline-color: var(--lantern); }
+
+/* the notepad: lined paper, plain text */
+.nt-res__pad {
+  display: block; width: 100%; min-height: max(320px, 52vh); resize: vertical; field-sizing: content;
+  padding: 14px 16px; border: 1.5px solid var(--paper-rule); border-radius: 10px;
+  background: var(--white) repeating-linear-gradient(to bottom, transparent 0 calc(1.7em - 1px), var(--paper-rule-3) calc(1.7em - 1px) 1.7em) 0 14px / 100% 1.7em local;
+  font: 400 15px/1.7 var(--font-mono); color: var(--nt-ink); caret-color: var(--nt-accent-ink);
+  transition: border-color var(--dur-fast);
+}
+.nt-res__pad::placeholder { color: var(--paper-muted); opacity: .8; }
+.nt-res__pad:focus { outline: none; border-color: var(--nt-accent); }
+.nt-res__pad:focus-visible { outline: 2px solid var(--nt-accent-ink); outline-offset: 2px; }
+.nt-res__hint { margin: 10px 2px 0; font-size: 13px; line-height: 1.55; color: var(--nt-muted); }
+.nt-res__hint b { font-weight: 800; letter-spacing: .06em; text-transform: uppercase; font-size: 11.5px; margin-right: 4px; }
+.nt-res code, .nt-res kbd { font-family: var(--font-mono); font-size: 12.5px; color: var(--nt-ink); background: var(--paper-code); padding: 1px 6px; border-radius: 4px; }
+
+/* the tidy view: one card per group, links as rows */
+.nt-res__groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 18px; align-items: start; }
+.nt-res__group { --band: var(--paper-lavender); border: 1.5px solid var(--paper-rule); border-radius: 10px; overflow: hidden; background: var(--nt-paper); animation: nt-block-in var(--dur-slow) var(--ease-out) both; }
+.nt-res__group[data-tone="sky"] { --band: var(--paper-sky); }
+.nt-res__group[data-tone="mint"] { --band: var(--paper-mint); }
+.nt-res__group[data-tone="peach"] { --band: var(--paper-peach); }
+.nt-res__group[data-tone="rose"] { --band: var(--paper-rose); }
+.nt-res__group[data-tone="plain"] { --band: var(--paper-band); }
+.nt-res__band { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; background: var(--band); border-bottom: 1.5px solid var(--paper-rule); }
+.nt-res__gtitle { margin: 0; flex: 1; min-width: 0; font: 700 16px/1.25 var(--font-ui); color: var(--nt-ink); overflow-wrap: anywhere; }
+.nt-res__gcount { flex: none; font-size: 12.5px; font-weight: 700; color: var(--nt-muted); }
+.nt-res__list { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; }
+.nt-res__item { border-radius: 8px; }
+.nt-res__link {
+  display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 10px; border-radius: 8px;
+  color: var(--nt-ink); text-decoration: none; transition: background-color var(--dur-fast);
+}
+.nt-res__link:hover { background: var(--paper-row-hover); }
+.nt-res__link:hover .nt-res__title { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.nt-res__link:hover .nt-res__go { transform: translate(2px, -2px); color: var(--nt-accent-ink); }
+.nt-res__badge {
+  flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px;
+  background: var(--band); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--paper-ink) 12%, transparent);
+  font: 800 14px/1 var(--font-ui); color: var(--paper-ink-2);
+}
+.nt-res__text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.nt-res__title { font: 600 15px/1.3 var(--font-ui); color: var(--nt-accent-ink); overflow-wrap: anywhere; }
+.nt-res__meta { font-size: 12.5px; color: var(--nt-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-res__go { flex: none; font-size: 15px; color: var(--nt-muted); transition: transform var(--dur-base) var(--spring), color var(--dur-fast); }
+.nt-res__note { margin: -4px 10px 6px 54px; font-size: 13.5px; line-height: 1.5; color: var(--paper-ink-2); }
+.nt-res__aside { margin: 4px 10px; padding: 6px 10px; border-left: 3px solid var(--band); font-size: 13.5px; line-height: 1.5; color: var(--paper-ink-2); }
+.nt-res__empty { padding: 34px 8px 26px; text-align: center; color: var(--nt-muted); font-size: 14.5px; line-height: 1.6; }
+.nt-res__empty p { margin: 0 auto 6px; max-width: 46ch; }
+.nt-res__empty-title { font: 500 22px/1.2 var(--font-display) !important; color: var(--nt-ink); margin-bottom: 8px !important; }
+
 @container nt (min-width: 761px) and (max-width: 1099px) {
   .nt-notes { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
   .nt-openfolder { display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 14px; }
@@ -509,6 +567,7 @@
 }
 
 @media (pointer: coarse) { .nt-pager__btn { min-height: 44px; } }
+@container nt (max-width: 560px) { .nt-res__pad { font-size: 14px; } .nt-res__note { margin-left: 12px; } .nt-res__paper { padding: 16px 12px; } }
 
 /* reduced motion: no tilt, no glint, no fan; hover still shows a static open state */
 .nt[data-reduced="true"] .nt-folder__tilt { transform: rotateX(4deg); transition: none; }

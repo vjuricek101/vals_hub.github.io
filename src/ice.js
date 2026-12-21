@@ -775,7 +775,7 @@ function helloMode(I) {
 
 /* ---------- 5 · Where you've been ---------- */
 const REGIONS = { hub: { x: .5, y: .5, label: 'hub' }, planner: { x: .23, y: .26, label: 'planner' }, notes: { x: .77, y: .26, label: 'notes' }, pond: { x: .5, y: .8, label: 'pond' } };
-const SUBS = { planner: ['scratchpad', 'today', 'schedule', 'calendar'], notes: ['classes', 'notes'] };
+const SUBS = { planner: ['scratchpad', 'today', 'schedule', 'calendar'], notes: ['classes', 'notes', 'resources'] };
 function trailMode(I) {
   let here = 'hub', sub = null, side = 1, visits = 0;
   const spot = (st, sb) => {

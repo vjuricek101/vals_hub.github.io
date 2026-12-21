@@ -20,6 +20,9 @@ import { SUPABASE_URL, SUPABASE_KEY, AUTH_STORAGE_KEY } from './config.js';
 const TABLE = 'planner_slices';
 const META_KEY = 'hub.v1.sync';
 const PUSH_DELAY = 1200;
+// slices added after the table was first set up: if the server hasn't been updated for one yet (its check constraint
+// refuses the row), that slice stays on this device and the rest of the planner keeps syncing
+const NEWER = ['links'];
 const OFFLINE_NOTE = 'changes are saved here and will sync when you’re back online';
 
 const loadMeta = () => { try { const m = JSON.parse(localStorage.getItem(META_KEY) || 'null'); if (m && m.v === 1) return m; } catch { /* */ } return { v: 1, owner: null, base: {}, synced: {} }; };
@@ -30,6 +33,7 @@ export function createSync() {
   });
   let user = null, channel = null, pushTimer = 0, busy = null, again = false, lastSynced = 0;
   let meta = loadMeta();
+  const unsupported = new Set();   // NEWER slices this server refused (supabase/schema.sql not re-run yet)
   const saveMeta = () => { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* private mode */ } };
   const isDirty = (k) => (persistence.updated()[k] || 0) > (meta.synced[k] || 0);
 
@@ -105,11 +109,16 @@ export function createSync() {
   }
   async function push() {
     for (let round = 0; round < 4; round++) {
-      const ks = SLICES.filter((k) => isDirty(k) && !(persistence.isEmpty(k) && !meta.base[k]));   // an untouched empty slice needn't exist
+      const ks = SLICES.filter((k) => isDirty(k) && !unsupported.has(k) && !(persistence.isEmpty(k) && !meta.base[k]));   // an untouched empty slice needn't exist
       if (!ks.length) return;
       const stamps = persistence.updated();
       const batch = ks.map((k) => ({ user_id: user.id, slice: k, data: persistence.read(k), base_at: meta.base[k] || null }));
       const { data, error } = await client.from(TABLE).upsert(batch, { onConflict: 'user_id,slice' }).select('slice, updated_at');
+      if (error?.code === '23514' && ks.some((k) => NEWER.includes(k))) {
+        for (const k of NEWER) unsupported.add(k);
+        console.warn('[sync] this Supabase project doesn’t accept the resources list yet: re-run supabase/schema.sql (docs/sync-setup.md). It stays on this device until then.');
+        continue;
+      }
       if (error) throw error;
       const landed = new Map(data.map((r) => [r.slice, norm(r.updated_at)]));
       const rejected = [];
@@ -166,7 +175,7 @@ export function createSync() {
   addEventListener('pagehide', flush);
 
   const api = {
-    state: () => ({ status, detail, email: user?.email || null, lastSynced, pending: SLICES.filter(isDirty).length }),
+    state: () => ({ status, detail, email: user?.email || null, lastSynced, pending: SLICES.filter((k) => isDirty(k) && !unsupported.has(k)).length }),
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     sendCode, verifyCode, signOut,
     syncNow: () => run(),

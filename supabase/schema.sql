@@ -8,13 +8,18 @@
 
 create table if not exists public.planner_slices (
   user_id    uuid        not null default auth.uid() references auth.users (id) on delete cascade,
-  slice      text        not null check (slice in ('tasks', 'deadlines', 'blocks', 'pad', 'scratch')),
+  slice      text        not null,
   data       jsonb       not null,
   updated_at timestamptz not null default date_trunc('milliseconds', now()),   -- set by the server on every write
   base_at    timestamptz,                                                         -- the version this write was based on
   primary key (user_id, slice),
   constraint planner_slices_data_size check (pg_column_size(data) < 2000000)   -- 2 MB per slice is plenty
 );
+
+-- which slices exist (re-run this file after adding one; 'links' = the notes desk's useful resources)
+alter table public.planner_slices drop constraint if exists planner_slices_slice_check;
+alter table public.planner_slices add constraint planner_slices_slice_check
+  check (slice in ('tasks', 'deadlines', 'blocks', 'pad', 'scratch', 'links'));
 
 alter table public.planner_slices enable row level security;
 
