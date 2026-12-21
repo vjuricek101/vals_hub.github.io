@@ -2,6 +2,7 @@
 // Planner data (tasks, deadlines, blocks, pad, scratch, links) starts EMPTY and lives in this browser (localStorage, versioned
 // keys). src/sync/ mirrors it to Val's own account when signed in. Nothing personal is ever bundled with the site.
 import { sanitizeHtml } from './sanitize.js';
+import { parseLinks, safeUrl } from './links-format.js';
 
 let seq = 100;
 const dayKey = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
@@ -20,7 +21,7 @@ const emptySlice = {
   blocks: () => [],
   pad: () => ({ lines: [{ id: 'p0', kind: 'title', text: 'today' }] }),
   scratch: () => ({ notes: [], openId: null }),
-  links: () => ({ text: '' }),
+  links: () => ({ items: [] }),
 };
 
 const state = {
@@ -47,7 +48,7 @@ const state = {
   pad: emptySlice.pad(),
   // Scratchpad (Apple Notes mimic) — NOT planner data: never feeds tasks/blocks. html = the note body (first line = title)
   scratch: emptySlice.scratch(),   // note: { id, html, pinned, created, updated, deleted: null | ms }
-  // Useful resources (notes → resources): the notepad's plain text; src/pages/links-format.js turns it into link groups
+  // Useful links, filed in each class folder: { items: [{ id, course, href, title, note, created }] } (newest first)
   links: emptySlice.links(),
   nav: { station: 'hub', sub: null, course: null },
   focus: null,    // { label, minutes, startedAt }
@@ -135,7 +136,28 @@ const actions = {
   scratchNew() { const t = Date.now(); return actions.scratchSave({ id: id('n'), html: '', pinned: false, created: t, updated: t, deleted: null }); },
   // which note is open is this device's own business: saved here, never counted as an edit, never synced
   scratchOpen(nid) { if (state.scratch.openId === nid) return; state.scratch.openId = nid; save(); },
-  setLinks(text) { const t = String(text ?? '').slice(0, LINKS_MAX); if (t === state.links.text) return; state.links = { text: t }; emit('links', state.links); },
+  // useful links in a class folder. addLinks takes parsed links ({ href, title, note }) and files them at the top.
+  addLinks(course, links = []) {
+    const t = Date.now();
+    const add = links.map((l) => cleanLink({ ...l, id: id('l'), course, created: t })).filter(Boolean);
+    if (!add.length) return [];
+    state.links = { items: [...add, ...state.links.items] }; emit('links', state.links); return add;
+  },
+  updateLink(lid, patch = {}) {
+    const i = state.links.items.findIndex((l) => l.id === lid); if (i < 0) return null;
+    const next = cleanLink({ ...state.links.items[i], ...patch, id: lid }); if (!next) return null;
+    const items = [...state.links.items]; items[i] = next; state.links = { items }; emit('links', state.links); return next;
+  },
+  /** Returns { link, index } so the page can offer undo (restoreLink). */
+  removeLink(lid) {
+    const index = state.links.items.findIndex((l) => l.id === lid); if (index < 0) return null;
+    const link = state.links.items[index];
+    state.links = { items: state.links.items.filter((l) => l.id !== lid) }; emit('links', state.links); return { link, index };
+  },
+  restoreLink(link, index = 0) {
+    if (!link || state.links.items.some((l) => l.id === link.id)) return;
+    const items = [...state.links.items]; items.splice(Math.min(index, items.length), 0, link); state.links = { items }; emit('links', state.links);
+  },
   scratchPurge(nid) { state.scratch.notes = state.scratch.notes.filter((n) => n.id !== nid); emit('scratch', state.scratch); },
   // hard deadlines. due = a Date or ISO string; course = a course id or null (admin); kind hw|lab|exam|admin|other
   addDeadline({ title, due, course = null, kind = 'hw' } = {}) {
@@ -173,7 +195,7 @@ const actions = {
     }
     if (!Object.keys(next).length) return { ok: false, error: 'That file has no planner data in it.' };
     for (const [k, v] of Object.entries(next)) replaceSlice(k, v);
-    return { ok: true, counts: Object.fromEntries(Object.entries(next).map(([k, v]) => [k, Array.isArray(v) ? v.length : k === 'links' ? v.text.split('\n').filter((l) => l.trim()).length : (v.lines || v.notes || []).length])) };
+    return { ok: true, counts: Object.fromEntries(Object.entries(next).map(([k, v]) => [k, Array.isArray(v) ? v.length : k === 'links' ? v.items.length : (v.lines || v.notes || []).length])) };
   },
   resetPlanner() { try { localStorage.removeItem(SAVE_KEY); } catch { /* private mode */ } },
   startFocus(minutes = 25, label = 'focus') { state.focus = { label, minutes, startedAt: Date.now() }; emit('focus', state.focus); },
@@ -198,7 +220,12 @@ const str = (v, max = 2000) => (typeof v === 'string' ? v : v == null ? '' : Str
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
 const KINDS = new Set(['hw', 'lab', 'exam', 'admin', 'other']);
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-const LINKS_MAX = 200000;   // characters: thousands of links, far under the server's 2 MB a slice
+/** One useful link, type-checked. Only http(s) addresses survive (it becomes an href). */
+function cleanLink(l) {
+  const u = isObj(l) && typeof l.href === 'string' ? safeUrl(l.href) : null;
+  if (!u || typeof l.id !== 'string' || !l.id) return null;
+  return { id: l.id, course: typeof l.course === 'string' ? l.course : null, href: u.href.slice(0, 2000), title: str(l.title, 300).trim(), note: str(l.note, 1000).trim(), created: num(l.created, Date.now()) };
+}
 const withId = (arr) => (Array.isArray(arr) ? arr.filter((x) => isObj(x) && typeof x.id === 'string' && x.id) : null);
 /** Type-check and clean a slice that came from outside this browser (an import file, the sync server).
  *  Returns the cleaned copy, or null when it isn't the right shape at all. Scratch HTML goes through the sanitizer. */
@@ -208,10 +235,17 @@ function cleanSlice(k, v) {
   if (k === 'blocks') return withId(v)?.filter((b) => DAY_RE.test(b.day)).map((b) => { const start = Math.min(1425, Math.max(0, num(b.start, 540))); return { ...b, label: str(b.label, 200), start, end: Math.min(1440, Math.max(start + 15, num(b.end, start + 60))), skip: Array.isArray(b.skip) ? b.skip.filter((x) => DAY_RE.test(x)) : undefined }; }) ?? null;
   if (k === 'pad') { const lines = isObj(v) ? withId(v.lines) : null; return lines && { lines: lines.map((l) => ({ ...l, kind: str(l.kind, 20) || 'text', text: str(l.text, 2000) })) }; }
   if (k === 'scratch') { const notes = isObj(v) ? withId(v.notes) : null; return notes && { notes: notes.map((n) => ({ ...n, html: sanitizeHtml(n.html), pinned: !!n.pinned, created: num(n.created, Date.now()), updated: num(n.updated, Date.now()), deleted: n.deleted == null ? null : num(n.deleted, null) })), openId: typeof v.openId === 'string' ? v.openId : null }; }
-  if (k === 'links') return isObj(v) && typeof v.text === 'string' ? { text: v.text.slice(0, LINKS_MAX) } : null;
+  if (k === 'links') {
+    if (isObj(v) && Array.isArray(v.items)) return { items: v.items.map(cleanLink).filter(Boolean) };
+    if (isObj(v) && typeof v.text === 'string') {   // the short-lived notepad version (one text for every class): file each link under the class its heading named
+      let n = 0;
+      return { items: parseLinks(v.text, state.courses).groups.flatMap((g) => g.items.filter((i) => i.type === 'link').map((i) => cleanLink({ ...i, id: `lm${++n}`, course: g.course?.id ?? null, created: 0 }))).filter(Boolean) };
+    }
+    return null;
+  }
   return null;
 }
-const isEmptySlice = (k) => (k === 'pad' ? !state.pad.lines.some((l) => l.id !== 'p0') : k === 'scratch' ? !state.scratch.notes.length : k === 'links' ? !state.links.text.trim() : !state[k].length);
+const isEmptySlice = (k) => (k === 'pad' ? !state.pad.lines.some((l) => l.id !== 'p0') : k === 'scratch' ? !state.scratch.notes.length : k === 'links' ? !state.links.items.length : !state[k].length);
 const stamp = (k) => { updated[k] = Math.max(Date.now(), (updated[k] || 0) + 1); return updated[k]; };   // never goes backwards
 /** Swap a whole slice (import, sync). opts.remote = it came from sync, so its change event must not be counted as a
  *  local edit (no echo back to the server). */

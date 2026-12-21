@@ -21,7 +21,7 @@ Deps: three 0.170.0, three-mesh-bvh 0.8.3, three-gpu-pathtracer 0.0.23 from npm,
 ### Store — `src/store.js`
 ```js
 import { store } from './store.js';
-store.state            // { today, tasks[], deadlines[], blocks[], schedule[], courses[], notes[], formulas{}, pad{lines[]}, scratch{notes[],openId}, links{text}, nav{station,sub,course}, focus }
+store.state            // { today, tasks[], deadlines[], blocks[], schedule[], courses[], notes[], formulas{}, pad{lines[]}, scratch{notes[],openId}, links{items[]}, nav{station,sub,course}, focus }
 store.on(evt, fn)      // returns unsubscribe. Events: 'change' (any), 'tasks', 'task:done' (task), 'nav' ({station,sub,course,from}), 'focus' (focus|null), 'schedule' (today's blocks, once per committed block change), 'pad' (pad), 'scratch' (scratch), 'links' (links)
 store.emit(evt, payload)
 store.now()            // THE shared clock: real time, pinned to the sample day (state.today) if the real date is > 2 days away
@@ -30,7 +30,7 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
                        // setTaskColor(id,color) setNav(station, sub, { course }?) startFocus(minutes,label) stopFocus()
                        // moveBlock(id, { day?, start?, end? }) resizeBlock(id, end)   (planner desk, round 5)
                        // addBlock(fields) updateBlock(id, patch) removeBlock(id) applyTaskOps({ add, update, remove })
-                       // setPad(lines) scratchSave(note) scratchNew() scratchOpen(id) scratchPurge(id) setLinks(text) resetPlanner()
+                       // setPad(lines) scratchSave(note) scratchNew() scratchOpen(id) scratchPurge(id) addLinks(course, links) updateLink(id, patch) removeLink(id) restoreLink(link, i) resetPlanner()
 ```
 - `toggleTask` emits `'task:done'` only the **first** time a task is completed (`task.doneOnce`); un-check → re-check doesn't.
 - `setNav(station, sub, { course })`: `course` = the class in view (notes reports its open course on render/tab switch;
@@ -61,9 +61,11 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
   Not planner data — nothing reads it but the planner's scratchpad. `scratchSave(note)` upserts, `scratchNew()` → a blank
   note, `scratchOpen(id)`, `scratchPurge(id)` (hard delete; "Recently Deleted" is `deleted` set). All emit `'scratch'`.
   Export: the planner handle's `exportScratch()` → `[{ id, title, text }]` (plain text, `- [ ]`/`- [x]` checklists).
-- **Useful resources.** `state.links = { text }`: the notes desk's resources notepad (`#notes/resources`), plain text
-  that `src/pages/links-format.js` turns into link groups (pure, unit-tested; only http(s) links). A planner slice:
-  saved, exported and synced like the others. `setLinks(text)` emits `'links'`. Sync merges it line by line.
+- **Useful links.** `state.links = { items: [{ id, course, href, title, note, created }] }`, newest first: the "links"
+  file in each class folder (`src/pages/notes-links.js`). The + box's pasted text is read by `src/links-format.js` (pure,
+  unit-tested). Only http(s) hrefs survive `cleanLink`. An empty title means "name it from the address". A planner slice:
+  saved, exported and synced like the others (merged by id). Every action emits `'links'`. The short-lived notepad shape
+  `{ text }` migrates on load, each link filed under the class its heading named.
 - **Persistence (round 5b).** `tasks`, `blocks`, `pad` and `scratch` save to `localStorage['valhub.planner.v1']`
   (debounced 300 ms after `'tasks'`/`'schedule'`/`'pad'`/`'scratch'`, flushed on `pagehide`) and load on start.
   `?fresh` in the URL, or `actions.resetPlanner()` + reload, starts from the sample again. Everything else stays in memory.

@@ -58,12 +58,25 @@ const m3 = mergeSlice('scratch', { notes: [{ id: 'n', html: 'old', updated: 1 }]
 ok(m3.notes[0].html === 'new' && m3.notes.length === 2 && m3.openId === 'n', 'merge: newest scratch note wins, keeps local openId');
 ok(mergeSlice('tasks', [], undefined).length === 0, 'merge: tolerates a missing side');
 // useful resources: a plain-text slice
-store.actions.setLinks('# CS 217\nslides https://example.com/a');
-ok(S.links.text.startsWith('# CS 217') && !persistence.isEmpty('links'), 'setLinks stores the notepad');
-ok(persistence.applyRemote('links', { text: 5 }) === null && persistence.applyRemote('links', { text: 'x' }) && S.links.text === 'x', 'remote links must be text');
-const m4 = mergeSlice('links', { text: 'a\nb' }, { text: 'b\n c\n\n' });
-ok(m4.text === 'a\nb\n c', 'merge: links keep mine and add lines only theirs has');
-const { parseLinks, safeUrl } = await import(new URL('../../src/pages/links-format.js', import.meta.url));
+const added = store.actions.addLinks('cs217', [{ href: 'https://example.com/a', title: 'slides' }, { href: 'javascript:alert(1)', title: 'bad' }]);
+ok(added.length === 1 && S.links.items[0].course === 'cs217' && !persistence.isEmpty('links'), 'addLinks files a link in a class, drops non-http');
+store.actions.addLinks('cs217', [{ href: 'https://example.com/b' }]);
+ok(S.links.items[0].href === 'https://example.com/b', 'new links go on top');
+store.actions.updateLink(added[0].id, { title: 'lecture slides', note: 'week 3' });
+ok(S.links.items[1].title === 'lecture slides' && S.links.items[1].note === 'week 3', 'updateLink edits title and note');
+ok(store.actions.updateLink(added[0].id, { href: 'javascript:x' }) === null && S.links.items[1].href === 'https://example.com/a', 'updateLink refuses a non-http address');
+const gone = store.actions.removeLink(added[0].id);
+ok(S.links.items.length === 1 && gone.index === 1, 'removeLink returns the link and where it was');
+store.actions.restoreLink(gone.link, gone.index);
+ok(S.links.items[1].id === added[0].id, 'restoreLink puts it back in place');
+persistence.applyRemote('links', { items: [{ id: 'x', href: 'data:text/html,hi' }, { id: 'y', href: 'https://ok.example' }] });
+ok(S.links.items.map((l) => l.id).join() === 'y', 'remote links: only http(s) survive');
+persistence.applyRemote('links', { text: '# CS 217\nslides https://example.com/s\nstray https://example.com/t' });
+ok(S.links.items.length === 2 && S.links.items.every((l) => l.course === 'cs217') && S.links.items[0].title === 'slides', 'old notepad text migrates into the class folder it named');
+ok(persistence.applyRemote('links', { text: 5 }) === null, 'remote links of the wrong shape are refused');
+const m4 = mergeSlice('links', { items: [{ id: 'a', title: 'mine' }] }, { items: [{ id: 'a', title: 'theirs' }, { id: 'b' }] });
+ok(m4.items.map((x) => x.id).join() === 'a,b' && m4.items[0].title === 'mine', 'merge: links union by id');
+const { parseLinks, safeUrl } = await import(new URL('../../src/links-format.js', import.meta.url));
 const courses = [{ id: 'cs217', code: 'CS 217', tint: 'lavender' }, { id: 'ee180', code: 'EE 180', tint: 'sky' }];
 const P = parseLinks([
   'loose https://loose.example.org/x',

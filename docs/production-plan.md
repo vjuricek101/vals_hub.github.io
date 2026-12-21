@@ -92,6 +92,6 @@ site, because Pages still serves the raw branch root.
 
 ## Needs Val along the way
 - Approve each commit and push.
-- Workstream 2: ~~create the Supabase project and sign in once~~ (done). ~~Turn off new sign-ups~~ (done). Re-run `supabase/schema.sql` for the resources slice.
+- Workstream 2: ~~create the Supabase project and sign in once~~ (done). ~~Turn off new sign-ups~~ (done). Re-run `supabase/schema.sql` for the class links slice.
 - Workstream 7: switch GitHub Pages to the Actions source.
 - Sign-off on each page in the browser.

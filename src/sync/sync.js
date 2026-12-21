@@ -116,7 +116,7 @@ export function createSync() {
       const { data, error } = await client.from(TABLE).upsert(batch, { onConflict: 'user_id,slice' }).select('slice, updated_at');
       if (error?.code === '23514' && ks.some((k) => NEWER.includes(k))) {
         for (const k of NEWER) unsupported.add(k);
-        console.warn('[sync] this Supabase project doesn’t accept the resources list yet: re-run supabase/schema.sql (docs/sync-setup.md). It stays on this device until then.');
+        console.warn('[sync] this Supabase project doesn’t accept class links yet: re-run supabase/schema.sql (docs/sync-setup.md). It stays on this device until then.');
         continue;
       }
       if (error) throw error;

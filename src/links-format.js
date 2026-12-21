@@ -1,6 +1,6 @@
-// Useful resources: turns the notepad's plain text into groups of links. Pure (no DOM), so it's unit-tested.
+// Useful links: turns pasted text into links (titles, notes, kinds). Pure (no DOM), so it's unit-tested.
 //
-// What the notepad understands (everything else is kept as a note):
+// What a pasted block understands (everything else is kept as a note):
 //   # CS 217          a heading starts a group ("CS 217:" on its own line works too). A course code tints it.
 //   title https://…   a link; the words around the URL become its title ("title - url" and "url title" both work)
 //   www.example.com   a bare www. address counts as a link
@@ -69,7 +69,7 @@ export function courseIn(text, courses = []) {
 const SEP_RE = /^[\s\-–—:|·•>,.;]+|[\s\-–—:|·•<,.;]+$/g;   // separators left around the title once the URL is cut out
 
 /**
- * @param {string} text  the notepad
+ * @param {string} text  what was pasted
  * @param {{id:string, code:string, tint:string}[]} courses
  * @returns {{ groups: {title:string, course:object|null, items:({type:'link', href:string, title:string, host:string, kind:string, note:string}|{type:'note', text:string})[]}[], count:number }}
  */

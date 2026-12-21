@@ -1,6 +1,6 @@
 // App shell: hash router, nav chrome, panel host + morph transitions, page/ice/pond loading.
 // Routes: #pond (landing; '#', unknown and #outside land here) · #hub · #planner/scratchpad|today|schedule|calendar (← → step through them) ·
-// #notes/classes|notes|resources (round 9: formula sheets live inside each class). Crossing between the pond and the room is landing.enter/leave (?enter=rise|reflect).
+// #notes/classes|notes (round 9: formula sheets live inside each class). Crossing between the pond and the room is landing.enter/leave (?enter=rise|reflect).
 // Navigation IS the transition: world.go() eases the camera while the new panel morphs out of its station's
 // anchor (world.rectFor) and the old one folds back into its own. Sub-page switches call update(sub) in place.
 import { store } from './store.js';
@@ -28,7 +28,7 @@ const NAV = {
   pond: { label: 'Pond', subs: [] },
   hub: { label: 'Hub', subs: [] },
   planner: { label: 'Planner', subs: ['scratchpad', 'today', 'schedule', 'calendar'], home: 'today', arrows: true, subLabels: { today: 'Today', calendar: 'Calendar', schedule: 'Schedule', scratchpad: 'Scratchpad' } },
-  notes: { label: 'Notes', subs: ['classes', 'notes', 'resources'], subLabels: { classes: 'Classes', notes: 'Notes', resources: 'Resources' } },
+  notes: { label: 'Notes', subs: ['classes', 'notes'], subLabels: { classes: 'Classes', notes: 'Notes' } },
 };
 const LIGHT = { key: 'moonlight, upper-left (cool)', fill: 'lamp + candle, lower-right (warm)', rim: 'fairy lights' };
 
