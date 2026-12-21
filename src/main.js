@@ -152,6 +152,10 @@ function markNav(station, sub) {
       : a.classList.contains('wordmark') && station === 'hub';
     if (hit) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
+  for (const a of navEl.querySelectorAll('a.nav-main')) {   // the hub's P / N (round 18d)
+    const k = { planner: 'p', notes: 'n' }[a.dataset.station];
+    if (k && station === 'hub') a.setAttribute('aria-keyshortcuts', k); else a.removeAttribute('aria-keyshortcuts');
+  }
   document.documentElement.dataset.station = station;
   document.documentElement.dataset.sub = sub || '';
 }
@@ -500,6 +504,19 @@ window.addEventListener('keydown', (e) => {
   if (!to) return;
   e.preventDefault();
   arrowStep = t.closest?.('#nav') && to !== '#hub' ? 'nav' : 'page';
+  location.hash = to;
+});
+// round 18d: on the hub, P opens the planner and N the notes (where the desk and the bookcase go). Not while typing,
+// with a modifier (so the browser's own shortcuts stay) or with a dialog open. The nav's two buttons say so to screen
+// readers (aria-keyshortcuts, set on the hub only: markNav).
+const HUB_KEYS = { p: '#planner/today', n: '#notes/classes' };
+window.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+  const to = HUB_KEYS[e.key?.toLowerCase()]; if (!to) return;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  if (parse(location.hash).station !== 'hub' || document.querySelector('dialog[open]')) return;
+  e.preventDefault();
   location.hash = to;
 });
 // skip link: focus the current view's heading (its href would otherwise be routed as a hash)

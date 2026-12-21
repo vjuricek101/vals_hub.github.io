@@ -331,3 +331,12 @@ auto schedule it should never schedule tasks at a previous time of the day. Alwa
   earlier", and one undo puts everything back. The button also shows when only missed to-dos are left.
 - **Not changed:** the week view (it already moves blocks across its days); the → on a block still moves it to the next
   day without turning the schedule.
+
+## Round 18d: P and N on the hub (2026-12-21)
+
+Val: "Have the letter p take me to planner when I'm on the hub screen and n take me to notes."
+- On the hub, **P** opens the planner (today, where the desk goes) and **N** the notes (the shelf, where the bookcase
+  goes). Either case works. Nothing happens with Cmd, Ctrl or Alt held (the browser keeps its own shortcuts), while
+  typing, or with a dialog open, and the letters do nothing on other pages.
+- No hint on screen (no instructional text); the nav's planner and notes buttons carry `aria-keyshortcuts` on the hub
+  only, so screen readers announce them.
