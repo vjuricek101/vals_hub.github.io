@@ -137,10 +137,16 @@ export function createWorld(host, { store, ice, pond }) -> {
   setCovered(bool), covered,           // true while the landing DOM is opaque: world skips rendering (but warms shaders)
   hand,                                // 0..1 hand-off factor (1 = top-down over the pond: bloom/vignette/snow/parallax off)
   setIce(),                            // no-op (kept for compatibility; the ice is composited by the pond)
+  quality,                             // { tier: 'high' | 'low', pr }: src/world/quality.js (debug, tests)
+  lost,                                // true while the GPU context is lost (the still shows: .world.is-lost)
   dispose()
 }
 ```
-- Seamless hand-off (Rise): same pond canvas becomes the 3D pond's texture; its material undoes the ACES tone map so
+- Without WebGL (or `?webgl=0`) main.js uses `createStillWorld(host)` from `src/world/still.js`: the same API, the room's
+  still picture (`public/room-still*.jpg`) instead of the 3D, its own loop for the pond and ice. `quality.tier` is 'none'.
+- Quality tiers (round 13): `high` for desktops, `low` for phones, small tablets and software GPUs (`?q=low|high` forces
+  one). A frame-time governor steps the pixel ratio down by 0.25 when rendered frames run under ~40 fps.
+- Seamless hand-off (Rise): same pond canvas becomes the 3D pond's texture; its material undoes the tone map (Neutral since round 13) so
   the first 3D frame matches the DOM canvas pixel-for-pixel; the landing DOM crossfades out (420 ms) as the camera
   lifts, tilts toward the lit window in the house facade (`src/world/facade.js`) and glides inside (~2.2 s). Reverse descends.
 - Reflect: tap the window's reflection (or a door) → splash + rings swallow the screen → the room surfaces. Reverse ripples back.

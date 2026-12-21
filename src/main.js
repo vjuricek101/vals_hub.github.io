@@ -5,6 +5,7 @@
 // anchor (world.rectFor) and the old one folds back into its own. Sub-page switches call update(sub) in place.
 import { store } from './store.js';
 import { createWorld, prefersReducedMotion } from './world.js';
+import { createStillWorld } from './world/still.js';
 import { createPond } from './pond.js';
 import { createLanding } from './landing.js';
 import hubPage from './pages/hub.js';
@@ -34,7 +35,23 @@ const LIGHT = { key: 'moonlight, upper-left (cool)', fill: 'lamp + candle, lower
 // ---------- pond + world + landing + ice ----------
 const worldHost = document.getElementById('world');
 const pond = createPond({ store, reducedMotion, mode: 'landing' });
-const world = createWorld(worldHost, { store, pond });
+// no WebGL (or ?webgl=0): the room's still picture stands in for the 3D; the pond, planner and notes all still work.
+// On the live site any failure building the 3D falls back too (a still room beats a dead page); in dev only a missing
+// WebGL does, so real bugs in world.js still throw.
+function hasWebGL() {
+  try { const gl = document.createElement('canvas').getContext('webgl2'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); return !!gl; } catch { return false; }
+}
+let world;
+const noGL = params.get('webgl') === '0' || !hasWebGL();
+try {
+  if (noGL) throw new Error(params.get('webgl') === '0' ? '?webgl=0' : 'WebGL 2 unavailable');
+  world = createWorld(worldHost, { store, pond });
+} catch (e) {
+  if (import.meta.env.DEV && !noGL) throw e;
+  console.warn('[world] no 3D — showing the still room instead.', e?.message || e);
+  worldHost.querySelector('canvas')?.remove();
+  world = createStillWorld(worldHost, { pond, reduced: reducedMotion });
+}
 world.tick((dt, now) => pond.step(dt, now));
 let enterMode = params.get('enter') === 'rise' ? 'rise' : 'reflect';   // round 4b: Val picked reflect
 let ice = null, iceModes = [];

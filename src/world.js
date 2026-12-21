@@ -18,7 +18,7 @@
 // landing. Leaving it ("rise") lifts off the ice while the view turns half a revolution (the up vector swings
 // from −z through ±x to +z), then pitches toward the lit window and glides in through the glass. The camera's
 // "hand-off" factor h (1 at the top-down pose) fades out everything the DOM pond doesn't have: bloom, vignette,
-// snow, pointer parallax and FOV breathing; the pond material undoes ACES, so at h = 1 the 3D frame equals the canvas.
+// snow, pointer parallax and FOV breathing; the pond material undoes the tone map, so at h = 1 the 3D frame equals the canvas.
 //
 // Round 7 — going OUT is a flight again (round 3's forward-facing swoop, longer): from the room it threads the left
 // pane, climbs over the night city looking where it's going (a slight bank into the left turn, a FOV punch at speed),
@@ -34,9 +34,10 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildRoom, ROOM } from './world/room.js';
-import { buildOutside, nightEnvScene, POND } from './world/outside.js';
+import { buildOutside, POND, EXPOSURE } from './world/outside.js';
 import { buildFacade } from './world/facade.js';
 import { SCENE } from './pond.js';
+import { pickTier, startPR, createGovernor, flattenGlass } from './world/quality.js';
 
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 // d = desktop / landscape, m = portrait phone (panel sits in the lower ~58%, so the subject is shifted up)
@@ -66,11 +67,12 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   const reduced = prefersReducedMotion();
   // ---------- renderer ----------
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false });
-  const pr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const tier = pickTier(renderer.getContext());   // high (desktop) / low (phones, weak GPUs): src/world/quality.js
+  let pr = startPR(tier);
   renderer.setPixelRatio(pr);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = EXPOSURE;   // round 13: Val picked Neutral
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = tier.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   const canvas = renderer.domElement; canvas.className = 'world-canvas'; canvas.setAttribute('aria-hidden', 'true'); canvas.tabIndex = -1;
   host.appendChild(canvas);
 
@@ -78,22 +80,25 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   const camera = new THREE.PerspectiveCamera(50, 1, .03, 6000);   // far: the city runs ~3 km out to the horizon
 
   // ---------- environment ----------
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
+  function bakeEnvironment() {   // also re-run after a lost GPU context comes back (the baked map lives on the GPU only)
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment?.dispose();
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
+    pmrem.dispose();
+  }
+  bakeEnvironment();
   scene.environmentIntensity = .1;
-  const nightEnv = pmrem.fromScene(nightEnvScene(), .02).texture;
 
   // ---------- content ----------
   const room = buildRoom({ reduced, store });
   const outside = buildOutside({ reduced });
   const facade = buildFacade();
   scene.add(room.root, outside.group, facade.group);
-  void nightEnv;
 
   // ---------- lights (key = moon upper-left through the window, fill = lamp + candle, rim = fairy lights) ----------
   const moon = new THREE.DirectionalLight(0xa9bcff, 1.25);
   moon.position.set(-4.6, 7.4, -10.5); moon.target.position.set(-.3, .6, -1);
-  moon.castShadow = true; moon.shadow.mapSize.set(1024, 1024);
+  moon.castShadow = true; moon.shadow.mapSize.set(tier.shadowSize, tier.shadowSize);
   Object.assign(moon.shadow.camera, { left: -5, right: 5, top: 4.5, bottom: -4.5, near: 2, far: 24 });
   moon.shadow.bias = -.0004; moon.shadow.normalBias = .03; moon.shadow.radius = 3;
   scene.add(moon, moon.target);
@@ -119,6 +124,8 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   pickBoxes.find((p) => p.id === 'window')?.box.expandByVector(new THREE.Vector3(0, 0, .1));
   pickBoxes.push({ id: 'desk', box: new THREE.Box3().setFromObject(room.anchors.desk).expandByVector(new THREE.Vector3(0, .06, 0)), hash: '#planner/today', label: 'planner ✎', noLink: true });
   mergeStatic(room.root);
+  if (tier.glass === 'flat') flattenGlass(scene);
+  scene.traverse((o) => { if (o.isLight && o.castShadow && o.shadow.mapSize.x > tier.shadowSize) o.shadow.mapSize.set(tier.shadowSize, tier.shadowSize); });
 
   // ---------- cohesion echo: a done sticky note → the window flares gold (the pond's glint) + the fairy lights shimmer.
   // The pond itself is out of frame at the desk, so the room answers in view while the skater carves the flourish.
@@ -157,7 +164,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   }
 
   // ---------- post ----------
-  const rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 });
+  const rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: tier.samples });
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   // raster → path-traced crossfade (weight = fade × traced alpha; alpha 0 where rays left through the window)
@@ -196,7 +203,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
     portrait = W / H < .85;
     renderer.setSize(W, H, false); composer.setPixelRatio(pr); composer.setSize(W, H);
     sinceResize = 0; tracer?.stop();
-    bloom.resolution.set(W * pr / 2, H * pr / 2);
+    bloom.setSize(W * pr * 2 / tier.bloomDiv, H * pr * 2 / tier.bloomDiv);   // the pass halves what it's given (r170): ½ res high, ¼ low
     grain.uniforms.uAspect.value = W / H;
     camera.aspect = W / H;
     const px = pr * Math.min(1.4, Math.max(.7, H / 900));
@@ -450,12 +457,25 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
 
   // ---------- the ONE loop ----------
   const tickers = new Set();
-  let raf = 0, last = performance.now(), time = 0, forced = true, writing = true, warm = 3, spotsDirty = true;   // warm: render (and compile) behind the covering pond for the first frames
+  let raf = 0, last = performance.now(), time = 0, forced = true, writing = true, warm = 3, spotsDirty = true, lost = false;   // warm: render (and compile) behind the covering pond for the first frames
   const stats = { frames: 0, ms: 0 };
+  // frame-time governor: steps the pixel ratio down when rendered frames run slow (and back up when there's room)
+  // A step is applied at the start of a later frame, never mid-frame (resizing after a render shows a cleared canvas),
+  // and not during a camera move or the pond hand-off (no render-target reallocation mid-flight).
+  let pendingPR = 0;
+  const governor = createGovernor(tier, pr, (next) => { pendingPR = next; });
+  let lastDrawn = -1;   // rAF time of the previous frame, if that frame rendered live (else -1)
   function invalidate() { forced = true; if (!raf && !document.hidden) raf = requestAnimationFrame(frame); }
   function frame(now) {
     raf = 0;
     const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now; time += dt;
+    if (lost) {   // no GPU: keep the pond, the ice and any camera move going (a crossing must still finish), draw nothing
+      for (const fn of tickers) { try { fn(dt, now); } catch (e) { console.error(e); } }
+      applyCamera(dt, time);
+      if ((!reduced || anim) && !document.hidden && !raf) raf = requestAnimationFrame(frame);
+      return;
+    }
+    if (pendingPR && !anim && hand === 0) { pr = pendingPR; pendingPR = 0; renderer.setPixelRatio(pr); resize(); lastDrawn = -1; }
     if (pond$) { pond$.visible = !covered && pondVisible(); pond$.fullRate = hand > .3; }
     for (const fn of tickers) { try { fn(dt, now); } catch (e) { console.error(e); } }
     applyCamera(dt, time);
@@ -491,8 +511,23 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
       composer.render();
       stats.frames++; stats.ms += performance.now() - t0;
       forced = false;
-    }
-    if (live && !document.hidden) raf = requestAnimationFrame(frame);
+      if (stats.frames === 1 || restoring) { restoring = false; revealCanvas(); }   // the still gives way to the live room
+      if (lastDrawn >= 0 && live && stats.frames > 10) governor.sample(now - lastDrawn);
+      lastDrawn = live ? now : -1;
+    } else lastDrawn = -1;
+    if (live && !document.hidden && !raf) raf = requestAnimationFrame(frame);
+  }
+  /** fade the first live frame in over the still (html.room-poster / .world.is-lost), then drop the still */
+  let revealT = 0;
+  function revealCanvas() {
+    const root = document.documentElement;
+    if (!root.classList.contains('room-poster') && !host.classList.contains('is-lost')) return;
+    host.classList.add('is-revealing');
+    const done = () => {
+      clearTimeout(revealT); canvas.removeEventListener('transitionend', done);
+      root.classList.remove('room-poster'); host.classList.remove('is-lost', 'is-revealing');
+    };
+    canvas.addEventListener('transitionend', done); clearTimeout(revealT); revealT = setTimeout(done, 600);   // no transition under reduced motion
   }
   // ---------- path tracing at rest ----------
   function stepTracer(dt) {
@@ -517,9 +552,28 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
     }).catch((e) => console.warn('[world] path tracer not loaded — raster only.', e));
   }
 
+  // ---------- a lost GPU context (phones drop it under memory pressure, or the GPU driver resets) ----------
+  // Lost: draw nothing and show the still behind the canvas (.world.is-lost); the loop keeps the pond and camera moves
+  // running (it may never come back: Safari often doesn't restore after repeated losses). Restored: three re-uploads
+  // geometry, textures and programs by itself; the baked environment map and shadow maps are redrawn here, and the
+  // still stays up until the first frame is actually drawn (that frame recompiles every program).
+  let restoring = false;
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();   // tells the browser we want the context back
+    lost = true; restoring = false; tracer?.stop();
+    clearTimeout(revealT); host.classList.remove('is-revealing'); host.classList.add('is-lost');
+    invalidate();
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    lost = false; lastDrawn = -1; restoring = true;
+    bakeEnvironment(); renderer.shadowMap.needsUpdate = true;
+    if (pond$) outside.updatePond(true, true);
+    resize();
+  });
+
   // reduced motion: no loop; step the ice on a slow cadence and render only if it changed
   const slow = reduced ? setInterval(() => { if (!document.hidden && !raf) raf = requestAnimationFrame(frame); }, 1000) : 0;
-  function onVis() { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else { last = performance.now(); invalidate(); } }
+  function onVis() { lastDrawn = -1; if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else { last = performance.now(); invalidate(); } }
   document.addEventListener('visibilitychange', onVis);
 
   if (pond$) outside.setPond(pond$);
@@ -554,6 +608,9 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
     get station() { return station; },
     get moving() { return !!anim; },
     get pondVisible() { return pondVisible(); },   // debug: is the ice texture being uploaded for this view
+    /** debug: which quality tier this device got, and the current pixel ratio (the governor may have lowered it) */
+    get quality() { return { tier: tier.name, pr }; },
+    get lost() { return lost; },   // true while the GPU context is lost (the still shows)
     invalidate, stats, renderer, scene, camera, ptBlend,
     dispose() {
       cancelAnimationFrame(raf); clearInterval(slow); ro.disconnect(); offDone?.(); offSpotTasks?.(); room.dispose?.(); clearTimeout(echoTimer); spotNav.remove();

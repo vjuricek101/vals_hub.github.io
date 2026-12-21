@@ -63,14 +63,15 @@ The prototype is kept as the local tag `prototype-final` (pushed only with Val's
 
 ### 5. Lighting and 3D (motion-engineer)
 - [ ] Lighting rig (moon key upper-left, lamp and candle fill lower-right, fairy-light rim), contact shadows and AO, shadow bias, raster matched to the traced rest frame.
-- [ ] Tone mapping trial (AgX, Neutral vs ACES). If it changes, update the pond's inverse-ACES compensation in `outside.js`. A subtle grade LUT.
+- [x] Tone mapping trial: Val picked Neutral over ACES and AgX (round 13). The pond's compensation in `outside.js` is now an exact inverse of Neutral, so the hand-off still matches the canvas (only the hottest lantern cores, under 0.1% of the pond, can't be matched: Neutral desaturates them). A grade LUT waits for the look pass.
 - [ ] Selective bloom on emissives only.
 - [ ] Path tracer: firefly clamp, denoise, sample target, clean crossfade. Stays off on phones, coarse pointers and reduced motion.
 - [ ] Window: fog condensation, refracting raindrops, moon and stars, city parallax, a faint room reflection.
 - [ ] Fluted folders: real refraction, light chromatic edge, pointer glint, crisp labels.
 - [ ] Life: candle flicker drives light intensity, fairy twinkle, tulle sway, chair idle. No motes.
-- [ ] Perf tiers by GPU, KTX2 textures, merged static meshes, poster for first paint, WebGL context loss. Budgets: 60 fps on an M1, 30 fps on a mid-range phone.
-- [ ] Carried over from workstream 4: a no-WebGL fallback that keeps the planner and notes usable; canvas and WebAnimations colours and timings in JS (pond, landing, planner flourishes) onto the token and duration scales; the pond → room motion.
+- [x] Phones and safety: two quality tiers (`src/world/quality.js`; phones get pixel ratio 1, flat glass instead of a refraction pass, 512 px hard shadows, quarter-res bloom, 2× MSAA) and a frame-time governor; WebGL context loss and restore; a still picture of the room (landscape and portrait) while the 3D loads on deep links, after a graphics crash, and as the no-WebGL fallback (`src/world/still.js`) that keeps the pond, planner and notes usable.
+- [ ] Perf, still to do: KTX2 textures; budgets (60 fps on an M1, 30 fps on a mid-range phone) need a real phone to measure; once the governor has lowered the pixel ratio, the 3D pond is a little softer than the 2D pond at the hand-off; re-shoot the stills (`public/room-still*.jpg`) after the look pass (their calendar shows December 2026).
+- [ ] Carried over from workstream 4: canvas and WebAnimations colours and timings in JS (pond, landing, planner flourishes) onto the token and duration scales; the pond → room motion.
 
 ### 6. Accessibility (qa-reviewer after every workstream)
 - [ ] Keyboard paths for every hotspot, focus rings, skip link, landmarks and labels, AA contrast over the scene, reduced motion and `prefers-contrast`.

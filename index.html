@@ -2,7 +2,9 @@
 <!-- val's hub: a lamplit 3D room at night, entered from the moon pond. Dev: npm run dev. Build: npm run build. -->
 <html lang="en">
 <head>
-  <script>/* landing: mark the pond before first paint so the top bar never flashes */ if (/^#?(pond)?$/.test(location.hash)) document.documentElement.dataset.station = 'pond';</script>
+  <script>/* landing: mark the pond before first paint so the top bar never flashes; anywhere else, show the room's
+    still picture until the 3D draws its first frame (world.js removes .room-poster) */
+    if (/^#?(pond)?$/.test(location.hash)) document.documentElement.dataset.station = 'pond'; else document.documentElement.classList.add('room-poster');</script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>val's hub</title>

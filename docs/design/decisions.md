@@ -222,3 +222,8 @@ with a little snow from the blade. Remove "little settings". Remove the door (th
 - **Course pages:** local-only. Online, an opened folder shows a placeholder; the formula sheet still works.
 - **Domain:** keep github.io. **Analytics:** none.
 - **Prototype retired:** the app now lives at the repo root. The round 1–11 prototype is the git tag `prototype-final`, and old `/prototype/world/#…` links redirect to the same route. Plan: `docs/production-plan.md`.
+
+## Round 13 — room look and workstream 5 order (2026-12-20)
+
+- **Tone mapping:** Neutral, picked over ACES (the prototype's) and AgX from a side-by-side of the hub. Richer colour and a stronger lamp glow; the sky reads a little pinker. The pond's hand-off compensation (`outside.js`) moves from inverse-ACES to inverse-Neutral so the 3D frame still equals the pond canvas at the top-down pose.
+- **Order:** phones and safety first (quality tiers, graphics-crash recovery, a still picture while loading and without WebGL), then the look (lighting, contact shadows, window, folders).

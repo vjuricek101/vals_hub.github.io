@@ -5,7 +5,7 @@
 // ring of buildings, boards, lamp posts, festoon lights, bare trees, a skate hut), so the flight lands on the 2D landing.
 // Ground is y = GROUND = -62 (the room is on the 21st floor). The pond sits in a park ~710 m out. It is a rectangle with the
 // VIEWPORT's aspect (area 24²) so the top-down camera frames it exactly like the full-screen landing; its texture
-// is pond.js's canvas, shaded unlit through an inverse-ACES so the tone-mapped output equals the canvas pixels.
+// is pond.js's canvas, shaded unlit through an inverse tone map (Neutral, round 13) so the output equals the canvas pixels.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as T from './textures.js';
@@ -285,8 +285,8 @@ export function buildOutside({ reduced }) {
   const pondMat = new THREE.MeshBasicMaterial({ color: 0x0c1430, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });   // round 7: wins over the plaza disc at any distance
   pondMat.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader
-      .replace('void main() {', `${INV_ACES}\nvoid main() {`)
-      .replace('#include <map_fragment>', '#include <map_fragment>\n\tdiffuseColor.rgb = invACES(diffuseColor.rgb);');
+      .replace('void main() {', `${INV_TONE}\nvoid main() {`)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n\tdiffuseColor.rgb = invTone(diffuseColor.rgb);');
   };
   const pond = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pondMat); pond.position.set(POND.x, POND.y, POND.z); pond.name = 'pond'; group.add(pond);
   const dims = { w: POND.size, d: POND.size, aspect: 1 };
@@ -345,16 +345,28 @@ export function buildOutside({ reduced }) {
   return { group, updaters, anchors: { pond }, setPond, updatePond, setPondAspect, setRink: rink.set, rinkGroup: rink.group, dims, pondMat, moon, snowMat: group.userData.snowMat };
 }
 
-/* inverse of three r170's ACESFilmicToneMapping (exposure 1.05): ACES(invACES(c)) = c for c ≤ .985, so the unlit pond
-   comes out of the OutputPass with exactly the canvas's colours (the hand-off from the DOM pond doesn't shift). */
-const INV_ACES = `
-vec3 invACES(vec3 c){
-  const mat3 IN = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
-  const mat3 OUT = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
-  c = inverse(OUT) * clamp(c, 0.0, 0.985);
-  vec3 A = 0.983729 * c - 1.0, B = 0.4329510 * c - 0.0245786, C = 0.238081 * c + 0.000090537;
-  c = (-B - sqrt(max(B * B - 4.0 * A * C, 0.0))) / (2.0 * A);
-  return max(inverse(IN) * c, 0.0) * (0.6 / 1.05);
+/** the renderer's tone-mapping exposure (world.js uses this too, so the inverse below always matches) */
+export const EXPOSURE = 1.05;
+/* round 13: inverse of three r170's NeutralToneMapping at EXPOSURE: Neutral(invTone(c)) = c for every colour Neutral can
+   output (max channel ≤ .985), so the unlit pond comes out of the OutputPass with exactly the canvas's colours (the
+   hand-off from the DOM pond doesn't shift). Neutral desaturates highlights, so a very bright, very saturated canvas
+   colour (a lantern core: under 0.1% of the pond) has no exact preimage and comes out a little paler.
+   Forward: e = c·exposure; u = e − offset(min e); above a peak of .76 the colour is compressed to newPeak and
+   desaturated toward it. Undone here in reverse order: desaturation, compression, then the toe offset. */
+const INV_TONE = `
+vec3 invTone(vec3 y){
+  const float S = 0.76, D = 0.24, DS = 0.15;
+  y = clamp(y, 0.0, 0.985);
+  vec3 u = y;
+  float np = max(y.r, max(y.g, y.b));
+  if (np >= S) {
+    float p = D * D / (1.0 - np) - D + S;
+    float g = 1.0 - 1.0 / (DS * (p - np) + 1.0);
+    u = (y - np * g) / (1.0 - g) * (p / np);
+  }
+  float k = max(min(u.r, min(u.g, u.b)), 0.0), off = 0.04;
+  if (k < 0.04) { float m = sqrt(k / 6.25); off = m - k; }
+  return max(u + off, 0.0) / ${EXPOSURE.toFixed(4)};
 }`;
 
 /** A small scene for a PMREM env map of the night (used by the ice so it reflects moon + sky, not a white room). */
@@ -372,17 +384,17 @@ export function nightEnvScene() {
    pond.js lays the courtyard out in canvas px for the landing's top-down camera (SCENE) and paints it; this builds the
    same layout in metres (s = depth / H metres per px, canvas y → world +z, canvas z → height). The plane under it is
    the pond canvas itself (ground, ice, floaters); the buildings use the city's own shader with the atlas-painted
-   facades laid over their courtyard walls; the boards, posts, trees and lights are unlit (inverse-ACES) so at the end
+   facades laid over their courtyard walls; the boards, posts, trees and lights are unlit (inverse tone map) so at the end
    of the flight the frame matches the canvas the landing then fades in. */
 const srgb = (r, g, b) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace);
-/** unlit, and its colour survives the ACES tone map unchanged (the props match the canvas at the hand-off) */
+/** unlit, and its colour survives the tone map unchanged (the props match the canvas at the hand-off) */
 function flatMat(opts) {
   const m = new THREE.MeshBasicMaterial(opts);
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${INV_ACES}\nvoid main() {`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.rgb = invACES(diffuseColor.rgb);');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${INV_TONE}\nvoid main() {`)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.rgb = invTone(diffuseColor.rgb);');
   };
-  m.customProgramCacheKey = () => 'flat-invACES';
+  m.customProgramCacheKey = () => 'flat-invTone';
   return m;
 }
 /** additive glow points sized in metres (so at the landing pose they're the canvas's dot sizes) */

@@ -18,7 +18,7 @@ Status: **in production work**. The plan and its progress live in `docs/producti
 - Phone on the same Wi-Fi: `npm run dev -- --host`. Opt-in only: on shared Wi-Fi anyone on the network can open it.
 - `npm run build` → `dist/` (base `/vals_hub.github.io/`), `npm run preview` → http://localhost:4173/vals_hub.github.io/.
 - `npm run sync` copies Val's course pages from `../../classes/` into `content/` (gitignored, dev server only).
-- Debug switches: `?rt=1` path tracing, `?reduced` reduced-motion path, `?fresh` resets planner data.
+- Debug switches: `?rt=1` path tracing, `?reduced` reduced-motion path, `?fresh` resets planner data, `?q=low|high` quality tier, `?webgl=0` the no-WebGL still.
 - Store tests: `npm run test:unit`. Colour check: `npm run lint:colours`. Planner sync setup (Supabase): `docs/sync-setup.md`.
 
 ## Layout

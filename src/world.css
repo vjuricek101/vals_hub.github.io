@@ -13,6 +13,13 @@ a { color: inherit; }
 .world { position: fixed; inset: 0; background: var(--night-0); }
 .world-canvas { display: block; width: 100%; height: 100%; transition: opacity var(--dur-fast) var(--ease); }
 .world.is-veiled .world-canvas { opacity: 0; }
+/* the room's still picture: while the 3D loads (deep links), after a graphics crash, and without WebGL (.world-still) */
+.room-poster .world, .world.is-lost, .world-still { background: var(--night-0) url(/room-still.jpg) center / cover no-repeat; }
+@media (max-aspect-ratio: 849/1000) { .room-poster .world, .world.is-lost, .world-still { background-image: url(/room-still-portrait.jpg); } }   /* = world.js portrait (w/h < .85) */
+.room-poster .world-canvas, .world.is-lost .world-canvas { opacity: 0; }
+.world.is-lost .world-canvas { visibility: hidden; }   /* the landing's canvas animations set opacity: they mustn't show a blank canvas */
+.world.is-revealing .world-canvas { opacity: 1; visibility: visible; }   /* first live frame fades in over the still */
+.world-still { position: absolute; inset: 0; }
 .world-tip {
   position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity var(--dur-fast) var(--ease);
   padding: 5px 11px; border-radius: 999px; font: 600 13px/1.2 var(--font-ui); color: var(--starlight);
