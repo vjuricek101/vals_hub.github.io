@@ -1,0 +1,92 @@
+# val's hub: production plan
+
+Started 2026-12-20. This file turns `docs/handoff-prompt.md` into an ordered plan. Tick items as they land.
+Each workstream ends with a browser check at desktop (1440), 1024 px and phone (375). Val approves each
+commit, and nothing is pushed without that approval.
+
+## Decisions (Val, 2026-12-20)
+
+| Question | Answer | What it means for the build |
+|---|---|---|
+| Build setup | **Vite** | `package.json` at the repo root. three.js, three-mesh-bvh and three-gpu-pathtracer come from npm (pinned to the vendored versions) instead of `vendor/`. `npm run dev` serves the site, `npm run dev -- --host` serves it to a phone on the same Wi-Fi (network mode is opt-in because shared Wi-Fi exposes it), and `npm run build` writes `dist/`. |
+| Planner data | **Synced across devices** | Offline-first: localStorage stays the cache, and a sync adapter mirrors it to a backend once Val signs in. Supabase is recommended (Postgres, row-level security, email magic link). The publishable key is public by design; RLS keeps each row private to its owner. Val creates the project (free tier) and turns off new sign-ups once Val's own account exists. No secrets in the client or the repo. |
+| Course pages online | **Local-only, with a placeholder** | `content/` stays gitignored. In dev, Vite serves it at `/content/`. Online, an opened folder shows a calm "this page lives on Val's laptop" card, and the formula sheet still works. |
+| Domain | **github.io** | Base path `/vals_hub.github.io/`. |
+| Analytics | **None** | |
+
+## Target layout (after workstream 1)
+
+```
+index.html            the app entry (was prototype/world/index.html)
+src/                  app code (was prototype/world/src/)
+public/               favicon, app icons, OG image, 404.html, robots.txt
+content/              local course-page copies (gitignored, served only by the dev server)
+tools/sync-courses.sh copies course pages into content/
+tests/                Playwright
+docs/                 brief, decisions, office, this plan
+vite.config.js, package.json, .github/workflows/deploy.yml
+```
+
+The prototype is kept as the local tag `prototype-final` (pushed only with Val's OK) before anything is deleted.
+
+## Workstreams
+
+### 1. Graduate the prototype
+- [x] Tag `prototype-final`. Work on the branch `production`.
+- [x] Move `prototype/world/` to the repo root with `git mv`. Delete `prototype/mockups/`, `ice-concepts.html`, `dev/`, `vendor/` and the redirect `index.html`.
+- [x] Vite: npm deps pinned to the vendored versions, the BVH worker through `?worker`, `content/` served by the dev server from the project root (no middleware needed), course URLs from `import.meta.env.BASE_URL`, the page-CSS `HEAD` probe replaced by bundled CSS imports, `appType: 'mpa'` so a missing course page is a real 404, and the Pages deploy workflow (it has to land before this branch reaches `main`, since Pages currently serves the raw branch root).
+- [x] Remove the PROTOTYPE headers, the `.sample-tag` chips and dead CSS (`.nt-paper*` except the sheet footer, `.nt-b-*`), plus unused tokens.
+- [x] Rewrite `CLAUDE.md` (status, run commands, layout) and write a real `README.md`.
+- [x] Check: every route renders at the three sizes, no console errors, `npm run build && npm run preview` matches dev.
+
+### 2. Data, privacy, empty states, sync
+- [ ] Store: drop the sample tasks, deadlines, blocks and pad. The real clock replaces the pinned sample day. First-run empty states ("add your first deadline").
+- [ ] Versioned keys (`hub.v1.*`), a migration from the round-5 keys, JSON export/import in the planner.
+- [ ] Hub deadline states: none, under an hour, overdue, later today, very long titles. A one-second tick while the tab is visible, through the shared loop.
+- [ ] Sync: `src/sync/` adapter behind the same store API (sign in, pull, push with debounce, last-write-wins per slice by `updated_at`, offline queue). SQL schema and RLS policies in `supabase/schema.sql`. Needs Val: create the Supabase project and paste its URL and publishable key into `.env.local` and the Actions variables.
+
+### 3. Content pipeline
+- [ ] `sync-courses.sh` writes to `content/` and runs as `npm run sync` (manual, by design: the pages stay local).
+- [ ] Online placeholder card. Lazy-load the course-page iframe (`loading="lazy"`, mounted on open).
+- [ ] Study-page rules hold: light mode, concept map, one section at a time, "therefore" on its own indented line.
+
+### 4. UI polish
+- [ ] Hub: name ↔ pill baseline, scrim over bright areas, deadline link hover and focus.
+- [ ] Nav pill: active and current states, the phone sub-page strip, 44 px targets.
+- [ ] Planner: tab transitions, ← / → wrap, type-to-write; arrows never fire inside inputs, the calendar grid, blocks or lists.
+- [ ] Notes: folder hover and open, tidy and drag, the course page ⇄ formula sheet switch.
+- [ ] Pond: entry transition into the room.
+- [ ] Everywhere: colours from tokens only, one easing and duration scale, loading, empty and error states, favicon and app icon, OG image, 404 page.
+
+### 5. Lighting and 3D (motion-engineer)
+- [ ] Lighting rig (moon key upper-left, lamp and candle fill lower-right, fairy-light rim), contact shadows and AO, shadow bias, raster matched to the traced rest frame.
+- [ ] Tone mapping trial (AgX, Neutral vs ACES). If it changes, update the pond's inverse-ACES compensation in `outside.js`. A subtle grade LUT.
+- [ ] Selective bloom on emissives only.
+- [ ] Path tracer: firefly clamp, denoise, sample target, clean crossfade. Stays off on phones, coarse pointers and reduced motion.
+- [ ] Window: fog condensation, refracting raindrops, moon and stars, city parallax, a faint room reflection.
+- [ ] Fluted folders: real refraction, light chromatic edge, pointer glint, crisp labels.
+- [ ] Life: candle flicker drives light intensity, fairy twinkle, tulle sway, chair idle. No motes.
+- [ ] Perf tiers by GPU, KTX2 textures, merged static meshes, poster for first paint, WebGL context loss. Budgets: 60 fps on an M1, 30 fps on a mid-range phone.
+
+### 6. Accessibility (qa-reviewer after every workstream)
+- [ ] Keyboard paths for every hotspot, focus rings, skip link, landmarks and labels, AA contrast over the scene, reduced motion and `prefers-contrast`.
+
+### 7. Tests, CI, deploy
+- [ ] Playwright smoke and visual tests at three sizes (routes, planner keys, type-to-write, folder switch, deadline states, no console errors).
+- [ ] Actions: lint, test, build, deploy to Pages via the Actions source, broken-link check. Needs Val: switch Pages to "GitHub Actions" in the repo settings.
+- [ ] Lighthouse: Accessibility 100, Best Practices ≥ 95, Performance ≥ 85 on desktop. Safari, Chrome, Firefox, iOS Safari.
+
+### 8. Launch
+- [ ] Meta tags, favicon, OG image, final pass on `docs/design/decisions.md`, Val's sign-off on hub, planner, notes and pond.
+
+## Merge gate
+
+`production` merges to `main` only after workstreams 2 and 3 land (no sample data online, the friendly course-page placeholder)
+and after Val switches Pages to the "GitHub Actions" source. Merging earlier would publish made-up deadlines, or a blank
+site, because Pages still serves the raw branch root.
+
+## Needs Val along the way
+- Approve each commit and push.
+- Workstream 2: create the Supabase project and sign in once.
+- Workstream 7: switch GitHub Pages to the Actions source.
+- Sign-off on each page in the browser.

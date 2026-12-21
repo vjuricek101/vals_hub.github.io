@@ -1,0 +1,2154 @@
+// Planner page module. Owned by the planner desk.
+// today = notes pad → sticky notes · calendar = vertical week (movable blocks, blocked time, fixed deadlines) or the month
+// · schedule = today's timeline + the to-do tray · scratchpad = an Apple Notes-style scratchpad (not planner data).
+// Reads/writes the shared store only. No network, no own rAF loop. Each sub-view is built once and kept laid out
+// (hidden views are invisible + inert, not display:none) so switching is a class flip.
+import './planner.css';
+
+const NOTE_COLORS = ['butter', 'rose', 'sage', 'sky', 'lilac'];
+const DAY_START = 7 * 60, DAY_END = 24 * 60, SNAP = 15;
+const TINT = { lavender: 'lilac', sky: 'sky', mint: 'sage' }; // course tint → palette slot
+const SUBS = ['scratchpad', 'today', 'schedule', 'calendar'];   // tab order (main.js NAV matches; ← → step through)
+
+// ---------- tiny helpers ----------
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(kid));
+  return el;
+}
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const hash = (s) => { let x = 0; for (const c of String(s)) x = (x * 31 + c.charCodeAt(0)) | 0; return Math.abs(x); };
+const tilt = (id) => ((hash(id) % 70) / 10 - 3.5).toFixed(1); // -3.5..3.5 deg, stable per note
+const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const dateKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const pad2 = (n) => String(n).padStart(2, '0');
+const dayKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;   // 'YYYY-MM-DD', same as store.dayKey / block.day
+const keyDate = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (k, n) => { const d = keyDate(k); d.setDate(d.getDate() + n); return dayKey(d); };
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYNAME = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 1200 }) : setTimeout(fn, 200));
+
+function fmtClock(min) {
+  const hh = Math.floor(min / 60) % 24, mm = min % 60, ap = hh < 12 ? 'am' : 'pm', h12 = hh % 12 || 12;
+  return mm ? `${h12}:${String(mm).padStart(2, '0')}${ap}` : `${h12}${ap}`;
+}
+// '9–10:30am', '11:30am–1pm'
+function fmtRange(s, e) { const ap = (m) => (Math.floor(m / 60) % 24 < 12 ? 'am' : 'pm'); const a = fmtClock(s); return `${ap(s) === ap(e) ? a.replace(/am|pm/, '') : a}–${fmtClock(e)}`; }
+const dayShort = (k) => { const d = keyDate(k); return `${DOW[d.getDay()]} ${MON[d.getMonth()]} ${d.getDate()}`; };
+const dayLong = (k) => { const d = keyDate(k); return `${DAYNAME[d.getDay()]} ${MON[d.getMonth()]} ${d.getDate()}`; };
+function fmtDue(d) { return d.getHours() === 23 && d.getMinutes() === 59 ? 'end of day' : fmtClock(d.getHours() * 60 + d.getMinutes()); }
+function fmtDur(min) { const hh = Math.floor(min / 60), mm = min % 60; return hh ? (mm ? `${hh}h ${mm}m` : `${hh}h`) : `${mm}m`; }
+
+function countdown(due, now) {
+  if (due < now) return { text: 'past due', level: 'past' };
+  const days = Math.round((dayStart(due) - dayStart(now)) / 864e5);
+  const t = fmtDue(due);
+  if (days === 0) return { text: t === 'end of day' ? 'today' : `today ${t}`, level: 'now' };
+  if (days === 1) return { text: t === 'end of day' ? 'tomorrow' : `tomorrow ${t}`, level: 'soon' };
+  if (days < 7) return { text: `${DOW[due.getDay()]} · ${days}d`, level: 'soon' };
+  if (days < 14) return { text: `${days}d`, level: 'week' };
+  return { text: `${Math.round(days / 7)}w`, level: 'later' };
+}
+
+// plain text of a scratch note (first line = title) — also the export path (one .txt / .md per note)
+function noteText(html) {
+  const d = document.createElement('div'); d.innerHTML = html;
+  for (const ck of d.querySelectorAll('.sp-ck')) ck.prepend(ck.dataset.done ? '- [x] ' : '- [ ] ');
+  return (d.innerText ?? d.textContent).replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+}
+const linesOf = (html) => { const d = document.createElement('div'); d.innerHTML = html; return [...d.childNodes].map((n) => n.textContent.replace(/\u00a0/g, ' ').trim()).filter(Boolean); };
+
+// ---------- module ----------
+export default {
+  id: 'planner',
+  subs: SUBS,
+  label: 'Planner',
+  subLabels: { today: 'Today', calendar: 'Calendar', schedule: 'Schedule', scratchpad: 'Scratchpad' },
+
+  mount(el, ctx) {
+    const { store } = ctx;
+    const S = store.state;
+    const mqReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const reduced = () => !!ctx.reducedMotion || mqReduce.matches;
+    const finePointer = window.matchMedia('(pointer: fine)').matches;
+    const cleanups = [];
+    const listen = (target, evt, fn, opts) => { target.addEventListener(evt, fn, opts); cleanups.push(() => target.removeEventListener(evt, fn, opts)); };
+    const go = (station, sub) => (ctx.go ? ctx.go(station, sub) : api.update(sub));
+
+    // "now": the store's shared clock (real time, pinned to the sample day) — same rule hub + ice use
+    const now = () => {
+      if (store.now) return store.now();
+      const real = new Date(), base = new Date(S.today);
+      if (Math.abs(dayStart(real) - dayStart(base)) <= 864e5 * 2) return real;
+      base.setHours(real.getHours(), real.getMinutes(), real.getSeconds());
+      return base;
+    };
+    const nowMin = () => { const t = now(); return t.getHours() * 60 + t.getMinutes(); };
+    const course = (cid) => S.courses.find((c) => c.id === cid);
+    const tintOf = (cid) => (cid ? TINT[course(cid)?.tint] || 'butter' : 'rose');
+    const shortTitle = (dl) => dl.title.includes('·') ? dl.title.split('·').pop().trim() : dl.title;
+    const taskOf = (tid) => S.tasks.find((t) => t.id === tid);
+
+    const root = h('div', { class: 'pl', 'data-sub': ctx.sub || 'today' });
+    root.append(h('p', { class: 'pl-eyebrow' }, h('span', { text: "val's planner" })));
+    const live = h('p', { class: 'pl-sr', 'aria-live': 'polite' });
+    root.append(live);
+    el.append(root);
+    let liveTimer = 0;
+    const announce = (msg) => { clearTimeout(liveTimer); live.textContent = ''; liveTimer = setTimeout(() => { live.textContent = msg; }, 40); };
+    cleanups.push(() => clearTimeout(liveTimer));
+
+    // the expand control every view carries (full screen: see the dialog at the bottom)
+    const fullBtn = () => h('button', { class: 'pl-btn pl-icon pl-full-btn', type: 'button', 'aria-label': 'Full screen', title: 'Full screen', onclick: (e) => toggleFull(e.currentTarget) },
+      h('span', { class: 'pl-full-ico', 'aria-hidden': 'true' }));
+    const viewHead = (title, ...tools) => h('header', { class: 'pl-head' },
+      h('h2', { class: 'pl-title', text: title, tabindex: '-1' }), h('div', { class: 'pl-tools' }, ...tools, fullBtn()));
+
+
+    function buildToday() {
+      const count = h('span', { class: 'pl-count', 'aria-live': 'polite' });
+      const addBtn = h('button', { class: 'pl-btn pl-btn-gold', type: 'button', text: '+ note', onclick: () => addDraft(freeSpot()) });
+      const nextChip = h('button', { class: 'pl-chip-link', type: 'button', onclick: () => go('planner', 'calendar') });
+      const help = h('p', { class: 'pl-sr', id: 'pl-note-help', text: 'Enter to edit, Space to check off, Delete to crumple, arrow keys to move.' });
+      const jarBalls = h('div', { class: 'pl-jar-balls' });
+      const jar = h('div', { class: 'pl-jar', 'aria-hidden': 'true' }, h('div', { class: 'pl-jar-lid' }), h('div', { class: 'pl-jar-glass' }, jarBalls), h('span', { class: 'pl-jar-label', text: 'crumpled' }));
+      const empty = h('p', { class: 'pl-board-empty', text: 'no notes' });
+      const board = h('div', { class: 'pl-board', role: 'list', 'aria-label': 'Sticky notes for today' }, empty, jar);
+      const toast = h('div', { class: 'pl-toast', role: 'status', 'aria-live': 'polite' });
+
+      const pad = notesPad();
+      const sec = h('section', { class: 'pl-view pl-today', 'data-sub': 'today', 'aria-label': 'Today' },
+        viewHead('today', nextChip, count, addBtn),
+        h('div', { class: 'pl-today-cols' }, pad.el, h('div', { class: 'pl-board-wrap' }, help, board)),
+        toast);
+
+      // ---------- notes pad: type like Apple Notes; task lines become post-its in the background ----------
+      // Lines are <div class="pl-ln" data-lid> in one contenteditable page. The lid is the stable line↔post-it link
+      // (meta.task). Sync runs ~1 s after typing pauses, when the caret leaves a line, and on blur — never on the line
+      // being typed — and only touches line attributes (dot, check state), so the caret never moves.
+      function notesPad() {
+        // lid → { task, sig, off, tt }. sig = the line's parse at the last sync (diffed, so only fields the line changes are
+        // patched — a colour picked on the board stays); off = text at which a crumpled/undone note stays off the board;
+        // tt = the post-it's text at the last sync (a board edit differs from it and is written back into the line).
+        const meta = new Map();
+        const metaOf = (lid) => { let m = meta.get(lid); if (!m) meta.set(lid, m = { task: null, sig: undefined, off: null, tt: undefined }); return m; };
+        let lseq = 0, syncT = 0, saveT = 0, statusT = 0, lastLid = null, pointerFocus = false, lastRec = null;
+        const newLid = () => `l${Date.now().toString(36)}${(++lseq).toString(36)}`;
+        const page = h('div', { class: 'pl-pad-page', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Notes',
+          'aria-describedby': 'pl-pad-help', spellcheck: 'true', tabindex: '0' });
+        const statusEl = h('span', { class: 'pl-pad-status-t' });
+        const undoBtn = h('button', { class: 'pl-pad-undo', type: 'button', text: 'undo', hidden: true, onclick: undoSync });
+        const status = h('p', { class: 'pl-pad-status', hidden: true }, statusEl, undoBtn);
+        const el = h('section', { class: 'pl-pad', 'aria-label': 'Notes' },
+          h('p', { class: 'pl-sr', id: 'pl-pad-help', text: 'First line is the title. Other lines become sticky notes when you pause. Dash or star and a space starts a bullet, square brackets start a checkbox, Command or Control Shift L turns a line into a checklist item or back, Command or Control Enter ticks it. Tab indents. A line starting with # or ending with a colon is a heading. Escape leaves the notes.' }),
+          page, status);
+
+        const lineText = (d) => d.textContent.replace(/\u00a0/g, ' ');
+        const setText = (d, t) => { d.textContent = t; if (!t) d.append(document.createElement('br')); };
+        function mkLine(l = {}) {
+          const d = document.createElement('div');
+          d.className = 'pl-ln'; d.dataset.lid = l.id || newLid(); d.dataset.kind = l.kind || 'text';
+          if (l.done) d.dataset.done = '1';
+          if (l.indent) d.dataset.indent = String(l.indent);
+          setText(d, l.text || '');
+          return d;
+        }
+        for (const l of S.pad?.lines || []) { page.append(mkLine(l)); Object.assign(metaOf(l.id), { task: l.task || null, sig: l.sig, off: l.off ?? null, tt: l.tt }); }
+        if (!page.firstChild) page.append(mkLine({ kind: 'title' }));
+
+        // ---- caret ----
+        function caret() {
+          const sel = getSelection(); if (!sel.rangeCount) return null;
+          const node = sel.focusNode, off = sel.focusOffset;
+          if (!node || !page.contains(node)) return null;
+          if (node === page) { const n = page.children.length, line = page.children[Math.min(off, n - 1)]; return line ? { line, off: off >= n ? lineText(line).length : 0 } : null; }
+          const line = (node.nodeType === 1 ? node : node.parentNode).closest('.pl-ln');
+          if (!line || line.parentNode !== page) return null;
+          const r = document.createRange(); r.selectNodeContents(line); r.setEnd(node, off);
+          return { line, off: r.toString().length };
+        }
+        function setCaret(line, off) {
+          const sel = getSelection(), r = document.createRange();
+          const w = document.createTreeWalker(line, NodeFilter.SHOW_TEXT); let n, left = off, placed = false;
+          while ((n = w.nextNode())) { if (left <= n.length) { r.setStart(n, left); placed = true; break; } left -= n.length; }
+          if (!placed) r.setStart(line, line.firstChild?.nodeType === 3 ? line.childNodes.length : 0);
+          r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+        }
+        function focusEnd() {
+          if (!finePointer || !page.isConnected || !page.getClientRects().length) return;
+          page.focus({ preventScroll: true });
+          const last = page.lastElementChild; if (last) setCaret(last, lineText(last).length);
+        }
+        page.addEventListener('pointerdown', () => { pointerFocus = true; }, true);
+        page.addEventListener('focus', () => {   // focused from code / Tab (not a click): caret at the end, like reopening a note
+          if (!pointerFocus) requestAnimationFrame(() => { const c = caret(); if (!c || (c.line === page.firstElementChild && c.off === 0)) { const last = page.lastElementChild; setCaret(last, lineText(last).length); } });
+          pointerFocus = false;
+        });
+
+        // ---- keep the page a flat list of plain-text lines ----
+        function normalize() {
+          const c = caret(), sel = getSelection();
+          const topText = sel.focusNode && sel.focusNode.parentNode === page && sel.focusNode.nodeType === 3 ? { node: sel.focusNode, off: sel.focusOffset } : null;
+          let cLine = c?.line || null, cOff = c?.off ?? 0, changed = false;
+          for (const n of [...page.childNodes]) {
+            if (n.nodeType === 1 && n.tagName === 'DIV' && n.classList.contains('pl-ln')) {
+              if (n.querySelector('div, p, li')) {                     // nested blocks (rare: browser split / drop)
+                const parts = (n.innerText || n.textContent).split('\n'); setText(n, parts[0] || '');
+                let after = n; for (const t of parts.slice(1)) { const d = mkLine({ text: t }); after.after(d); after = d; }
+                changed = true;
+              } else if ([...n.childNodes].some((k) => k.nodeType === 1 && k.tagName !== 'BR')) { const t = lineText(n); setText(n, t); changed = true; }
+              else if (n.textContent && n.querySelector('br')) n.querySelectorAll('br').forEach((b) => b.remove());
+              else if (!n.textContent && !n.firstChild) n.append(document.createElement('br'));
+              continue;
+            }
+            if (n.nodeType === 3 && !n.textContent) { n.remove(); continue; }
+            const d = mkLine({ text: n.nodeType === 1 && n.tagName === 'BR' ? '' : n.textContent.replace(/\u00a0/g, ' ') });
+            n.replaceWith(d); changed = true;
+            if (topText && topText.node === n) { cLine = d; cOff = topText.off; }
+          }
+          if (!page.firstChild) { page.append(mkLine({ kind: 'title' })); changed = true; }
+          const seen = new Set();
+          [...page.children].forEach((d, i) => {
+            if (!d.dataset.lid || seen.has(d.dataset.lid)) { d.dataset.lid = newLid(); delete d.dataset.done; }
+            seen.add(d.dataset.lid);
+            if (i === 0) { d.dataset.kind = 'title'; delete d.dataset.indent; }
+            else if (d.dataset.kind === 'title' || !d.dataset.kind) d.dataset.kind = 'text';
+            if (i > 0) {   // typed markers become formatting: "- " "* " "• " bullet, "[ ] " "[x] " checkbox
+              const t = lineText(d), mc = /^\s*\[( |x|X)?\]\s/.exec(t), mb = mc ? null : /^\s*[-*•]\s/.exec(t), m = mc || mb;
+              if (m) {
+                d.dataset.kind = mc ? 'check' : 'bullet';
+                if (mc && /x/i.test(mc[1] || '')) d.dataset.done = '1'; else delete d.dataset.done;
+                setText(d, t.slice(m[0].length));
+                if (d === cLine) cOff = Math.max(0, cOff - m[0].length);
+                changed = true;
+              }
+            }
+            decorate(d, i);
+          });
+          if (changed && cLine?.isConnected) setCaret(cLine, cOff);
+        }
+        function decorate(d, i = [...page.children].indexOf(d)) {
+          const m = meta.get(d.dataset.lid), t = m?.task ? taskOf(m.task) : null, txt = lineText(d).trim();
+          d.classList.toggle('is-heading', i > 0 && d.dataset.kind === 'text' && /^#|:$/.test(txt));
+          d.classList.toggle('is-empty', !txt);
+          d.classList.toggle('is-on', !!t);
+          if (t) d.style.setProperty('--dot', `var(--note-${t.color})`); else d.style.removeProperty('--dot');
+          if (i === 0) d.dataset.ph = 'Title'; else delete d.dataset.ph;
+        }
+        const decorateAll = () => [...page.children].forEach((d, i) => decorate(d, i));
+
+        // ---- editing ----
+        function splitAtCaret() {
+          if (!getSelection().isCollapsed) document.execCommand('delete');
+          const c = caret(); if (!c) return;
+          const { line, off } = c, t = lineText(line), kind = line.dataset.kind, listy = kind === 'bullet' || kind === 'check';
+          const indent = line.dataset.indent ? +line.dataset.indent : 0;
+          if (listy && !t.trim()) {   // Enter on an empty item ends the list (outdent first, like Notes)
+            if (indent) { if (indent > 1) line.dataset.indent = String(indent - 1); else delete line.dataset.indent; }
+            else { line.dataset.kind = 'text'; delete line.dataset.done; }
+          } else if (kind === 'title' && off === 0 && t) { const d = mkLine({}); line.after(d); setCaret(d, 0); }
+          else if (off === 0 && t) { line.before(mkLine({ kind: listy ? kind : 'text', indent })); setCaret(line, 0); }   // the line (and its post-it) moves down intact
+          else { setText(line, t.slice(0, off)); const d = mkLine({ kind: listy ? kind : 'text', text: t.slice(off), indent }); line.after(d); setCaret(d, 0); }
+          afterEdit();
+        }
+        // ⌘⇧L: checklist on/off for the line (like Notes); a tick is the circle, or ⌘↩
+        function toggleCheck(d, tick = false) {
+          const i = [...page.children].indexOf(d); if (i <= 0) return;
+          if (tick) { if (d.dataset.kind !== 'check') d.dataset.kind = 'check'; if (d.dataset.done) delete d.dataset.done; else d.dataset.done = '1'; }
+          else if (d.dataset.kind !== 'check') { d.dataset.kind = 'check'; delete d.dataset.done; }
+          else { d.dataset.kind = 'text'; delete d.dataset.done; }
+          decorate(d, i); saveSoon(); sync(false);
+        }
+        function afterEdit() { normalize(); saveSoon(); scheduleSync(); }
+        page.addEventListener('beforeinput', (e) => {
+          if (/^format/.test(e.inputType)) e.preventDefault();                      // plain text pad: no bold/italic
+          else if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') { e.preventDefault(); splitAtCaret(); }
+        });
+        page.addEventListener('input', afterEdit);
+        page.addEventListener('keydown', (e) => {
+          if (e.isComposing) return;
+          const mod = e.metaKey || e.ctrlKey;
+          if (mod && e.shiftKey && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); const c = caret(); if (c) toggleCheck(c.line); return; }
+          if (mod && e.key === 'Enter') { e.preventDefault(); const c = caret(); if (c) toggleCheck(c.line, true); return; }
+          if (e.key === 'Enter' && !mod) { e.preventDefault(); splitAtCaret(); return; }
+          if (e.key === 'Tab' && !mod && !e.altKey) {
+            const c = caret(); if (!c || c.line === page.firstElementChild) return;
+            e.preventDefault();
+            const lv = clamp((+c.line.dataset.indent || 0) + (e.shiftKey ? -1 : 1), 0, 4);
+            if (lv) c.line.dataset.indent = String(lv); else delete c.line.dataset.indent;
+            saveSoon(); return;
+          }
+          if (e.key === 'Backspace' && !mod) {   // at the start of a list item: drop the bullet/box first
+            const c = caret();
+            if (c && getSelection().isCollapsed && c.off === 0 && (c.line.dataset.kind === 'bullet' || c.line.dataset.kind === 'check')) {
+              e.preventDefault(); c.line.dataset.kind = 'text'; delete c.line.dataset.done; afterEdit();
+            }
+          }
+        });
+        page.addEventListener('paste', (e) => {
+          e.preventDefault();
+          const text = (e.clipboardData?.getData('text/plain') || '').replace(/\r/g, '');
+          if (!text) return;
+          const parts = text.split('\n');
+          if (parts.length === 1) { document.execCommand('insertText', false, text); return; }
+          if (!getSelection().isCollapsed) document.execCommand('delete');
+          const c = caret(); if (!c) return;
+          const t = lineText(c.line), after = t.slice(c.off);
+          setText(c.line, t.slice(0, c.off) + parts[0]);
+          let last = c.line;
+          parts.slice(1).forEach((p, i) => { const d = mkLine({ text: i === parts.length - 2 ? p + after : p }); last.after(d); last = d; });
+          setCaret(last, lineText(last).length - after.length);
+          afterEdit();
+        });
+        // the round check circle (in the line's left gutter) toggles, like Notes
+        page.addEventListener('pointerdown', (e) => {
+          const d = e.target.closest?.('.pl-ln'); if (!d || d.dataset.kind !== 'check') return;
+          const x = e.clientX - d.getBoundingClientRect().left, ind = (+d.dataset.indent || 0) * 22;
+          if (x > ind + 8 && x < ind + 42) { e.preventDefault(); toggleCheck(d, true); }
+        });
+        listen(document, 'selectionchange', () => {
+          if (document.activeElement !== page) return;
+          const lid = caret()?.line.dataset.lid || null;
+          if (lid !== lastLid) { lastLid = lid; scheduleSync(); }
+        });
+        page.addEventListener('focusout', () => { lastLid = null; sync(true); });
+
+        // ---- persist (every keystroke, debounced) ----
+        const serialize = () => [...page.children].map((d) => {
+          const m = metaOf(d.dataset.lid);
+          return { id: d.dataset.lid, kind: d.dataset.kind, text: lineText(d), done: !!d.dataset.done, indent: +d.dataset.indent || 0, task: m.task, sig: m.sig, off: m.off, tt: m.tt };
+        });
+        const saveNow = () => { clearTimeout(saveT); saveT = 0; store.actions.setPad?.(serialize()); };
+        const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 150); };
+
+        // ---- parse a line into a post-it ----
+        const COURSE_RES = S.courses.map((c) => [c.id, new RegExp(`\\b${c.code.replace(/\s+/g, '\\s*-?\\s*')}\\b`, 'i')]);
+        const WD = { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6, sun: 0, mon: 1, tue: 2, tues: 2, wed: 3, weds: 3, thu: 4, thur: 4, thurs: 4, fri: 5, sat: 6 };
+        const LONG = new Set(['today', 'tonight', 'tomorrow', 'tmrw', 'tmr', 'sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']);
+        const DUE_RE = new RegExp(`(?:\\b(by|due|on|before)\\s+)?\\b(today|tonight|tomorrow|tmrw|tmr|${Object.keys(WD).sort((a, b) => b.length - a.length).join('|')}|\\d{1,2}/\\d{1,2})\\b`, 'gi');
+        function dueOf(w) {
+          const base = dayStart(now()), at = (n) => { const d = new Date(base); d.setDate(d.getDate() + n); d.setHours(23, 59, 0, 0); return d.toISOString(); };
+          if (w === 'today') return { label: 'today', at: at(0) };
+          if (w === 'tonight') return { label: 'tonight', at: at(0) };
+          if (w === 'tomorrow' || w === 'tmrw' || w === 'tmr') return { label: 'tomorrow', at: at(1) };
+          if (w in WD) { const n = (WD[w] - base.getDay() + 7) % 7; return { label: n === 0 ? 'today' : n === 1 ? 'tomorrow' : DOW[WD[w]], at: at(n) }; }
+          const md = /^(\d{1,2})\/(\d{1,2})$/.exec(w);
+          if (md) {
+            const mo = +md[1] - 1, d = +md[2]; if (mo > 11 || d < 1 || d > 31) return null;
+            const x = new Date(base.getFullYear(), mo, d, 23, 59); if (x < base - 60 * 864e5) x.setFullYear(x.getFullYear() + 1);
+            return { label: `${MON[mo]} ${d}`, at: x.toISOString() };
+          }
+          return null;
+        }
+        function parseLine(raw) {
+          const orig = raw.replace(/\u00a0/g, ' ').trim();
+          if (!orig || /^#/.test(orig) || /:$/.test(orig)) return null;
+          let t = orig, priority = false, due = null;
+          if (/(^|\s)!+(?=\s|$)|^!+|!+$/.test(t)) { priority = true; t = t.replace(/(^|\s)!+(?=\s|$)/g, ' ').replace(/^!+|!+$/g, '').trim(); }
+          for (const m of t.matchAll(DUE_RE)) {
+            const word = m[2].toLowerCase(), end = m.index + m[0].length === t.length;
+            if (!(m[1] || LONG.has(word) || word.includes('/') || end)) continue;
+            due = dueOf(word); if (!due) continue;
+            if (end) { const cut = t.slice(0, m.index).replace(/[\s,–—-]+$/, '').trim(); if (cut) t = cut; }
+            break;
+          }
+          t = t.replace(/\s+/g, ' ').trim();
+          if (!t || t.length > 120) return null;
+          const cid = COURSE_RES.find(([, re]) => re.test(orig))?.[0] || null;
+          return { text: t, course: cid, color: cid ? TINT[course(cid)?.tint] || 'butter' : 'butter', priority, due: due?.label || null, dueAt: due?.at || null };
+        }
+        const sigOf = (p) => JSON.stringify([p.text, p.color, p.due, p.priority, p.course]);
+        const fields = (p) => ({ text: p.text, color: p.color, course: p.course, due: p.due, dueAt: p.dueAt, priority: p.priority });
+        // only what the line's tokens changed since the last sync: [text, color, due, priority, course]
+        function diffPatch(oldSig, p) {
+          let o; try { o = JSON.parse(oldSig); } catch { return fields(p); }
+          const patch = {};
+          if (p.text !== o[0]) patch.text = p.text;
+          if (p.course !== o[4]) { patch.course = p.course; patch.color = p.color; }   // a new course code recolours; else the board's colour stays
+          if (p.due !== o[2]) { patch.due = p.due; patch.dueAt = p.dueAt; }
+          if (p.priority !== o[3]) patch.priority = p.priority;
+          return patch;
+        }
+        const lineOf = (lid) => [...page.children].find((d) => d.dataset.lid === lid) || null;
+        // a task that names a line but isn't linked (a crumple undone on the board, or state saved mid-way): link it back,
+        // so the next edit of the line updates it instead of making a second post-it
+        function relink() {
+          let changed = false;
+          for (const t of S.tasks) {
+            if (!t.line) continue;
+            const d = lineOf(t.line); if (!d || d === page.firstElementChild) continue;
+            const m = metaOf(t.line);
+            if (m.task === t.id) continue;
+            if (m.task && taskOf(m.task)) continue;   // the line already has its own post-it
+            const p = parseLine(lineText(d)); if (!p) continue;   // a heading / blank line now: the post-it stays on the board alone
+            Object.assign(m, { task: t.id, off: null, sig: sigOf(p), tt: t.text });
+            changed = true;
+          }
+          return changed;
+        }
+        // can a restored post-it take its line back? (the line still exists and has no other post-it)
+        const lineFree = (lid, tid) => { if (!lid) return false; const d = lineOf(lid); if (!d || d === page.firstElementChild) return false; if (!parseLine(lineText(d))) return false; const m = meta.get(lid); return !m?.task || m.task === tid || !taskOf(m.task); };
+        // a post-it edited on the board: write its text back into the line, keeping the line's own tokens (due, !, course)
+        function writeBack(d, m, t) {
+          const cur = lineText(d).replace(/\s+/g, ' '), old = m.tt || '';
+          const i = old ? cur.indexOf(old) : -1;
+          const next = i >= 0 ? cur.slice(0, i) + t.text + cur.slice(i + old.length) : t.text;
+          setText(d, next);
+          const p = parseLine(next);
+          m.sig = p ? sigOf(p) : m.sig; m.tt = t.text; m.off = null;
+        }
+
+        // ---- sync: lines → post-its ----
+        const scheduleSync = () => { clearTimeout(syncT); syncT = setTimeout(() => sync(false), 1000); };
+        function sync(all) {
+          clearTimeout(syncT);
+          if (!page.isConnected) return;
+          const caretLid = !all && document.activeElement === page ? caret()?.line.dataset.lid : null;
+          relink();
+          const lines = [...page.children], liveIds = new Set(lines.map((d) => d.dataset.lid));
+          const add = [], update = [], remove = [], rec = { added: [], updated: [], removed: [], done: [] }, spots = [];
+          lines.forEach((d, i) => {
+            const lid = d.dataset.lid, m = metaOf(lid), kind = d.dataset.kind, done = !!d.dataset.done;
+            let t = m.task ? taskOf(m.task) : null;
+            if (m.task && !t) { m.task = null; m.off = lineText(d); }   // crumpled on the board: the line stays, off the board
+            if (t && kind === 'check' && done !== t.done) { update.push({ id: t.id, patch: { done } }); rec.done.push({ id: t.id, lid, was: t.done }); }
+            if (lid === caretLid) return;                                // still being typed
+            const p = i === 0 ? null : parseLine(lineText(d));
+            if (!p) { if (t) { remove.push(t.id); rec.removed.push({ ...t }); m.task = null; m.sig = undefined; } return; }
+            if (m.off != null) { if (m.off === lineText(d)) return; m.off = null; }
+            const sig = sigOf(p);
+            if (!t) { const spot = freeSpot(spots); spots.push(spot); add.push({ ...fields(p), ...spot, line: lid, done: kind === 'check' && done }); m.sig = sig; m.tt = p.text; return; }
+            if (m.sig === undefined) { m.sig = sig; m.tt = t.text; return; }   // a sample/linked note: adopt as is
+            if (sig !== m.sig) {
+              const patch = diffPatch(m.sig, p);
+              if (Object.keys(patch).length) {
+                const before = {}; for (const k of Object.keys(patch)) before[k] = t[k];
+                update.push({ id: t.id, patch }); rec.updated.push({ id: t.id, before });
+                if ('text' in patch) m.tt = patch.text;
+              }
+              m.sig = sig;
+            }
+          });
+          for (const t of S.tasks) if (t.line && !liveIds.has(t.line)) { remove.push(t.id); rec.removed.push({ ...t }); }   // its line was deleted
+          if (!add.length && !update.length && !remove.length) { saveNow(); return; }
+          const added = store.actions.applyTaskOps({ add, update, remove });
+          for (const t of added) { metaOf(t.line).task = t.id; rec.added.push({ id: t.id, lid: t.line }); if (!reduced()) els.get(t.id)?.classList.add('is-new'); }
+          decorateAll(); saveNow();
+          const n = { a: rec.added.length, u: rec.updated.length + rec.done.length, r: rec.removed.length };
+          const msg = [n.a && `${n.a} added`, n.u && `${n.u} updated`, n.r && `${n.r} removed`].filter(Boolean).join(' · ');
+          lastRec = rec; showStatus(msg, true); announce(`Sticky notes: ${msg}`);
+        }
+        function undoSync() {
+          const r = lastRec; if (!r) return; lastRec = null;
+          const add = [], update = [], remove = [];
+          for (const a of r.added) { remove.push(a.id); const m = metaOf(a.lid), d = page.querySelector(`[data-lid="${a.lid}"]`); m.task = null; m.off = d ? lineText(d) : ''; }
+          for (const u of r.updated) update.push({ id: u.id, patch: u.before });
+          for (const t of r.removed) add.push({ ...t, line: undefined });   // back on the board, unlinked (its line is gone or no longer a task)
+          for (const x of r.done) { update.push({ id: x.id, patch: { done: x.was } }); const d = page.querySelector(`[data-lid="${x.lid}"]`); if (d) { if (x.was) d.dataset.done = '1'; else delete d.dataset.done; } }
+          store.actions.applyTaskOps({ add, update, remove });
+          decorateAll(); saveNow(); showStatus('undone', false); announce('Sticky notes put back');
+        }
+        function showStatus(msg, canUndo) {
+          statusEl.textContent = msg; undoBtn.hidden = !canUndo; status.hidden = false;
+          clearTimeout(statusT); statusT = setTimeout(() => { status.hidden = true; }, 10000);
+        }
+        // board → pad: a post-it checked or crumpled on the board shows on its line
+        cleanups.push(store.on('tasks', () => {
+          let changed = false;
+          const typing = document.activeElement === page ? caret()?.line : null;
+          for (const d of page.children) {
+            const m = meta.get(d.dataset.lid); if (!m?.task) continue;
+            const t = taskOf(m.task);
+            if (!t) { m.task = null; m.off = lineText(d); changed = true; continue; }
+            if (t.done !== !!d.dataset.done && (d.dataset.kind === 'check' || t.done)) { d.dataset.kind = 'check'; if (t.done) d.dataset.done = '1'; else delete d.dataset.done; changed = true; }
+            if (m.tt === undefined) { m.tt = t.text; changed = true; }
+            else if (t.text !== m.tt && d !== typing) { writeBack(d, m, t); changed = true; }   // edited on the board
+          }
+          if (relink()) changed = true;
+          decorateAll();
+          if (changed) saveSoon();
+        }), () => { clearTimeout(syncT); clearTimeout(statusT); if (saveT) saveNow(); });
+        for (const m of meta.values()) if (m.task && m.tt === undefined) m.tt = taskOf(m.task)?.text;
+        if (relink()) saveSoon();
+        decorateAll();
+        return { el, page, focusEnd, sync, lineFree };
+      }
+
+
+      const els = new Map(); // task id → note element
+      let editing = null;    // { id|null, el, draft:boolean, prevColor }
+      let drag = null;
+      let toastTimer = 0;
+
+      const metrics = () => { // inner (padding-box) rect — the space notes are positioned in
+        const b = board.getBoundingClientRect(), cs = getComputedStyle(board);
+        const r = { left: b.left + board.clientLeft, top: b.top + board.clientTop, width: board.clientWidth, height: board.clientHeight };
+        const probe = board.querySelector('.pl-note:not(.is-draft)');   // --nw can be a container-relative length
+        return { r, nw: probe?.offsetWidth || parseFloat(cs.getPropertyValue('--nw')) || 168, nh: parseFloat(cs.getPropertyValue('--nh')) || 150 };
+      };
+      const toXY = (clientX, clientY, offX, offY) => {
+        const { r, nw, nh } = metrics();
+        return { x: clamp((clientX - offX - r.left) / Math.max(1, r.width - nw), 0, 1), y: clamp((clientY - offY - r.top) / Math.max(1, r.height - nh), 0, 1) };
+      };
+      const place = (n, x, y) => { n.style.setProperty('--x', x); n.style.setProperty('--y', y); };
+
+      // Notes politely make room: if a note would mostly cover one already placed (narrow phone boards, or a
+      // drop onto another note), show it at the nearest free spot. Display only — store coords stay as saved.
+      function layout() {
+        const { r, nw, nh } = metrics();
+        const W = r.width - nw, H = r.height - nh;
+        if (W <= 0 || H <= 0) return;
+        const list = S.tasks.map((t) => [t, els.get(t.id)]).filter(([t, n]) => n && !(drag && drag.id === t.id) && !(editing && editing.id === t.id));
+        const hOf = (n) => Math.max(nh, n.offsetHeight);
+        const placed = []; // [x, y, h]
+        let hNow = nh, crowded = false;
+        const overlap = (x, y) => placed.reduce((sum, [a, b, hb]) => {
+          const ox = Math.max(0, nw - Math.abs(a - x)), oy = Math.max(0, Math.min(y + hNow, b + hb) - Math.max(y, b));
+          return sum + (ox * oy > nw * Math.min(hNow, hb) * .04 ? ox * oy : 0);
+        }, 0);
+        const hits = (x, y) => overlap(x, y) > 0;
+        let grid = null;
+        const out = [];
+        for (const [t, n] of list) {
+          let x = t.x * W, y = t.y * H;
+          hNow = hOf(n);
+          if (hits(x, y)) {
+            grid ||= (() => { const g = []; for (let gy = 0; gy <= H; gy += 14) for (let gx = 0; gx <= W; gx += 14) g.push([gx, gy]); return g; })();
+            const ox = x, oy = y;
+            const near = (p, q) => Math.hypot(p[0] - ox, p[1] - oy) - Math.hypot(q[0] - ox, q[1] - oy);
+            const ok = grid.filter(([gx, gy]) => gy <= r.height - hNow);
+            // a free spot if there is one; otherwise the spot that overlaps least (and remember the board is crowded)
+            let spot = ok.filter(([gx, gy]) => !hits(gx, gy)).sort(near)[0];
+            if (!spot) { crowded = true; spot = ok.map((p) => [p, overlap(p[0], p[1])]).sort((a, b) => a[1] - b[1] || near(a[0], b[0]))[0]?.[0]; }
+            if (spot) [x, y] = spot;
+          }
+          placed.push([x, y, hNow]);
+          out.push([n, x, y]);
+        }
+        // Greedy placement can strand notes on a tight board (e.g. a ~750px window: two columns × three rows). If it
+        // did, snap to a column/row grid of slots — each note takes the free slot nearest its saved spot.
+        if (crowded) {
+          const hMax = Math.max(nh, ...list.map(([, n]) => hOf(n)));
+          const cols = Math.max(1, Math.floor(r.width / nw)), rows = Math.max(1, Math.floor(r.height / hMax));
+          if (list.length <= cols * rows) {
+            const slots = [];
+            for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) slots.push([cols > 1 ? i * W / (cols - 1) : W / 2, rows > 1 ? j * Math.min(H, r.height - hMax) / (rows - 1) : 0]);
+            if (list.length < slots.length) slots.pop();   // keep the bottom-right slot clear for the crumple jar
+            out.length = 0;
+            for (const [t, n] of list) {
+              const tx = t.x * W, ty = t.y * H;
+              let bi = 0, bd = Infinity;
+              slots.forEach((sl, k) => { const d = Math.hypot(sl[0] - tx, sl[1] - ty); if (d < bd) { bd = d; bi = k; } });
+              const [sl] = slots.splice(bi, 1); out.push([n, sl[0], sl[1]]);
+            }
+          }
+        }
+        for (const [n, x, y] of out) place(n, x / W, y / H);
+      }
+      // Re-lay out when the board resizes AND when any note's own height changes (web fonts arriving, text edits):
+      // measuring only once at mount let notes grow into each other later. Coalesced to one pass per frame.
+      let layoutRaf = 0;
+      const relayout = () => { if (!layoutRaf) layoutRaf = requestAnimationFrame(() => { layoutRaf = 0; layout(); }); };
+      const ro = 'ResizeObserver' in window ? new ResizeObserver(relayout) : null;
+      if (ro) { ro.observe(board); cleanups.push(() => { ro.disconnect(); cancelAnimationFrame(layoutRaf); }); }
+      document.fonts?.ready?.then(() => relayout());
+
+      function freeSpot(extra = []) {   // extra: spots already handed out in the same batch
+        let best = { x: .4, y: .4 }, bestD = -1;
+        const taken = [...S.tasks, ...extra];
+        for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 5; gx++) {
+          if (gx === 4 && gy === 3) continue;   // the crumple jar's corner
+          const x = .04 + gx * .23, y = .06 + gy * .29;
+          const d = Math.min(9, ...taken.map((t) => Math.hypot((t.x - x) * 1.4, t.y - y)));
+          if (d > bestD) { bestD = d; best = { x, y }; }
+        }
+        return best;
+      }
+
+      function noteEl(t) {
+        const check = h('button', { class: 'pl-check', type: 'button', tabindex: '-1' }, h('span', { 'aria-hidden': 'true', text: '✓' }));
+        const del = h('button', { class: 'pl-del', type: 'button', tabindex: '-1', 'aria-label': 'Crumple note' }, h('span', { 'aria-hidden': 'true', text: '×' }));
+        const text = h('p', { class: 'pl-text' });
+        const paper = h('div', { class: 'pl-paper' }, h('span', { class: 'pl-tape', 'aria-hidden': 'true' }), check, text, h('p', { class: 'pl-note-meta', 'aria-hidden': 'true', hidden: true }), del, h('span', { class: 'pl-curl', 'aria-hidden': 'true' }));
+        const n = h('div', { class: 'pl-note', role: 'listitem', tabindex: '0', 'aria-describedby': 'pl-note-help', 'data-id': t.id }, h('span', { class: 'pl-note-shadow', 'aria-hidden': 'true' }), paper);
+        ro?.observe(n);
+        n.style.setProperty('--tilt', `${tilt(t.id)}deg`);
+        check.addEventListener('click', (e) => { e.stopPropagation(); toggle(t.id); });
+        del.addEventListener('click', (e) => { e.stopPropagation(); crumple(t.id); });
+        n.addEventListener('keydown', (e) => onNoteKey(e, t.id));
+        n.addEventListener('pointerdown', (e) => onNoteDown(e, t.id));
+        return n;
+      }
+
+      function paint(n, t) {
+        n.dataset.color = t.color;
+        n.classList.toggle('is-done', t.done);
+        n.querySelector('.pl-text').textContent = t.text;
+        const c = n.querySelector('.pl-check');
+        c.setAttribute('aria-pressed', String(t.done));
+        c.setAttribute('aria-label', t.done ? 'Mark not done' : 'Check off');
+        // quiet facts under the text: ! priority · scheduled time · due hint
+        const b = blocks().find((x) => x.taskId === t.id), bits = [];
+        const when = b ? (dayOf(b) === todayKey() ? fmtClock(b.start) : `${DOW[keyDate(dayOf(b)).getDay()]} ${fmtClock(b.start)}`) : null;
+        if (t.priority) bits.push(h('span', { class: 'pl-pri', text: '!' }));
+        if (when) bits.push(h('span', { class: 'pl-when', text: when }));
+        if (t.due) bits.push(h('span', { class: 'pl-due', text: t.due }));
+        const meta = n.querySelector('.pl-note-meta'); meta.replaceChildren(...bits); meta.hidden = !bits.length;
+        n.setAttribute('aria-label', [t.done ? 'done' : '', t.text, t.priority ? 'priority' : '', when ? `scheduled ${when}` : '', t.due ? `due ${t.due}` : ''].filter(Boolean).join(', '));
+        if (!drag || drag.id !== t.id) place(n, t.x, t.y);
+      }
+
+      function render() {
+        const ids = new Set();
+        for (const t of S.tasks) {
+          ids.add(t.id);
+          let n = els.get(t.id);
+          if (!n) { n = noteEl(t); els.set(t.id, n); board.insertBefore(n, jar); }
+          if (editing && editing.id === t.id) continue;
+          paint(n, t);
+        }
+        for (const [id, n] of els) if (!ids.has(id) && !n.classList.contains('is-crumpling')) { ro?.unobserve(n); n.remove(); els.delete(id); }
+        layout();
+        const open = S.tasks.filter((t) => !t.done).length;
+        count.textContent = `${open} open${S.tasks.length - open ? ` · ${S.tasks.length - open} done` : ''}`;
+        empty.hidden = S.tasks.length > 0 || !!editing;
+      }
+
+      function renderNext() {
+        const t = now();
+        const next = S.deadlines.map((d) => ({ ...d, at: new Date(d.due) })).filter((d) => d.at >= t).sort((a, b) => a.at - b.at)[0];
+        nextChip.hidden = !next;
+        if (next) {
+          nextChip.replaceChildren(h('span', { class: 'pl-chip-dot', 'data-tint': tintOf(next.course), 'aria-hidden': 'true' }),
+            h('span', { text: `${shortTitle(next)} · ${countdown(next.at, t).text}` }));
+          nextChip.setAttribute('aria-label', `Next hard deadline: ${next.title}, ${countdown(next.at, t).text}. Open calendar.`);
+        }
+      }
+
+      // ---- editing ----
+      function editorFor(n, color, text, onDone) {
+        const ta = h('textarea', { class: 'pl-edit', rows: '3', maxlength: '120', 'aria-label': 'Note text', placeholder: 'note' });
+        ta.value = text;
+        const sw = h('div', { class: 'pl-swatches', role: 'radiogroup', 'aria-label': 'Note colour' },
+          NOTE_COLORS.map((c) => {
+            const b = h('button', { class: 'pl-swatch', type: 'button', role: 'radio', 'data-c': c, 'aria-label': c, 'aria-checked': String(c === color) });
+            b.addEventListener('pointerdown', (e) => e.preventDefault()); // keep textarea focus
+            b.addEventListener('click', () => { n.dataset.color = c; editing.color = c; sw.querySelectorAll('.pl-swatch').forEach((s) => s.setAttribute('aria-checked', String(s.dataset.c === c))); ta.focus(); });
+            return b;
+          }));
+        const text0 = n.querySelector('.pl-text');
+        text0.hidden = true;
+        text0.after(ta, sw);
+        n.classList.add('is-editing');
+        ta.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onDone(true); }
+          else if (e.key === 'Escape') { e.preventDefault(); onDone(false); }
+        });
+        n.addEventListener('focusout', function fo(e) {
+          if (n.contains(e.relatedTarget)) return;
+          n.removeEventListener('focusout', fo);
+          if (editing && editing.el === n) onDone(true);
+        });
+        requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); });
+        return ta;
+      }
+      function closeEditor(n) {
+        n.classList.remove('is-editing');
+        n.querySelector('.pl-edit')?.remove();
+        n.querySelector('.pl-swatches')?.remove();
+        const p = n.querySelector('.pl-text'); if (p) p.hidden = false;
+      }
+
+      function addDraft({ x, y }, color) {
+        if (editing) finishEdit(true);
+        color = color || NOTE_COLORS[S.tasks.length % NOTE_COLORS.length];
+        const prevFocus = document.activeElement;
+        const n = noteEl({ id: `draft${Date.now()}`, color });
+        n.classList.add('is-draft');
+        n.dataset.color = color;
+        place(n, x, y);
+        board.insertBefore(n, jar);
+        editing = { id: null, el: n, draft: true, color, x, y, prevFocus };
+        empty.hidden = true;
+        const ta = editorFor(n, color, '', (save) => finishEdit(save));
+        editing.ta = ta;
+      }
+      function startEdit(id) {
+        if (editing) finishEdit(true);
+        const t = S.tasks.find((k) => k.id === id), n = els.get(id);
+        if (!t || !n) return;
+        editing = { id, el: n, draft: false, color: t.color, prevColor: t.color };
+        editing.ta = editorFor(n, t.color, t.text, (save) => finishEdit(save));
+      }
+      function finishEdit(save) {
+        const ed = editing; if (!ed) return;
+        editing = null;
+        const text = ed.ta.value.trim().replace(/\s+/g, ' ');
+        if (ed.draft) {
+          ed.el.remove();
+          if (save && text) {
+            const t = store.actions.addTask(text, { x: ed.x, y: ed.y, color: ed.color });
+            const n = els.get(t.id);
+            if (n) {
+              n.classList.add('is-new'); n.focus({ preventScroll: true });
+              n.addEventListener('animationend', () => n.classList.remove('is-new'), { once: true });
+              if (reduced()) n.classList.remove('is-new');
+            }
+          } else {
+            render();
+            // discarded draft: don't strand focus on <body> (a second Esc would then leave for the hub)
+            const back = ed.prevFocus;
+            (back && back.isConnected && board.closest('.pl')?.contains(back) && back !== document.body ? back : addBtn).focus({ preventScroll: true });
+          }
+          return;
+        }
+        closeEditor(ed.el);
+        const t = S.tasks.find((k) => k.id === ed.id);
+        if (save && t) {
+          const recolor = ed.color !== t.color;
+          if (recolor) store.actions.setTaskColor(t.id, ed.color);          // emits 'tasks'
+          if (text && text !== t.text) store.actions.editTask(t.id, text);
+          else if (!recolor) render();
+        } else render();
+        if (document.activeElement === document.body || !document.activeElement) ed.el.focus({ preventScroll: true });
+      }
+
+      // ---- check off ----
+      function toggle(id) {
+        const t = S.tasks.find((k) => k.id === id), n = els.get(id);
+        if (!t) return;
+        const willBeDone = !t.done;
+        store.actions.toggleTask(id); // emits task:done → the ice reacts
+        if (n && !reduced()) {
+          n.classList.remove('is-pressing'); void n.offsetWidth; n.classList.add(willBeDone ? 'is-pressing' : 'is-unpeel');
+          setTimeout(() => n.classList.remove('is-pressing', 'is-unpeel'), 700);
+        }
+        if (willBeDone && n) spark(n.querySelector('.pl-check'));
+      }
+      function spark(from) {
+        if (reduced()) return;
+        const r = from.getBoundingClientRect();
+        const x0 = r.left + r.width / 2, y0 = r.top + r.height / 2;
+        const tx = window.innerWidth * 0.16 - x0, ty = -y0 - 30; // up toward the window (key light is upper-left)
+        const s = h('span', { class: 'pl-spark', 'aria-hidden': 'true', style: `left:${x0}px;top:${y0}px` });
+        document.body.append(s);
+        s.animate([
+          { transform: 'translate(-50%,-50%) scale(.4)', opacity: 0 },
+          { transform: `translate(calc(-50% + ${tx * .15}px), calc(-50% + ${-60}px)) scale(1.3)`, opacity: 1, offset: .18 },
+          { transform: `translate(calc(-50% + ${tx * .6}px), calc(-50% + ${ty * .55}px)) scale(.9)`, opacity: 1, offset: .6 },
+          { transform: `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px)) scale(.3)`, opacity: 0 },
+        ], { duration: 1100, easing: 'cubic-bezier(.3,.1,.3,1)' }).finished.then(() => s.remove(), () => s.remove());
+        for (let i = 0; i < 6; i++) {
+          const g = h('span', { class: 'pl-glint', 'aria-hidden': 'true', style: `left:${x0}px;top:${y0}px` });
+          document.body.append(g);
+          const a = (i / 6) * Math.PI * 2, d = 18 + (i % 3) * 8;
+          g.animate([{ transform: 'translate(-50%,-50%) scale(1)', opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d - 10}px)) scale(0)`, opacity: 0 }],
+            { duration: 520 + i * 30, easing: 'ease-out' }).finished.then(() => g.remove(), () => g.remove());
+        }
+      }
+
+      // ---- crumple into the jar ----
+      function crumple(id) {
+        const t = S.tasks.find((k) => k.id === id), n = els.get(id);
+        if (!t) return;
+        const snapshot = { ...t };
+        const nextFocus = () => {
+          const list = [...els.values()].filter((e) => e !== n && !e.classList.contains('is-crumpling'));
+          (list[0] || addBtn).focus({ preventScroll: true });
+        };
+        const done = () => { n?.remove(); els.delete(id); dropBall(snapshot.color); showUndo(snapshot); };
+        if (!n || reduced()) { store.actions.removeTask(id); done(); nextFocus(); return; }
+        n.classList.add('is-crumpling');
+        const hadFocus = n.contains(document.activeElement);
+        const a = n.getBoundingClientRect(), b = jar.querySelector('.pl-jar-glass').getBoundingClientRect();
+        const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height * .6 - (a.top + a.height / 2);
+        store.actions.removeTask(id); // element kept alive (is-crumpling) for the animation
+        if (hadFocus) nextFocus();
+        n.animate([
+          { transform: `rotate(var(--tilt)) scale(1)`, borderRadius: '2px' },
+          { transform: `translate(${dx * .1}px, ${dy * .1 - 30}px) rotate(40deg) scale(.55, .45)`, offset: .35 },
+          { transform: `translate(${dx * .7}px, ${dy * .4 - 50}px) rotate(160deg) scale(.22)`, offset: .7 },
+          { transform: `translate(${dx}px, ${dy}px) rotate(260deg) scale(.12)` },
+        ], { duration: 650, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' }).finished.then(done, done);
+      }
+      function dropBall(color) {
+        const balls = jarBalls.children;
+        if (balls.length >= 9) balls[0].remove();
+        jarBalls.append(h('span', { class: 'pl-ball', 'data-color': color, style: `--r:${hash(Date.now()) % 360}deg` }));
+        if (!reduced()) jar.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-5deg)' }, { transform: 'rotate(3deg)' }, { transform: 'rotate(0)' }], { duration: 420, easing: 'ease-out' });
+      }
+      function showUndo(t) {
+        clearTimeout(toastTimer);
+        const short = t.text.length > 28 ? t.text.slice(0, 26) + '…' : t.text;
+        toast.replaceChildren(h('span', { text: `crumpled “${short}”` }),
+          h('button', { class: 'pl-linkish', type: 'button', text: 'undo', onclick: () => {
+            toast.classList.remove('is-on');
+            const balls = jarBalls.children; balls[balls.length - 1]?.remove();
+            const back = { ...t }; if (!pad.lineFree(t.line, t.id)) delete back.line;   // its line was deleted, or re-typed into a new post-it
+            const [nt] = store.actions.applyTaskOps({ add: [back] });   // same id, line link (re-linked by the pad), due…
+            els.get(nt.id)?.focus({ preventScroll: true });
+          } }));
+        toast.classList.add('is-on');
+        toastTimer = setTimeout(() => toast.classList.remove('is-on'), 5000);
+      }
+
+      // ---- keyboard ----
+      function onNoteKey(e, id) {
+        if (e.target !== e.currentTarget) return;
+        const t = S.tasks.find((k) => k.id === id); if (!t) return;
+        const step = e.shiftKey ? .06 : .015;
+        const mv = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+        if (mv) { e.preventDefault(); store.actions.moveTask(id, clamp(t.x + mv[0], 0, 1), clamp(t.y + mv[1], 0, 1)); return; }
+        if (e.key === 'Enter') { e.preventDefault(); startEdit(id); }
+        else if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); toggle(id); }
+        else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); crumple(id); }
+      }
+
+      // ---- drag (pointer + touch) ----
+      function onNoteDown(e, id) {
+        if (e.button > 0 || editing?.id === id || e.target.closest('button, textarea')) return;
+        if (e.currentTarget.classList.contains('is-draft')) return;
+        const n = e.currentTarget, r = n.getBoundingClientRect();
+        drag = { id, n, sx: e.clientX, sy: e.clientY, offX: e.clientX - r.left, offY: e.clientY - r.top, moved: false, pid: e.pointerId };
+        n.setPointerCapture(e.pointerId);
+      }
+      function overJar(x, y) { const b = jar.getBoundingClientRect(); return x > b.left - 8 && x < b.right + 8 && y > b.top - 8 && y < b.bottom + 8; }
+      listen(board, 'pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.pid) return;
+        if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) return;
+        if (!drag.moved) { drag.moved = true; drag.n.classList.add('is-dragging'); board.classList.add('is-dragging'); }
+        const p = toXY(e.clientX, e.clientY, drag.offX, drag.offY);
+        drag.x = p.x; drag.y = p.y;
+        place(drag.n, p.x, p.y);
+        jar.classList.toggle('is-target', overJar(e.clientX, e.clientY));
+      });
+      const endDrag = (e) => {
+        if (!drag || e.pointerId !== drag.pid) return;
+        const d = drag; drag = null;
+        d.n.classList.remove('is-dragging'); board.classList.remove('is-dragging');
+        jar.classList.remove('is-target');
+        if (!d.moved) { if (e.type === 'pointerup') startEdit(d.id); return; }
+        if (e.type === 'pointerup' && overJar(e.clientX, e.clientY)) { crumple(d.id); return; }
+        store.actions.moveTask(d.id, d.x, d.y);
+      };
+      listen(board, 'pointerup', endDrag);
+      listen(board, 'pointercancel', endDrag);
+
+      // click on empty board → new note there
+      listen(board, 'click', (e) => {
+        if (e.target !== board && e.target !== empty) return;
+        if (editing) { finishEdit(true); return; }
+        const { nw, nh } = metrics();
+        addDraft(toXY(e.clientX, e.clientY, nw / 2, nh / 3));
+      });
+
+      render(); renderNext();
+      cleanups.push(store.on('tasks', render), store.on('schedule', render));
+      return { sec, render, renderNext, pad, finishEdit: () => editing && finishEdit(true), shown() {}, type: () => pad.focusEnd() };   // round 11: landing on Today leaves focus on the title (← → keep working); typing jumps into the pad
+    }
+
+    // =====================================================================
+    // shared block helpers (blocks live in store.state.blocks; a `repeat: 'weekly'` block shows on its weekday every
+    // week from `day` on; kind 'task' blocks carry taskId (a post-it) or deadlineId; kind 'blocked' = time held off)
+    // =====================================================================
+    const SPAN = DAY_END - DAY_START;
+    const todayKey = () => dayKey(now());
+    const blocks = () => S.blocks || S.schedule;
+    const dayOf = (b) => b.day || todayKey();
+    const blockById = (bid) => blocks().find((b) => b.id === bid);
+    const occurs = (b, day) => { const bd = dayOf(b); if (b.skip?.includes(day)) return false; return bd === day || (b.repeat === 'weekly' && bd < day && keyDate(bd).getDay() === keyDate(day).getDay()); };
+    const blocksOn = (day) => blocks().filter((b) => occurs(b, day));
+    const daysBetween = (a, b) => Math.round((keyDate(b) - keyDate(a)) / 864e5);
+    const deadlineOf = (did) => S.deadlines.find((d) => d.id === did);
+    const blockLabel = (b) => (b.taskId ? taskOf(b.taskId)?.text : b.deadlineId ? deadlineOf(b.deadlineId)?.title : null) || b.label || (b.kind === 'blocked' ? 'busy' : 'block');
+    const blockDone = (b) => (b.taskId ? !!taskOf(b.taskId)?.done : !!b.done);
+    const blockTint = (b) => (b.taskId ? taskOf(b.taskId)?.color || 'butter' : b.deadlineId ? tintOf(deadlineOf(b.deadlineId)?.course) : null);
+    const isFree = (day, s, e, skip) => !blocksOn(day).some((b) => b.id !== skip && b.start < e && s < b.end);
+    // the first free stretch of `dur` minutes from now (today) or the start of the day — blocked time counts as taken
+    function nextFree(dur, from = todayKey()) {
+      for (let i = 0; i < 7; i++) {
+        const day = addDays(from, i);
+        let s = day === todayKey() ? Math.ceil(Math.max(DAY_START, nowMin()) / SNAP) * SNAP : DAY_START;
+        for (; s + dur <= DAY_END; s += SNAP) if (isFree(day, s, s + dur)) return { day, start: s, end: s + dur };
+      }
+      return null;
+    }
+    const EST = { hw: 60, lab: 90, exam: 60, admin: 30 };
+    // what the tray offers: open post-its + deadlines due within a week that aren't on the plan yet
+    function trayItems() {
+      const all = blocks(), t = now(), wk = +t + 7 * 864e5;
+      const tasks = S.tasks.filter((x) => !x.done && !all.some((b) => b.taskId === x.id))
+        .map((x) => ({ key: `t:${x.id}`, taskId: x.id, label: x.text, tint: x.color || 'butter', est: x.est || 30, meta: x.due || '', priority: !!x.priority }));
+      const dls = S.deadlines.map((d) => ({ d, at: new Date(d.due) })).filter(({ d, at }) => at >= t && at <= wk && !all.some((b) => b.deadlineId === d.id && !b.done))
+        .sort((a, b) => a.at - b.at)
+        .map(({ d, at }) => ({ key: `d:${d.id}`, deadlineId: d.id, label: d.title, tint: tintOf(d.course), est: EST[d.kind] || 60, meta: countdown(at, t).text, course: d.course }));
+      return [...tasks.sort((a, b) => b.priority - a.priority), ...dls];
+    }
+    const blockFromItem = (it, day, start) => ({ kind: 'task', label: it.label, day, start, end: Math.min(DAY_END, start + it.est),
+      taskId: it.taskId, deadlineId: it.deadlineId, course: it.course || (it.taskId ? taskOf(it.taskId)?.course : null) || undefined });
+
+    // =====================================================================
+    // TIME GRID — vertical day columns. Drag a block to move it (15-min snap, across days), its bottom edge to resize,
+    // drag on empty space to block time off, click an empty slot for the picker. Keyboard: Tab to a block → arrows
+    // move, Shift+↑↓ length, Delete removes, Enter keeps, Esc puts back; on the grid itself arrows pick a slot and
+    // Enter opens the picker. Every committed change is ONE store action → 'schedule'.
+    // =====================================================================
+    let gridSeq = 0;
+    function timeGrid({ fixedDay = false, theme = 'paper', label = 'Plan', dropZone = null } = {}) {
+      const uid = ++gridSeq;
+      let anchor = todayKey(), focusDay = anchor;
+      let cols = fixedDay ? 1 : 7;
+      let drag = null, kb = null, undo = null, picker = null, labelEdit = null, cursor = null;
+      let rendering = false, pending = false, scrolledOnce = false, statusTimer = 0, scrollRaf = 0;
+      const els = new Map();   // `${id}@${day}` → element (reused so focus + transitions survive re-renders)
+      const ek = (bid, day) => `${bid}@${day}`;
+
+      const helpId = `pl-tg-help-${uid}`, gridHelpId = `pl-tg-ghelp-${uid}`;
+      const help = h('p', { class: 'pl-sr', id: helpId, text: `Arrow keys move the block by 15 minutes${fixedDay ? '' : ', left and right by a day'}. Shift with up or down changes its length. Delete removes it. Space checks off a to-do. R repeats it weekly. F2 renames. Enter keeps, Escape puts it back.` });
+      const gridHelp = h('p', { class: 'pl-sr', id: gridHelpId, text: `Arrow keys pick a time${fixedDay ? '' : ' and day'}. Enter adds a block there.` });
+      const range = h('h3', { class: 'pl-tg-range' });
+      const prevBtn = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Previous week', title: 'Previous week', text: '‹', onclick: () => shiftWeek(-1) });
+      const nextBtn = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Next week', title: 'Next week', text: '›', onclick: () => shiftWeek(1) });
+      const todayBtn = h('button', { class: 'pl-btn pl-btn-ink', type: 'button', text: 'today', onclick: () => { anchor = focusDay = todayKey(); render(); scrollToNow(); } });
+      const top = fixedDay ? null : h('div', { class: 'pl-tg-top' }, prevBtn, range, nextBtn, todayBtn);
+      const pills = h('div', { class: 'pl-tg-pills', role: 'group', 'aria-label': 'Show day' });
+      const head = h('div', { class: 'pl-tg-head' });
+      const rail = h('div', { class: 'pl-tg-rail', 'aria-hidden': 'true' });
+      for (let m = DAY_START; m < DAY_END; m += 60) rail.append(h('span', { class: 'pl-tg-hr', style: `--p:${(m - DAY_START) / SPAN}`, text: fmtClock(m) }));
+      const body = h('div', { class: 'pl-tg-body' });
+      const scroller = h('div', { class: 'pl-tg-scroll', role: 'region', tabindex: '0', 'aria-label': label, 'aria-describedby': gridHelpId }, head, body);
+      const statusText = h('span', { class: 'pl-tg-status-t' });
+      const undoBtn = h('button', { class: 'pl-btn pl-btn-ink pl-tg-undo', type: 'button', text: 'undo', onclick: doUndo });
+      const status = h('div', { class: 'pl-tg-status', role: 'status', hidden: true }, statusText, undoBtn);
+      const el = h('div', { class: `pl-tg is-${theme}${fixedDay ? ' is-fixed' : ''}` }, help, gridHelp, top, pills, scroller, status);
+
+      // ---------- days ----------
+      const windowDays = () => Array.from({ length: 7 }, (_, i) => addDays(anchor, i));
+      const visibleDays = () => {
+        if (fixedDay) return [todayKey()];
+        const all = windowDays();
+        if (cols === 7) return all;
+        const i = Math.max(0, all.indexOf(focusDay)), a = clamp(i - 1, 0, 7 - cols);
+        return cols === 1 ? [all[i]] : all.slice(a, a + cols);
+      };
+      function ensureVisible(day) {
+        if (fixedDay) return;
+        while (day < anchor) anchor = addDays(anchor, -7);
+        while (day > addDays(anchor, 6)) anchor = addDays(anchor, 7);
+        focusDay = day;
+      }
+      function shiftWeek(dw) {
+        anchor = addDays(anchor, 7 * dw);
+        const off = Math.round((keyDate(focusDay) - keyDate(addDays(anchor, -7 * dw))) / 864e5);
+        focusDay = addDays(anchor, clamp(off, 0, 6));
+        render();
+      }
+
+      // ---------- layout helpers ----------
+      function lanes(list) {   // overlapping blocks share a column side by side
+        const out = new Map(); let cluster = [], laneEnds = [], end = -1;
+        const flush = () => { for (const b of cluster) out.get(b.id).n = laneEnds.length; cluster = []; laneEnds = []; end = -1; };
+        for (const b of list) {
+          if (cluster.length && b.start >= end) flush();
+          let li = laneEnds.findIndex((e) => e <= b.start);
+          if (li < 0) { li = laneEnds.length; laneEnds.push(b.end); } else laneEnds[li] = b.end;
+          out.set(b.id, { lane: li, n: 1 }); cluster.push(b); end = Math.max(end, b.end);
+        }
+        flush();
+        return out;
+      }
+      const frac = (m) => (clamp(m, DAY_START, DAY_END) - DAY_START) / SPAN;
+      const minuteAt = (y, r) => DAY_START + (y - r.top) / r.height * SPAN;
+      const snap = (m) => Math.round(m / SNAP) * SNAP;
+      const place = (n, s, e) => { n.style.setProperty('--s', frac(s)); n.style.setProperty('--e', frac(e)); };
+      const where = (p) => `${fixedDay ? '' : DOW[keyDate(p.day).getDay()] + ' '}${fmtRange(p.start, p.end)}`;
+      const sameP = (a, b) => a.day === b.day && a.start === b.start && a.end === b.end;
+      const placement = (b) => ({ day: dayOf(b), start: b.start, end: b.end });
+      const sizeCls = (n, dur) => { n.classList.toggle('is-short', dur <= 30); n.classList.toggle('is-mid', dur > 30 && dur <= 75); n.classList.toggle('is-tiny', dur <= 15); };
+      const colOf = (day) => body.querySelector(`.pl-tg-col[data-day="${day}"]`);
+      const elFor = (bid) => { const b = blockById(bid); if (!b) return null; return els.get(ek(bid, dayOf(b))) || [...els.entries()].find(([k]) => k.startsWith(bid + '@'))?.[1] || null; };
+
+      function makeBlock(b) {
+        const check = h('button', { class: 'pl-tb-check pl-tb-tool', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: 'Done' });
+        const rep = h('button', { class: 'pl-tb-rep pl-tb-tool', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: 'Repeat weekly', text: '↻' });
+        const del = h('button', { class: 'pl-tb-del pl-tb-tool', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: 'Delete', text: '×' });
+        const n = h('div', { class: 'pl-tb', tabindex: '0', role: 'button', 'aria-roledescription': 'movable block', 'aria-describedby': helpId, 'data-id': b.id },
+          check, h('span', { class: 'pl-tb-label' }), h('span', { class: 'pl-tb-time' }), h('span', { class: 'pl-tb-tools' }, rep, del),
+          h('span', { class: 'pl-tb-grip', 'aria-hidden': 'true' }));
+        check.addEventListener('click', () => toggleDone(b.id));
+        rep.addEventListener('click', () => toggleRepeat(b.id));
+        del.addEventListener('click', () => deleteAt(b.id, n.dataset.day || dayOf(b)));
+        n.addEventListener('pointerdown', (e) => { if (e.target.closest('.pl-tb-tool, .pl-tb-input, .pl-tb-ask')) return; onDown(e, b.id, e.target.closest('.pl-tb-grip') ? 'resize' : 'move'); });
+        n.addEventListener('dblclick', (e) => { const x = blockById(b.id); if (x && !x.taskId && !x.deadlineId && !e.target.closest('.pl-tb-tool, .pl-tb-ask')) startLabel(b.id, false); });
+        n.addEventListener('keydown', (e) => onKey(e, b.id));
+        n.addEventListener('focus', () => { n.classList.add('is-sel'); if (!rendering && kb?.id !== b.id) { const x = blockById(b.id); kb = x ? { id: b.id, base: placement(x) } : null; } });
+        n.addEventListener('blur', () => { if (rendering) return; n.classList.remove('is-sel'); if (kb?.id === b.id) kb = null; });
+        n.addEventListener('contextmenu', (e) => { if (drag) e.preventDefault(); });
+        return n;
+      }
+      function paint(n, b, lane, day) {
+        const m = nowMin(), tk = todayKey(), dur = b.end - b.start, lbl = blockLabel(b), done = blockDone(b), tint = blockTint(b);
+        n.dataset.kind = b.kind; n.dataset.day = day;
+        if (tint) n.dataset.tint = tint; else delete n.dataset.tint;
+        place(n, b.start, b.end);
+        n.style.setProperty('--lane', lane.lane); n.style.setProperty('--lanes', lane.n);
+        sizeCls(n, dur);
+        n.classList.toggle('is-now', day === tk && m >= b.start && m < b.end);
+        n.classList.toggle('is-past', day < tk || (day === tk && m >= b.end));
+        n.classList.toggle('is-done', done);
+        n.classList.toggle('is-rep', b.repeat === 'weekly');
+        if (labelEdit?.bid !== b.id) n.querySelector('.pl-tb-label').textContent = lbl;
+        n.querySelector('.pl-tb-time').textContent = fmtRange(b.start, b.end);
+        n.querySelector('.pl-tb-rep').setAttribute('aria-pressed', String(b.repeat === 'weekly'));
+        n.setAttribute('aria-label', [lbl, b.kind === 'blocked' ? 'blocked' : '', done ? 'done' : '', b.repeat === 'weekly' ? 'every week' : '', dayLong(day), fmtRange(b.start, b.end)].filter(Boolean).join(', '));
+        n.title = `${lbl} · ${fmtRange(b.start, b.end)}`;
+      }
+
+      function dayHead(day) {
+        const d = keyDate(day), tk = todayKey();
+        const due = S.deadlines.filter((x) => { const at = new Date(x.due), mm = at.getHours() * 60 + at.getMinutes(); return dayKey(at) === day && (fmtDue(at) === 'end of day' || mm < DAY_START || mm >= DAY_END); });
+        return h('div', { class: `pl-tg-dh${day === tk ? ' is-today' : ''}${day < tk ? ' is-before' : ''}` },
+          h('span', { class: 'pl-tg-dow', text: day === tk ? 'today' : DOW[d.getDay()] }),
+          h('span', { class: 'pl-tg-date', text: d.getDate() }),
+          due.length ? h('span', { class: 'pl-tg-due' }, due.map((x) => h('span', { class: 'pl-tg-chip', 'data-tint': tintOf(x.course), title: `${x.title} · due ${fmtDue(new Date(x.due))}` }, `⚑ ${shortTitle(x)}`))) : null);
+      }
+      function column(day) {
+        const tk = todayKey();
+        const col = h('div', { class: `pl-tg-col${day === tk ? ' is-today' : ''}`, role: 'group', 'aria-label': dayLong(day), 'data-day': day });
+        for (const x of S.deadlines) {   // timed hard deadlines: a fixed flag line — blocks move around it
+          const at = new Date(x.due), mm = at.getHours() * 60 + at.getMinutes();
+          if (dayKey(at) !== day || fmtDue(at) === 'end of day' || mm < DAY_START || mm >= DAY_END) continue;
+          col.append(h('div', { class: 'pl-tg-dl', 'data-tint': tintOf(x.course), style: `--p:${frac(mm)}`, role: 'note', 'aria-label': `Hard deadline: ${x.title}, ${fmtClock(mm)}` },
+            h('span', { text: `⚑ ${shortTitle(x)} · ${fmtClock(mm)}` })));
+        }
+        const list = blocksOn(day).sort((a, b) => a.start - b.start || b.end - a.end);
+        const ln = lanes(list);
+        for (const b of list) {
+          const k = ek(b.id, day);
+          let n = els.get(k);
+          if (!n) { n = makeBlock(b); els.set(k, n); }
+          paint(n, b, ln.get(b.id), day);
+          col.append(n);
+        }
+        if (day === tk) {
+          const m = nowMin();
+          if (m >= DAY_START && m < DAY_END) col.append(h('div', { class: 'pl-tg-now', style: `--p:${frac(m)}`, 'aria-hidden': 'true' }));
+        }
+        return col;
+      }
+
+      let slotEl = null;
+      function render() {
+        if (drag) { pending = true; return; }
+        pending = false;
+        const days = visibleDays(), tk = todayKey();
+        el.style.setProperty('--n', days.length);
+        el.dataset.cols = String(days.length);
+        if (top) {
+          const a = keyDate(days[0]), z = keyDate(days[days.length - 1]);
+          range.textContent = days.length > 1
+            ? `${MON[a.getMonth()]} ${a.getDate()} – ${a.getMonth() === z.getMonth() ? '' : MON[z.getMonth()] + ' '}${z.getDate()}`
+            : `${DOW[a.getDay()]}, ${MON[a.getMonth()]} ${a.getDate()}`;
+          todayBtn.hidden = anchor === tk && (cols === 7 || focusDay === tk);
+        }
+        if (!fixedDay && cols < 7) pills.replaceChildren(...windowDays().map((day) => {
+          const d = keyDate(day), n = blocksOn(day).length;
+          return h('button', { class: `pl-tg-pill${day === tk ? ' is-today' : ''}`, type: 'button', 'data-day': day, 'aria-pressed': String(days.includes(day)),
+            'aria-label': `${dayLong(day)}, ${n} block${n === 1 ? '' : 's'}`, onclick: () => { focusDay = day; render(); } },
+          h('span', { class: 'pl-tg-pill-dow', text: DOW[d.getDay()] }), h('span', { class: 'pl-tg-pill-n', text: d.getDate() }));
+        }));
+        else pills.replaceChildren();
+        const act = document.activeElement, focusKey = el.contains(act) && act.classList.contains('pl-tb') ? act.dataset.id : null;
+        rendering = true;
+        head.replaceChildren(h('div', { class: 'pl-tg-corner', 'aria-hidden': 'true' }), ...days.map(dayHead));
+        head.hidden = fixedDay && !head.querySelector('.pl-tg-chip');
+        body.replaceChildren(rail, ...days.map(column));
+        const live = new Set(); for (const day of days) for (const b of blocksOn(day)) live.add(ek(b.id, day));
+        for (const k of els.keys()) if (!live.has(k)) els.delete(k);
+        if (picker) { const c = colOf(picker.day); if (c) c.append(picker.box); else closePicker(false); }
+        if (cursor) paintCursor();
+        if (focusKey) {
+          const n = elFor(focusKey);
+          if (n?.isConnected) { if (document.activeElement !== n && !labelEdit) n.focus({ preventScroll: true }); keepInView(n); }
+        } else if (act && act !== document.activeElement && act.isConnected && el.contains(act)) {   // re-parenting blurs: the picker / a label input
+          const sel = act.selectionStart != null ? [act.selectionStart, act.selectionEnd] : null;
+          act.focus({ preventScroll: true }); if (sel) act.setSelectionRange(...sel);
+        }
+        rendering = false;
+      }
+      function keepInView(n) {
+        const r = n.getBoundingClientRect(), s = scroller.getBoundingClientRect(), hh = head.offsetHeight;
+        if (r.top < s.top + hh + 4) scroller.scrollTop -= s.top + hh + 4 - r.top;
+        else if (r.bottom > s.bottom - 4) scroller.scrollTop += r.bottom - s.bottom + 4;
+      }
+      function scrollToNow() {
+        const m = clamp(nowMin() - 75, DAY_START, DAY_END);
+        if (!body.offsetHeight) return false;
+        scroller.scrollTop = frac(m) * body.offsetHeight;
+        return true;
+      }
+
+      // ---------- status + undo (terse) ----------
+      function setStatus(text, rec) {
+        undo = rec || null;
+        statusText.textContent = text;
+        status.hidden = false; undoBtn.hidden = !undo;
+        clearTimeout(statusTimer); statusTimer = setTimeout(() => { status.hidden = true; }, 8000);
+      }
+      function doUndo() {
+        const u = undo; if (!u) return; undo = null;
+        if (u.type === 'move') { const b = blockById(u.id); if (!b) return; ensureVisible(u.view || u.from.day); store.actions.moveBlock(u.id, u.from); if (kb?.id === u.id) kb.base = u.from; announce(`${blockLabel(b)} back to ${where(u.from)}`); }
+        else if (u.type === 'add') { const b = store.actions.removeBlock(u.id); if (b) announce(`${blockLabel(b)} removed`); }
+        else if (u.type === 'skip') { const b = blockById(u.id); if (!b) return; store.actions.updateBlock(u.id, { skip: (b.skip || []).filter((k) => k !== u.day) }); ensureVisible(u.day); announce(`${blockLabel(b)} restored on ${dayLong(u.day)}`); }
+        else if (u.type === 'del') { store.actions.addBlock({ ...u.block }); ensureVisible(dayOf(u.block)); announce(`${blockLabel(u.block)} restored`); }
+        setStatus('undone', null);
+      }
+      function commit(id, from, to, how, viewDay = to.day) {
+        if (sameP(from, to)) return;
+        ensureVisible(viewDay);
+        store.actions.moveBlock(id, to);
+        const b = blockById(id), resized = from.start === to.start && from.day === to.day;
+        const verb = !resized ? 'moved' : to.end > from.end ? 'longer' : 'shorter';
+        const back = how === 'key' && kb?.id === id ? kb.base : from;
+        setStatus(`${verb} · ${where(to)}`, { type: 'move', id, from: back, view: addDays(viewDay, -daysBetween(back.day, to.day)) });
+        if (b) announce(resized ? `${blockLabel(b)} now ${fmtRange(to.start, to.end)}, ${fmtDur(to.end - to.start)}.` : `${blockLabel(b)} moved to ${dayLong(to.day)}, ${fmtRange(to.start, to.end)}.`);
+      }
+      function addBlock(fields, verb = 'added') {
+        const b = store.actions.addBlock(fields);
+        ensureVisible(b.day);
+        setStatus(`${verb} · ${blockLabel(b)} · ${where(placement(b))}`, { type: 'add', id: b.id });
+        announce(`${blockLabel(b)} added, ${dayLong(b.day)}, ${fmtRange(b.start, b.end)}.`);
+        return b;
+      }
+      function removeBlock(bid, verb = 'removed') {
+        const had = elFor(bid)?.contains(document.activeElement);
+        const b = store.actions.removeBlock(bid); if (!b) return;
+        setStatus(`${verb} · ${blockLabel(b)}`, { type: 'del', block: { ...b } });
+        announce(`${blockLabel(b)} ${verb}.`);
+        if (had) { cursor = { day: dayOf(b), start: b.start }; scroller.focus({ preventScroll: true }); paintCursor(); }
+      }
+      // a weekly block: delete this week's copy (a skipped date on the series) or the whole series
+      let ask = null;
+      function closeAsk(refocus) {
+        const a = ask; if (!a) return; ask = null;
+        a.box.remove(); a.n.classList.remove('is-asking');
+        if (refocus && a.n.isConnected) a.n.focus({ preventScroll: true });
+      }
+      function deleteAt(bid, day) {
+        const b = blockById(bid); if (!b) return;
+        if (b.repeat !== 'weekly') { removeBlock(bid); return; }
+        const n = els.get(ek(bid, day)); if (!n) { removeBlock(bid); return; }
+        closeAsk(false);
+        const one = h('button', { class: 'pl-tb-ask-b', type: 'button', text: 'this week' });
+        const all = h('button', { class: 'pl-tb-ask-b', type: 'button', text: 'all weeks' });
+        const box = h('div', { class: 'pl-tb-ask', role: 'group', 'aria-label': `Delete ${blockLabel(b)}` }, one, all);
+        box.addEventListener('pointerdown', (e) => e.stopPropagation());
+        box.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') { e.preventDefault(); closeAsk(true); }
+          else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); (document.activeElement === one ? all : one).focus(); }
+        });
+        box.addEventListener('focusout', (e) => { if (!rendering && !box.contains(e.relatedTarget)) closeAsk(false); });
+        one.addEventListener('click', () => {
+          const x = blockById(bid); closeAsk(false); if (!x) return;
+          store.actions.updateBlock(bid, { skip: [...new Set([...(x.skip || []), day])] });
+          setStatus(`removed · ${blockLabel(x)} · ${DOW[keyDate(day).getDay()]} ${keyDate(day).getDate()}`, { type: 'skip', id: bid, day });
+          announce(`${blockLabel(x)} removed on ${dayLong(day)}. Other weeks stay.`);
+          cursor = { day, start: x.start }; scroller.focus({ preventScroll: true }); paintCursor();
+        });
+        all.addEventListener('click', () => { closeAsk(false); n.focus({ preventScroll: true }); removeBlock(bid); });
+        n.classList.add('is-asking'); n.append(box);
+        ask = { n, box, bid };
+        one.focus({ preventScroll: true });
+        announce('Delete this week only, or all weeks?');
+      }
+      function toggleDone(bid) {
+        const b = blockById(bid); if (!b) return;
+        if (b.taskId) store.actions.toggleTask(b.taskId);   // the post-it + its pad line follow ('tasks'); task:done for the ice
+        else store.actions.updateBlock(bid, { done: !b.done });
+        announce(`${blockLabel(b)} ${blockDone(blockById(bid) || b) ? 'done' : 'not done'}.`);
+      }
+      function toggleRepeat(bid) {
+        const b = blockById(bid); if (!b) return;
+        store.actions.updateBlock(bid, { repeat: b.repeat === 'weekly' ? undefined : 'weekly' });
+        const on = blockById(bid)?.repeat === 'weekly';
+        setStatus(on ? `every ${DAYNAME[keyDate(dayOf(b)).getDay()]}` : 'one-off', null);
+        announce(on ? `${blockLabel(b)} repeats every ${DAYNAME[keyDate(dayOf(b)).getDay()]}.` : `${blockLabel(b)} no longer repeats.`);
+      }
+
+      // ---------- inline label (new blocked time, F2 / double-click to rename) ----------
+      function startLabel(bid, isNew) {
+        if (labelEdit) finishLabel(true);
+        const n = elFor(bid), b = blockById(bid); if (!n || !b) return;
+        const inp = h('input', { class: 'pl-tb-input', type: 'text', maxlength: '40', placeholder: 'busy', 'aria-label': 'Label', value: b.label || '' });
+        n.classList.add('is-editing'); n.append(inp);
+        labelEdit = { bid, inp, isNew };
+        inp.addEventListener('pointerdown', (e) => e.stopPropagation());
+        inp.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') { e.preventDefault(); finishLabel(true); }
+          else if (e.key === 'Escape') { e.preventDefault(); finishLabel(false); }
+        });
+        inp.addEventListener('blur', () => { if (!rendering) finishLabel(true); });
+        inp.focus({ preventScroll: true }); inp.select();
+      }
+      function finishLabel(save) {
+        const L = labelEdit; if (!L) return; labelEdit = null;
+        const n = elFor(L.bid), b = blockById(L.bid), v = L.inp.value.trim();
+        L.inp.remove(); n?.classList.remove('is-editing');
+        if (!b) return;
+        if (!save && L.isNew) {   // Esc on fresh blocked time: never mind
+          store.actions.removeBlock(L.bid); undo = null; status.hidden = true; announce('Cancelled.');
+          scroller.focus({ preventScroll: true }); return;
+        }
+        if (save && v !== (b.label || '')) { store.actions.updateBlock(L.bid, { label: v }); if (L.isNew) statusText.textContent = `added · ${v || 'busy'} · ${where(placement(b))}`; }
+        else render();
+        const m = elFor(L.bid); if (m && document.activeElement !== m && (!document.activeElement || document.activeElement === document.body || el.contains(document.activeElement))) m.focus({ preventScroll: true });
+      }
+
+      // ---------- picker: an empty slot → a to-do from the tray, or free text (blocked time) ----------
+      function openPicker(day, start) {
+        closePicker(false);
+        const col = colOf(day); if (!col) return;
+        start = clamp(start, DAY_START, DAY_END - SNAP);
+        const back = document.activeElement;
+        const items = trayItems().slice(0, 6);
+        const inp = h('input', { class: 'pl-pick-in', type: 'text', maxlength: '40', placeholder: 'busy', 'aria-label': `Block off ${fmtClock(start)}` });
+        const box = h('div', { class: 'pl-pick', role: 'dialog', 'aria-label': `Add at ${dayLong(day)} ${fmtClock(start)}`, style: `--p:${frac(start)}` },
+          h('p', { class: 'pl-pick-t', 'aria-hidden': 'true', text: `${fixedDay ? '' : DOW[keyDate(day).getDay()] + ' '}${fmtClock(start)}` }),
+          items.map((it) => h('button', { class: 'pl-pick-it', type: 'button', 'data-tint': it.tint, onclick: () => { closePicker(false); addBlock(blockFromItem(it, day, start), 'scheduled'); focusBlockSoon(); } },
+            h('span', { class: 'pl-chip-dot', 'aria-hidden': 'true' }), h('span', { class: 'pl-pick-l', text: it.label }))),
+          inp);
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); const v = inp.value.trim(); closePicker(false); addBlock({ kind: 'blocked', label: v, day, start, end: Math.min(DAY_END, start + 60) }); focusBlockSoon(); }
+        });
+        box.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Escape') { e.preventDefault(); closePicker(true); }
+          else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            const f = [...box.querySelectorAll('button, input')], i = f.indexOf(document.activeElement);
+            if (i < 0 || (e.target === inp && e.key === 'ArrowDown')) return;
+            e.preventDefault(); f[clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, f.length - 1)].focus();
+          }
+        });
+        box.addEventListener('pointerdown', (e) => e.stopPropagation());
+        box.classList.toggle('is-up', start > DAY_END - 240);
+        col.append(box);
+        picker = { box, day, start, back };
+        (box.querySelector('.pl-pick-it') || inp).focus({ preventScroll: true });
+        requestAnimationFrame(() => { const r = box.getBoundingClientRect(), s = scroller.getBoundingClientRect(); if (r.bottom > s.bottom) scroller.scrollTop += r.bottom - s.bottom + 8; else if (r.top < s.top + head.offsetHeight) scroller.scrollTop -= s.top + head.offsetHeight - r.top + 8; });
+      }
+      function closePicker(refocus) {
+        const p = picker; if (!p) return; picker = null;
+        p.box.remove();
+        if (refocus) (p.back?.isConnected ? p.back : scroller).focus({ preventScroll: true });
+      }
+      let lastAdded = null;
+      const focusBlockSoon = () => { lastAdded = S.blocks[S.blocks.length - 1]?.id; const n = lastAdded && elFor(lastAdded); if (n) { n.focus({ preventScroll: true }); keepInView(n); } };   // rendered synchronously by 'schedule'
+      listen(document, 'pointerdown', (e) => { if (picker && !picker.box.contains(e.target)) closePicker(false); });
+
+      // ---------- keyboard slot cursor on the grid ----------
+      function paintCursor() {
+        if (!cursor) { slotEl?.remove(); return; }
+        const col = colOf(cursor.day); if (!col) { slotEl?.remove(); return; }
+        slotEl ||= h('div', { class: 'pl-tg-slot', 'aria-hidden': 'true' });
+        slotEl.style.setProperty('--s', frac(cursor.start)); slotEl.style.setProperty('--e', frac(cursor.start + 30));
+        slotEl.dataset.t = fmtClock(cursor.start);
+        if (slotEl.parentElement !== col) col.append(slotEl);
+      }
+      scroller.addEventListener('focus', (e) => {
+        if (e.target !== scroller) return;
+        if (!cursor) { const d = visibleDays(), day = d.includes(todayKey()) ? todayKey() : d[0]; cursor = { day, start: clamp(Math.ceil(nowMin() / 30) * 30, DAY_START, DAY_END - 30) }; }
+        paintCursor();
+      });
+      scroller.addEventListener('blur', () => { slotEl?.remove(); cursor = null; });
+      scroller.addEventListener('keydown', (e) => {
+        if (e.target !== scroller || !cursor || e.metaKey || e.ctrlKey || e.altKey) return;
+        let { day, start } = cursor;
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') start = clamp(start + (e.key === 'ArrowUp' ? -SNAP : SNAP), DAY_START, DAY_END - SNAP);
+        else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !fixedDay) { day = addDays(day, e.key === 'ArrowLeft' ? -1 : 1); ensureVisible(day); }
+        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPicker(day, start); return; }
+        else return;
+        e.preventDefault();
+        cursor = { day, start };
+        if (!colOf(day)) render(); else paintCursor();
+        if (slotEl) keepInView(slotEl);
+        announce(`${fixedDay ? '' : dayLong(day) + ', '}${fmtClock(start)}${isFree(day, start, start + SNAP) ? '' : ', taken'}`);
+      });
+
+      // ---------- pointer: blocks (move / resize), empty space (block off / picker), tray chips (schedule) ----------
+      let ghost = null;
+      const winOn = () => { window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp); window.addEventListener('keydown', onDragKey, true); };
+      function onDown(e, id, mode) {
+        if (e.button > 0 || drag) return;
+        const b = blockById(id), n = e.currentTarget; if (!b || !n) return;
+        if (mode === 'resize' || e.pointerType === 'mouse') e.preventDefault();
+        if (mode === 'resize') e.stopPropagation();
+        const r = n.parentElement.getBoundingClientRect(), at = minuteAt(e.clientY, r);
+        const day = n.dataset.day || dayOf(b);
+        drag = { id, mode, n, pid: e.pointerId, touch: e.pointerType === 'touch', sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY,
+          lifted: false, grab: mode === 'move' ? at - b.start : at - b.end, origin: { day, start: b.start, end: b.end }, base: placement(b), target: null, timer: 0 };
+        if (drag.touch && mode === 'move') drag.timer = setTimeout(lift, 280);
+        winOn();
+      }
+      function onColDown(e) {
+        if (e.button > 0 || drag || labelEdit) return;
+        const col = e.target.closest('.pl-tg-col');
+        if (!col || e.target.closest('.pl-tb, .pl-pick, .pl-tg-dl')) return;
+        if (picker) { closePicker(false); return; }
+        if (e.pointerType === 'mouse') e.preventDefault();
+        const r = col.getBoundingClientRect(), at = clamp(Math.floor(minuteAt(e.clientY, r) / SNAP) * SNAP, DAY_START, DAY_END - SNAP);
+        drag = { mode: 'create', col, day: col.dataset.day, anchor: at, pid: e.pointerId, touch: e.pointerType === 'touch', sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, lifted: false, target: null, timer: 0 };
+        if (drag.touch) drag.timer = setTimeout(lift, 320);
+        winOn();
+      }
+      body.addEventListener('pointerdown', onColDown);
+      // a chip from the tray (schedule view) → dragged onto the grid
+      function dragIn(e, item, chip, onClick) {
+        if (e.button > 0 || drag) return;
+        if (e.pointerType === 'mouse') e.preventDefault();
+        drag = { mode: 'new', item, chip, onClick, pid: e.pointerId, touch: e.pointerType === 'touch', sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, lifted: false, target: null, timer: 0 };
+        if (drag.touch) drag.timer = setTimeout(lift, 280);
+        winOn();
+      }
+      function mkGhost(kind, lbl, tint) {
+        ghost = h('div', { class: 'pl-tb is-ghost', 'data-kind': kind, 'aria-hidden': 'true' }, h('span', { class: 'pl-tb-label', text: lbl }), h('span', { class: 'pl-tb-time' }), h('span', { class: 'pl-tb-tag' }));
+        if (tint) ghost.dataset.tint = tint;
+        ghost.style.setProperty('--lane', 0); ghost.style.setProperty('--lanes', 1);
+      }
+      function lift() {
+        if (!drag || drag.lifted) return;
+        drag.lifted = true;
+        el.classList.add('is-dragging', drag.mode === 'resize' ? 'is-dragging-resize' : 'is-dragging-move');
+        if (drag.mode === 'move') { drag.n.classList.add('is-from'); const b = blockById(drag.id); mkGhost(b.kind, blockLabel(b), blockTint(b)); }
+        else if (drag.mode === 'create') mkGhost('blocked', 'busy');
+        else if (drag.mode === 'new') { drag.chip.classList.add('is-lifted'); mkGhost('task', drag.item.label, drag.item.tint); document.documentElement.classList.add('pl-carrying'); }
+        else { drag.n.classList.add('is-resizing'); drag.n.append(h('span', { class: 'pl-tb-tag is-below', 'aria-hidden': 'true' })); }
+        if (drag.touch && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(8);
+        update();
+        if (!scrollRaf) scrollRaf = requestAnimationFrame(autoscroll);
+      }
+      function onMove(e) {
+        if (!drag || e.pointerId !== drag.pid) return;
+        drag.x = e.clientX; drag.y = e.clientY;
+        if (!drag.lifted) {
+          const dist = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy);
+          if (drag.touch && drag.mode !== 'resize') { if (dist > 8) endDrag(); return; }   // a swipe: let the page scroll
+          if (dist < (drag.mode === 'resize' ? 2 : 5)) return;
+          lift(); return;
+        }
+        update();
+      }
+      function colAt(x) {
+        let best = null, bd = Infinity;
+        for (const c of body.querySelectorAll('.pl-tg-col')) { const r = c.getBoundingClientRect(); const d = x < r.left ? r.left - x : x > r.right ? x - r.right : 0; if (d < bd) { bd = d; best = c; } }
+        return best;
+      }
+      function pillAt(x, y) {
+        if (el.dataset.cols === '7' || fixedDay) return null;
+        for (const p of pills.children) { const r = p.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top - 6 && y <= r.bottom + 6) return p; }
+        return null;
+      }
+      const inside = (r, x, y, pad = 0) => x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
+      const overZone = (x, y) => { const z = dropZone?.(); return z && z.getClientRects().length && inside(z.getBoundingClientRect(), x, y, 6) ? z : null; };
+      function showGhost(col, day, start, end, elsewhere, tagPrefix = '') {
+        if (ghost.parentElement !== col) col.append(ghost);
+        place(ghost, start, end); sizeCls(ghost, end - start);
+        ghost.classList.toggle('is-elsewhere', !!elsewhere);
+        ghost.querySelector('.pl-tb-time').textContent = fmtRange(start, end);
+        const tag = ghost.querySelector('.pl-tb-tag');
+        tag.classList.toggle('is-below', start < DAY_START + 45);
+        tag.textContent = `${tagPrefix}${fmtRange(start, end)}`;
+      }
+      function update() {
+        const d = drag; if (!d?.lifted) return;
+        if (d.mode === 'move' || d.mode === 'new') {
+          const zone = d.mode === 'move' && blockById(d.id)?.kind === 'task' ? overZone(d.x, d.y) : null;
+          dropZone?.()?.classList.toggle('is-drop', !!zone);
+          const pill = pillAt(d.x, d.y);
+          for (const p of pills.children) p.classList.toggle('is-drop', p === pill);
+          const sr = scroller.getBoundingClientRect();
+          if (zone || (d.mode === 'new' && !pill && !inside(sr, d.x, d.y))) { d.target = zone ? 'zone' : null; ghost.remove(); return; }
+          const col = colAt(d.x); if (!col) return;
+          const r = col.getBoundingClientRect();
+          const dur = d.mode === 'new' ? d.item.est : d.origin.end - d.origin.start;
+          const grab = d.mode === 'new' ? Math.min(15, dur / 2) : d.grab;
+          const keep = d.mode === 'move' && pill;   // a pill = same time, other day
+          const start = keep ? d.origin.start : clamp(snap(minuteAt(d.y, r) - grab), DAY_START, DAY_END - Math.min(dur, SPAN));
+          const end = Math.min(DAY_END, start + dur);
+          const day = pill ? pill.dataset.day : col.dataset.day;
+          d.target = { day, start, end };
+          const from = d.mode === 'move' ? d.origin.day : null;
+          showGhost(col, day, start, end, !!pill && day !== col.dataset.day, day !== (from || col.dataset.day) || (pill && day !== col.dataset.day) ? DOW[keyDate(day).getDay()] + ' · ' : '');
+        } else if (d.mode === 'create') {
+          const r = d.col.getBoundingClientRect(), m = clamp(snap(minuteAt(d.y, r)), DAY_START, DAY_END);
+          const start = Math.min(d.anchor, m), end = Math.max(d.anchor + SNAP, m);
+          d.target = { day: d.day, start, end };
+          showGhost(d.col, d.day, start, end, false);
+          ghost.querySelector('.pl-tb-tag').textContent = `${fmtRange(start, end)} · ${fmtDur(end - start)}`;
+        } else {
+          const r = d.n.parentElement.getBoundingClientRect(), o = d.origin;
+          const end = clamp(snap(minuteAt(d.y, r) - d.grab), o.start + SNAP, DAY_END);
+          d.target = { day: d.base.day, start: o.start, end };
+          place(d.n, o.start, end); sizeCls(d.n, end - o.start);
+          d.n.querySelector('.pl-tb-time').textContent = fmtRange(o.start, end);
+          const tag = d.n.querySelector('.pl-tb-tag'); if (tag) tag.textContent = `ends ${fmtClock(end)} · ${fmtDur(end - o.start)}`;
+        }
+      }
+      function autoscroll() {
+        scrollRaf = 0;
+        if (!drag?.lifted) return;
+        const s = scroller.getBoundingClientRect(), topY = s.top + head.offsetHeight, edge = 40;
+        let v = 0;
+        const inX = drag.x >= s.left && drag.x <= s.right;
+        if (!inX || ((drag.mode === 'move' || drag.mode === 'new') && pillAt(drag.x, drag.y))) v = 0;
+        else if (drag.y < topY + edge && drag.y > s.top - 60) v = -Math.ceil((topY + edge - drag.y) / 4);
+        else if (drag.y > s.bottom - edge && drag.y < s.bottom + 60) v = Math.ceil((drag.y - (s.bottom - edge)) / 4);
+        if (v) { const before = scroller.scrollTop; scroller.scrollTop += clamp(v, -18, 18); if (scroller.scrollTop !== before) update(); }
+        else {   // near the panel's own edges (a chip carried from the tray on a phone): scroll the panel, not just the grid
+          const p = drag.outer ||= outerScroller();
+          const pr = p === document.scrollingElement ? { top: 0, bottom: innerHeight } : p.getBoundingClientRect(), pe = 48;
+          let pv = 0;
+          // only once the pointer has travelled that way (a chip held in the sticky tray sits at the top edge already)
+          if (drag.y < pr.top + pe && drag.y < drag.sy - 24) pv = -Math.ceil((pr.top + pe - drag.y) / 4);
+          else if (drag.y > pr.bottom - pe && drag.y > drag.sy + 24) pv = Math.ceil((drag.y - (pr.bottom - pe)) / 4);
+          if (pv) { const before = p.scrollTop; p.scrollTop += clamp(pv, -18, 18); if (p.scrollTop !== before) update(); }
+        }
+        scrollRaf = requestAnimationFrame(autoscroll);
+      }
+      function outerScroller() {
+        for (let x = el.parentElement; x && x !== document.body; x = x.parentElement) {
+          const oy = getComputedStyle(x).overflowY;
+          if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && x.scrollHeight > x.clientHeight + 1) return x;
+        }
+        return document.scrollingElement || document.documentElement;
+      }
+      function endDrag() {
+        const d = drag; if (!d) return null;
+        clearTimeout(d.timer);
+        drag = null;
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        window.removeEventListener('keydown', onDragKey, true);
+        cancelAnimationFrame(scrollRaf); scrollRaf = 0;
+        ghost?.remove(); ghost = null;
+        d.n?.classList.remove('is-from', 'is-resizing');
+        d.n?.querySelector('.pl-tb-tag')?.remove();
+        d.chip?.classList.remove('is-lifted');
+        document.documentElement.classList.remove('pl-carrying');
+        dropZone?.()?.classList.remove('is-drop');
+        el.classList.remove('is-dragging', 'is-dragging-move', 'is-dragging-resize');
+        for (const p of pills.children) p.classList.remove('is-drop');
+        return d;
+      }
+      function onUp(e) {
+        if (!drag || e.pointerId !== drag.pid) return;
+        const d = endDrag(), up = e.type === 'pointerup';
+        if (!d.lifted) {   // a plain click / tap
+          if (up) {
+            if (d.mode === 'move' || d.mode === 'resize') d.n.focus({ preventScroll: true });
+            else if (d.mode === 'create') openPicker(d.day, d.anchor);
+            else if (d.mode === 'new') d.onClick?.();
+          }
+          if (pending) render();
+          return;
+        }
+        if (!up || !d.target) { render(); return; }
+        if (d.mode === 'create') { const b = addBlock({ kind: 'blocked', label: '', ...d.target }); startLabel(b.id, true); }
+        else if (d.mode === 'new') { addBlock(blockFromItem(d.item, d.target.day, d.target.start), 'scheduled'); focusBlockSoon(); }
+        else if (d.target === 'zone') removeBlock(d.id, 'unscheduled');
+        else if (d.mode === 'move') {
+          const to = { ...d.target };
+          if (!sameP(d.origin, to)) {   // a weekly block keeps its series: shift `day` by the same number of days
+            const shift = Math.round((keyDate(to.day) - keyDate(d.origin.day)) / 864e5);
+            commit(d.id, d.base, { ...to, day: addDays(d.base.day, shift) }, 'drag', to.day);
+          } else render();
+        } else if (!sameP(d.base, d.target)) commit(d.id, d.base, d.target, 'drag');
+        else render();
+        if (pending) render();
+      }
+      function onDragKey(e) {
+        if (e.key !== 'Escape' || !drag) return;
+        e.preventDefault(); e.stopPropagation();
+        const d = endDrag();
+        render();
+        if (d?.lifted) announce('Cancelled.');
+      }
+      // after the hold on touch, stop the page from scrolling under the finger
+      listen(document, 'touchmove', (e) => { if (drag?.lifted) e.preventDefault(); }, { passive: false });
+
+      // ---------- keyboard on a block ----------
+      function onKey(e, id) {
+        if (e.target !== e.currentTarget || e.altKey || e.metaKey || e.ctrlKey) return;
+        const b = blockById(id); if (!b) return;
+        const cur = placement(b), dur = b.end - b.start, occ = e.currentTarget.dataset.day || cur.day;
+        if (!kb || kb.id !== id) kb = { id, base: cur };
+        let to = null, view = occ;   // a weekly copy in a later week: the series shifts, the view stays on this week
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          const dm = e.key === 'ArrowUp' ? -SNAP : SNAP;
+          if (e.shiftKey) to = { ...cur, end: clamp(b.end + dm, b.start + SNAP, DAY_END) };
+          else { const s = clamp(b.start + dm, DAY_START, DAY_END - dur); to = { ...cur, start: s, end: s + dur }; }
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          if (fixedDay) return;
+          const dd = e.key === 'ArrowLeft' ? -1 : 1;
+          to = { ...cur, day: addDays(cur.day, dd) }; view = addDays(occ, dd);
+        } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteAt(id, occ); return; }
+        else if (e.key === 'F2') { if (!b.taskId && !b.deadlineId) { e.preventDefault(); startLabel(id, false); } return; }
+        else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); toggleRepeat(id); return; }
+        else if (e.key === ' ' && b.kind === 'task') { e.preventDefault(); toggleDone(id); return; }
+        else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault(); kb.base = cur;
+          announce(`Kept ${blockLabel(b)}: ${dayLong(cur.day)}, ${fmtRange(cur.start, cur.end)}.`);
+          return;
+        } else if (e.key === 'Escape') {
+          if (sameP(kb.base, cur)) return;   // nothing to put back: Escape keeps its usual meaning
+          e.preventDefault();
+          const base = kb.base;
+          ensureVisible(addDays(occ, -daysBetween(base.day, cur.day)));
+          store.actions.moveBlock(id, base);
+          undo = null; status.hidden = true;
+          announce(`Put ${blockLabel(b)} back: ${dayLong(base.day)}, ${fmtRange(base.start, base.end)}.`);
+          return;
+        } else return;
+        e.preventDefault();
+        if (sameP(to, cur)) {
+          const up = e.key === 'ArrowUp';
+          announce(e.shiftKey ? (up ? 'Shortest: 15 minutes.' : 'Ends at midnight.') : (up ? 'Start of the day.' : 'End of the day.'));
+          return;
+        }
+        commit(id, cur, to, 'key', view);
+      }
+
+      // ---------- columns follow the width: 7 days when there is room, 3, or one day + day pills ----------
+      const ro = 'ResizeObserver' in window ? new ResizeObserver(() => {
+        const w = el.clientWidth; if (!w) return;
+        const want = fixedDay ? 1 : w >= 640 ? 7 : w >= 400 ? 3 : 1;
+        if (want !== cols) { cols = want; render(); }
+        if (!scrolledOnce) scrolledOnce = scrollToNow();
+      }) : null;
+      if (ro) { ro.observe(el); cleanups.push(() => ro.disconnect()); }
+      cleanups.push(store.on('schedule', render), store.on('tasks', render), () => { endDrag(); clearTimeout(statusTimer); });
+      render();
+      return {
+        el, render, dragIn,
+        placeNext(item) {   // tray chip click / Enter: the next free stretch from now
+          const slot = nextFree(item.est);
+          if (!slot) { setStatus('no free time this week', null); announce('No free time in the next seven days.'); return null; }
+          const b = addBlock(blockFromItem(item, slot.day, slot.start), 'scheduled');
+          const n = elFor(b.id); if (n) keepInView(n);
+          return b;
+        },
+        shown() { if (!scrolledOnce) scrolledOnce = scrollToNow(); },
+      };
+    }
+
+    // =====================================================================
+    // CALENDAR — the week (vertical, movable blocks, blocked time, fixed deadlines) or the month at a glance
+    // =====================================================================
+    function buildCal() {
+      const base = now();
+      let vy = base.getFullYear(), vm = base.getMonth();
+      let hl = { id: null, key: null };
+      let view = 'week', monthReady = false;
+      const monthTitle = h('h3', { class: 'pl-cal-month', 'aria-live': 'polite' });
+      const prev = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Previous month', title: 'Previous month', text: '‹', onclick: () => shift(-1) });
+      const next = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Next month', title: 'Next month', text: '›', onclick: () => shift(1) });
+      const grid = h('div', { class: 'pl-cal-grid', role: 'grid', 'aria-label': 'Month' });
+      const list = h('ol', { class: 'pl-dl-list', 'aria-label': 'Hard deadlines, soonest first' });
+      const legend = h('ul', { class: 'pl-legend', 'aria-label': 'Course colours' },
+        [...S.courses.map((c) => h('li', {}, h('span', { class: 'pl-chip-dot', 'data-tint': tintOf(c.id), 'aria-hidden': 'true' }), c.code)),
+          h('li', {}, h('span', { class: 'pl-chip-dot', 'data-tint': 'rose', 'aria-hidden': 'true' }), 'admin')]);
+      const week = timeGrid({ theme: 'paper', label: 'Week' });
+      const viewBtns = ['week', 'month'].map((v) => h('button', { class: 'pl-seg-btn', type: 'button', 'data-v': v, 'aria-pressed': String(v === view), text: v, onclick: () => setView(v) }));
+      const pins = () => [h('span', { class: 'pl-pin pl-pin-l', 'aria-hidden': 'true' }), h('span', { class: 'pl-pin pl-pin-r', 'aria-hidden': 'true' })];
+      const weekPaper = h('div', { class: 'pl-cal-paper pl-week-paper' }, pins(), week.el);
+      const monthPaper = h('div', { class: 'pl-cal-paper pl-month-paper', hidden: true }, pins(),
+        h('div', { class: 'pl-cal-top' }, prev, monthTitle, next),
+        h('div', { class: 'pl-cal-dow', 'aria-hidden': 'true' }, DOW.map((d) => h('span', { text: d.slice(0, 2) }))),
+        grid, legend);
+      const cork = h('div', { class: 'pl-cork', 'data-view': view }, weekPaper, monthPaper,
+        h('div', { class: 'pl-dl-card' },
+          h('span', { class: 'pl-pin pl-pin-c', 'aria-hidden': 'true' }),
+          h('h3', { class: 'pl-dl-title', text: 'hard deadlines' }), list));
+      const sec = h('section', { class: 'pl-view pl-cal', 'data-sub': 'calendar', 'aria-label': 'Calendar' },
+        viewHead('calendar', h('div', { class: 'pl-seg', role: 'group', 'aria-label': 'View' }, viewBtns)), cork);
+
+      function setView(v) {
+        view = v; cork.dataset.view = v;
+        viewBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+        if (v === 'month' && !monthReady) { monthReady = true; renderGrid(); }   // the month grid is built on first look
+        monthPaper.hidden = v !== 'month'; weekPaper.hidden = v !== 'week';
+        if (v === 'week') week.shown();
+      }
+      const deadlines = () => S.deadlines.map((d) => ({ ...d, at: new Date(d.due) })).sort((a, b) => a.at - b.at);
+      function shift(dm) { vm += dm; if (vm < 0) { vm = 11; vy--; } if (vm > 11) { vm = 0; vy++; } renderGrid(); }
+
+      function renderGrid() {
+        monthTitle.textContent = `${MONTH[vm]} ${vy}`;
+        const first = new Date(vy, vm, 1), start = new Date(vy, vm, 1 - first.getDay());
+        const days = new Date(vy, vm + 1, 0).getDate();
+        const weeks = Math.ceil((first.getDay() + days) / 7);
+        const byKey = new Map();
+        for (const d of deadlines()) { const k = dateKey(d.at); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(d); }
+        const todayK = dateKey(now());
+        const rows = [];
+        for (let w = 0; w < weeks; w++) {
+          const row = h('div', { class: 'pl-cal-row', role: 'row' });
+          for (let i = 0; i < 7; i++) {
+            const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + w * 7 + i);
+            const k = dateKey(day), items = byKey.get(k) || [], inMonth = day.getMonth() === vm;
+            const label = `${DOW[day.getDay()]} ${MON[day.getMonth()]} ${day.getDate()}${items.length ? ': ' + items.map((x) => x.title).join(', ') : ''}`;
+            const cell = h(items.length ? 'button' : 'div', {
+              class: `pl-day${inMonth ? '' : ' is-out'}${k === todayK ? ' is-today' : ''}${items.length ? ' has-dl' : ''}${items.some((x) => x.kind === 'exam') ? ' has-exam' : ''}${hl.key === k ? ' is-hl' : ''}`,
+              role: 'gridcell', 'data-key': k, 'aria-label': label, type: items.length ? 'button' : null,
+              'aria-current': k === todayK ? 'date' : null,
+            }, h('span', { class: 'pl-day-n', text: day.getDate() }),
+            h('span', { class: 'pl-stamps' }, items.map((x) => h('span', { class: `pl-stamp is-${x.kind}`, 'data-tint': tintOf(x.course), title: x.title },
+              h('span', { class: 'pl-stamp-t', text: x.kind === 'exam' ? `★ ${shortTitle(x)}` : shortTitle(x) })))));
+            if (items.length) cell.addEventListener('click', () => select({ key: k, id: null }, 'grid'));
+            row.append(cell);
+          }
+          rows.push(row);
+        }
+        grid.replaceChildren(...rows);
+      }
+      function renderList() {
+        const t = now();
+        list.replaceChildren(...deadlines().map((d) => {
+          const cd = countdown(d.at, t), c = course(d.course);
+          const li = h('li', {}, h('button', {
+            class: `pl-dl is-${d.kind} lvl-${cd.level}${hl.id === d.id || hl.key === dateKey(d.at) ? ' is-hl' : ''}`, type: 'button', 'data-id': d.id, 'data-tint': tintOf(d.course),
+            'aria-label': `${d.title}, ${d.kind}, due ${DOW[d.at.getDay()]} ${MON[d.at.getMonth()]} ${d.at.getDate()} ${fmtDue(d.at)}, ${cd.text}`,
+            onclick: () => select({ id: d.id, key: dateKey(d.at) }, 'list'),
+          },
+          h('span', { class: 'pl-dl-bar', 'aria-hidden': 'true' }),
+          h('span', { class: 'pl-dl-main' },
+            h('span', { class: 'pl-dl-name', text: d.title }),
+            h('span', { class: 'pl-dl-when', text: `${DOW[d.at.getDay()]} ${MON[d.at.getMonth()]} ${d.at.getDate()} · ${fmtDue(d.at)}` })),
+          h('span', { class: 'pl-dl-side' },
+            h('span', { class: `pl-kind is-${d.kind}`, text: d.kind }),
+            h('span', { class: 'pl-dl-cd', text: cd.text }))));
+          if (c) li.dataset.course = c.code;
+          return li;
+        }));
+      }
+      function select(sel, from) {
+        const same = hl.key === sel.key && hl.id === sel.id;
+        hl = same ? { id: null, key: null } : sel;
+        if (!same && sel.key) { const [y, m] = sel.key.split('-').map(Number); if (y !== vy || m !== vm) { vy = y; vm = m; } }
+        if (!same && from === 'list' && view === 'week') setView('month');   // a deadline weeks away lives on the month page
+        if (monthReady) renderGrid();
+        renderList();
+        if (same) return;
+        if (from === 'grid') list.querySelector('.pl-dl.is-hl')?.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+        else grid.querySelector('.pl-day.is-hl')?.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+        const target = from === 'grid' ? grid.querySelector(`.pl-day[data-key="${sel.key}"]`) : list.querySelector(`.pl-dl[data-id="${sel.id}"]`);
+        target?.focus({ preventScroll: true });
+      }
+      renderList();
+      return { sec, shown: () => { if (view === 'week') week.shown(); }, tick() { renderList(); if (monthReady) renderGrid(); week.render(); } };
+    }
+
+    // =====================================================================
+    // SCHEDULE — today's timeline + the "to do" tray (drag a chip onto the day, or Enter for the next free slot)
+    // =====================================================================
+    function buildSched() {
+      const status = h('p', { class: 'pl-sched-status' });
+      const focusBtn = h('button', { class: 'pl-btn pl-btn-gold pl-focus-start', type: 'button', onclick: () => { const b = focusBlock(); store.actions.startFocus(25, b ? blockLabel(b) : 'focus'); stopBtn.focus(); } });
+      const stopBtn = h('button', { class: 'pl-btn pl-focus-stop', type: 'button', text: 'stop', 'aria-label': 'Stop focus', onclick: () => { store.actions.stopFocus(); focusBtn.focus(); } });
+      const focusState = h('span', { class: 'pl-focus-state', 'aria-live': 'polite' });
+      const focusRow = h('div', { class: 'pl-focus' }, focusBtn, stopBtn, focusState);
+      const trayList = h('ul', { class: 'pl-tray-list', 'aria-labelledby': 'pl-tray-h' });
+      const trayEmpty = h('p', { class: 'pl-tray-empty', text: 'none' });
+      const tray = h('aside', { class: 'pl-tray', 'aria-labelledby': 'pl-tray-h' },
+        h('h3', { class: 'pl-tray-h', id: 'pl-tray-h', text: 'to do' }),
+        h('p', { class: 'pl-sr', id: 'pl-tray-help', text: 'Enter puts it in the next free slot. Drag it onto the day to choose a time. Drag a scheduled to-do back here to unschedule it.' }),
+        trayList, trayEmpty);
+      const day = timeGrid({ fixedDay: true, theme: 'wood', label: 'Today', dropZone: () => tray });
+      const dateLabel = () => { const t = now(); return `${DOW[t.getDay()]} · ${MON[t.getMonth()]} ${t.getDate()}`; };
+      const dateH = h('h3', { class: 'pl-h3', text: dateLabel() });
+      const sec = h('section', { class: 'pl-view pl-sched', 'data-sub': 'schedule', 'aria-label': 'Schedule' },
+        viewHead('schedule'),
+        h('div', { class: 'pl-sched-cols' },
+          h('div', { class: 'pl-wood pl-day-panel' }, h('div', { class: 'pl-sched-top' }, dateH, status), focusRow, day.el),
+          tray));
+
+      const sorted = () => [...S.schedule].sort((a, b) => a.start - b.start);
+      const focusBlock = () => { const m = nowMin(), items = sorted().filter((b) => b.kind !== 'blocked'); return items.find((b) => m >= b.start && m < b.end) || items.find((b) => b.start > m) || null; };
+      function renderFocus() {
+        const f = S.focus, b = focusBlock();
+        focusBtn.hidden = !!f; stopBtn.hidden = !f;
+        focusBtn.textContent = `focus 25 min${b ? ` · ${blockLabel(b)}` : ''}`;
+        focusBtn.setAttribute('aria-label', `Start a 25 minute focus session${b ? ` on ${blockLabel(b)}` : ''}`);
+        if (f) { const end = new Date(f.startedAt + f.minutes * 6e4); focusState.textContent = `focusing · ${f.label} · until ${fmtClock(end.getHours() * 60 + end.getMinutes())}`; }
+        else focusState.textContent = '';
+      }
+      function renderStatus() {
+        const m = nowMin(), items = sorted();
+        const cur = items.find((b) => m >= b.start && m < b.end), nxt = items.find((b) => b.start > m);
+        dateH.textContent = dateLabel();
+        const txt = cur ? `now · ${blockLabel(cur)} · until ${fmtClock(cur.end)}` : nxt ? `free until ${fmtClock(nxt.start)}` : 'free';
+        if (status.textContent !== txt) status.textContent = txt;
+        renderFocus();
+      }
+      function placeItem(it, i) {
+        const b = day.placeNext(it);
+        if (!b) return;
+        const chips = trayList.querySelectorAll('.pl-chip-task');   // the tray re-rendered synchronously ('schedule')
+        const next = chips[Math.min(i, chips.length - 1)];
+        if (next) next.focus({ preventScroll: true }); else { const n = trayList.closest('.pl-sched')?.querySelector(`.pl-tb[data-id="${b.id}"]`); n?.focus({ preventScroll: true }); }
+      }
+      function renderTray() {
+        const items = trayItems();
+        trayList.replaceChildren(...items.map((it, i) => {
+          const chip = h('button', { class: 'pl-chip-task', type: 'button', 'data-tint': it.tint, 'aria-describedby': 'pl-tray-help', title: `${it.label} · ${fmtDur(it.est)}` },
+            h('span', { class: 'pl-chip-dot', 'aria-hidden': 'true' }),
+            h('span', { class: 'pl-chip-l', text: it.label }),
+            it.priority ? h('span', { class: 'pl-pri', text: '!' }) : null,
+            it.meta ? h('span', { class: 'pl-chip-m', text: it.meta }) : null);
+          chip.setAttribute('aria-label', [it.label, it.priority ? 'priority' : '', it.meta ? `due ${it.meta}` : '', fmtDur(it.est)].filter(Boolean).join(', '));
+          chip.addEventListener('pointerdown', (e) => day.dragIn(e, it, chip, () => placeItem(it, i)));
+          chip.addEventListener('click', (e) => { if (e.detail === 0) placeItem(it, i); });   // keyboard (Enter / Space)
+          chip.addEventListener('contextmenu', (e) => e.preventDefault());
+          return h('li', {}, chip);
+        }));
+        trayEmpty.hidden = items.length > 0;
+      }
+      renderStatus(); renderTray();
+      cleanups.push(store.on('schedule', () => { renderStatus(); renderTray(); }), store.on('tasks', renderTray), store.on('focus', renderFocus));
+      return { sec, shown: day.shown, tick() { renderStatus(); renderTray(); day.render(); }, course: () => focusBlock()?.course ?? null };
+    }
+
+    // =====================================================================
+    // SCRATCHPAD — an Apple Notes mimic. Not planner data: it never feeds post-its, the schedule or the calendar.
+    // =====================================================================
+    const ICON = {
+      compose: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M14.5 7.5l3 3"/></svg>',
+      check: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.3l2.6 2.6 5-5.4"/></svg>',
+      pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v1H7v-1l3-3-1-6z"/><path d="M12 14v6"/></svg>',
+      trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg>',
+      back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+    };
+    const iconBtn = (cls, name, label, onclick) => { const b = h('button', { class: `sp-ib ${cls}`, type: 'button', 'aria-label': label, title: label, onclick }); b.innerHTML = ICON[name]; return b; };
+
+    function buildScratch() {
+      const sc = () => S.scratch;
+      const noteById = (nid) => sc().notes.find((n) => n.id === nid);
+      let folder = 'notes', query = '', openId = null, selfWrite = false, saveT = 0, listT = 0;
+      const cache = new Map();
+      const info = (n) => {
+        let c = cache.get(n.id);
+        if (!c || c.html !== n.html) { const ls = linesOf(n.html); c = { html: n.html, title: ls[0] || 'New Note', preview: ls[1] || 'No additional text', text: ls.join('\n').toLowerCase() }; cache.set(n.id, c); }
+        return c;
+      };
+      const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+      const K = isMac ? '⌘' : 'Ctrl+';
+      // trash keeps 30 days, like Notes
+      for (const n of [...sc().notes]) if (n.deleted && Date.now() - n.deleted > 30 * 864e5) store.actions.scratchPurge(n.id);
+
+      const sideTitle = h('h3', { class: 'sp-folder-t', text: 'Notes' });
+      const folderBack = h('button', { class: 'sp-link sp-folder-back', type: 'button', hidden: true, onclick: () => setFolder('notes') }, h('span', { 'aria-hidden': 'true', text: '‹ ' }), 'Notes');
+      const search = h('input', { class: 'sp-search', type: 'search', placeholder: 'Search', 'aria-label': 'Search', autocomplete: 'off', spellcheck: 'false' });
+      const list = h('div', { class: 'sp-list', role: 'list', 'aria-label': 'Notes' });
+      const none = h('p', { class: 'sp-none', text: 'No Notes', hidden: true });
+      const trashRow = h('button', { class: 'sp-trash-row', type: 'button', onclick: () => setFolder('trash') });
+      const countEl = h('p', { class: 'sp-count' });
+      const newBtn = iconBtn('sp-new', 'compose', `New Note (${K}N)`, () => newNote());
+      const side = h('div', { class: 'sp-side' },
+        h('div', { class: 'sp-side-top' }, folderBack, sideTitle, newBtn), search, list, none, trashRow, countEl);
+
+      const backBtn = h('button', { class: 'sp-link sp-back', type: 'button', onclick: () => showPane('list') }, h('span', { 'aria-hidden': 'true', text: '‹ ' }), 'Notes');
+      const dateEl = h('p', { class: 'sp-date' });
+      const ckBtn = iconBtn('sp-ck-btn', 'check', `Checklist (${K}⇧L)`, () => { ensureOpen(); toggleChecklist(); });
+      const pinBtn = iconBtn('sp-pin-btn', 'pin', 'Pin', () => togglePin());
+      const delBtn = iconBtn('sp-del-btn', 'trash', 'Delete', () => trashOpen());
+      const recoverBtn = h('button', { class: 'sp-link sp-recover', type: 'button', text: 'Recover', hidden: true, onclick: () => recover() });
+      const purgeBtn = h('button', { class: 'sp-link sp-purge', type: 'button', text: 'Delete', hidden: true, onclick: () => purgeOpen() });
+      const ed = h('div', { class: 'sp-ed', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note', spellcheck: 'true' });
+      const main = h('div', { class: 'sp-main' },
+        h('div', { class: 'sp-bar' }, backBtn, h('span', { class: 'sp-bar-gap' }), recoverBtn, purgeBtn, ckBtn, pinBtn, delBtn, iconBtn('sp-new sp-new-2', 'compose', `New Note (${K}N)`, () => newNote())),
+        h('div', { class: 'sp-paper' }, dateEl, ed));
+      const shell = h('div', { class: 'sp', 'data-pane': 'list' }, side, main);
+      const sec = h('section', { class: 'pl-view pl-scratch', 'data-sub': 'scratchpad', 'aria-label': 'Scratchpad' }, viewHead('scratchpad'), shell);
+
+      // ---- dates like Notes ----
+      const clock = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      const ago = (ms) => Math.round((dayStart(now()) - dayStart(new Date(ms))) / 864e5);
+      function when(ms) {
+        const d = new Date(ms), n = ago(ms);
+        if (n <= 0) return clock(d);
+        if (n === 1) return 'Yesterday';
+        if (n < 7) return DAYNAME[d.getDay()];
+        return `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}`;
+      }
+      function group(ms) {
+        const n = ago(ms), d = new Date(ms);
+        if (n <= 0) return 'Today';
+        if (n === 1) return 'Yesterday';
+        if (n < 7) return 'Previous 7 Days';
+        if (n < 30) return 'Previous 30 Days';
+        return d.getFullYear() === now().getFullYear() ? MONTH[d.getMonth()] : String(d.getFullYear());
+      }
+
+      // ---- list ----
+      const visible = () => sc().notes.filter((n) => (folder === 'trash' ? n.deleted : !n.deleted) && (!query || info(n).text.includes(query)));
+      const itemEls = new Map();
+      function itemEl(n) {
+        const c = info(n);
+        const b = h('button', { class: 'sp-item', type: 'button', 'data-id': n.id, 'aria-current': n.id === openId ? 'true' : null },
+          h('span', { class: 'sp-item-t', text: c.title }),
+          h('span', { class: 'sp-item-s' }, h('span', { class: 'sp-item-d', text: when(n.updated) }), h('span', { class: 'sp-item-p', text: c.preview })));
+        b.addEventListener('click', () => open(n.id, true));
+        return b;
+      }
+      function renderList() {
+        clearTimeout(listT); listT = 0;
+        const notes = visible().sort((a, b) => b.updated - a.updated);
+        const pinned = folder === 'notes' ? notes.filter((n) => n.pinned) : [];
+        const rest = folder === 'notes' ? notes.filter((n) => !n.pinned) : notes;
+        const out = [];
+        itemEls.clear();
+        const push = (n) => { const e = itemEl(n); itemEls.set(n.id, e); out.push(e); };
+        if (pinned.length) { out.push(h('h4', { class: 'sp-group', text: 'Pinned' })); pinned.forEach(push); }
+        let g = null;
+        for (const n of rest) { const gg = query ? (pinned.length ? 'Notes' : null) : group(n.updated); if (gg && gg !== g) { g = gg; out.push(h('h4', { class: 'sp-group', text: g })); } push(n); }
+        list.replaceChildren(...out);
+        none.hidden = notes.length > 0;
+        const deleted = sc().notes.filter((n) => n.deleted).length;
+        trashRow.hidden = folder === 'trash' || !deleted;
+        trashRow.textContent = `Recently Deleted · ${deleted}`;
+        const total = sc().notes.filter((n) => (folder === 'trash' ? n.deleted : !n.deleted)).length;
+        countEl.textContent = `${total} ${total === 1 ? 'Note' : 'Notes'}`;
+        sideTitle.textContent = folder === 'trash' ? 'Recently Deleted' : 'Notes';
+        folderBack.hidden = folder !== 'trash';
+      }
+      const listSoon = () => { if (!listT) listT = setTimeout(renderList, 400); };
+      function setFolder(f) {
+        folder = f; query = ''; search.value = '';
+        renderList();
+        const first = visible().sort((a, b) => b.updated - a.updated)[0];
+        open(first?.id || null, false);
+        (list.querySelector('.sp-item') || search).focus({ preventScroll: true });
+      }
+
+      // ---- editor ----
+      function paintBar() {
+        const n = openId && noteById(openId), del = !!n?.deleted;
+        const d = n && new Date(n.updated);
+        dateEl.textContent = d ? `${MONTH[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} at ${clock(d)}` : '';
+        pinBtn.setAttribute('aria-pressed', String(!!n?.pinned));
+        pinBtn.setAttribute('aria-label', n?.pinned ? 'Unpin' : 'Pin'); pinBtn.title = n?.pinned ? 'Unpin' : 'Pin';
+        for (const b of [ckBtn, pinBtn, delBtn]) b.hidden = del;
+        recoverBtn.hidden = purgeBtn.hidden = !del;
+        pinBtn.disabled = delBtn.disabled = !n;
+        ed.contentEditable = del ? 'false' : 'true';
+        ed.classList.toggle('is-trash', del);
+      }
+      function open(nid, focusEd) {
+        flush();
+        const prev = openId && noteById(openId);
+        if (prev && prev.id !== nid && !prev.deleted && !info(prev).text.trim()) { cache.delete(prev.id); selfWrite = true; store.actions.scratchPurge(prev.id); selfWrite = false; listSoon(); }   // empty notes vanish
+        openId = nid && noteById(nid) ? nid : null;
+        const n = openId && noteById(openId);
+        ed.innerHTML = n?.html || '<div><br></div>';
+        for (const [id, e] of itemEls) { if (id === openId) e.setAttribute('aria-current', 'true'); else e.removeAttribute('aria-current'); }
+        paintBar();
+        selfWrite = true; store.actions.scratchOpen(openId); selfWrite = false;
+        if (openId) showPane('editor');
+        if (focusEd && n && !n.deleted) { ed.focus({ preventScroll: true }); caretEnd(); }
+      }
+      function caretEnd() { const r = document.createRange(); r.selectNodeContents(ed.lastElementChild || ed); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+      function newNote() {
+        if (folder !== 'notes') { folder = 'notes'; query = ''; search.value = ''; }
+        selfWrite = true; const n = store.actions.scratchNew(); selfWrite = false;
+        open(n.id, false);
+        renderList();
+        ed.focus({ preventScroll: true });
+        const s = getSelection(), r = document.createRange(); r.setStart(ed.firstElementChild, 0); r.collapse(true); s.removeAllRanges(); s.addRange(r);
+      }
+      function ensureOpen() { if (!openId) newNote(); }
+      function flush() {
+        if (!saveT) return; clearTimeout(saveT); saveT = 0;
+        const n = openId && noteById(openId); if (!n) return;
+        selfWrite = true; store.actions.scratchSave(n); selfWrite = false;
+      }
+      function saved() {   // every keystroke: the note object now, the store (and localStorage) a beat later
+        const n = openId && noteById(openId); if (!n) return;
+        n.html = ed.innerHTML; n.updated = Date.now();
+        const e = itemEls.get(n.id);
+        if (e) {
+          const c = info(n);
+          e.querySelector('.sp-item-t').textContent = c.title; e.querySelector('.sp-item-p').textContent = c.preview; e.querySelector('.sp-item-d').textContent = when(n.updated);
+          const firstOfGroup = e.previousElementSibling?.classList.contains('sp-group');
+          if (!firstOfGroup) listSoon();   // floats to the top, like Notes
+        } else listSoon();
+        clearTimeout(saveT); saveT = setTimeout(flush, 250);
+        if (dateEl.textContent === '') paintBar();
+      }
+      ed.addEventListener('focus', () => { if (!openId && folder === 'notes') { selfWrite = true; const n = store.actions.scratchNew(); selfWrite = false; openId = n.id; selfWrite = true; store.actions.scratchOpen(n.id); selfWrite = false; paintBar(); renderList(); } });
+      const lineAtCaret = () => { const s = getSelection(); if (!s.rangeCount || !ed.contains(s.anchorNode)) return null; let x = s.anchorNode; while (x && x.parentNode !== ed) x = x.parentNode; return x?.nodeType === 1 ? x : null; };
+      const selectedLines = () => {
+        const s = getSelection(); if (!s.rangeCount) return [];
+        const r = s.getRangeAt(0), out = [];
+        for (const d of ed.children) if (r.intersectsNode(d)) out.push(d);
+        return out.length ? out : [lineAtCaret()].filter(Boolean);
+      };
+      function wrapTopText() {   // keep every line a <div> (Chrome leaves bare text when a note starts empty)
+        let fixed = false;
+        for (const x of [...ed.childNodes]) {
+          if (x.nodeType === 3 || (x.nodeType === 1 && !/^(DIV|UL|OL)$/.test(x.tagName))) {
+            const d = document.createElement('div'); x.replaceWith(d); d.append(x); fixed = true;
+            const s = getSelection(); if (s.anchorNode === x || x.contains?.(s.anchorNode)) { /* caret stays inside the moved node */ }
+          }
+        }
+        if (!ed.firstChild) { ed.innerHTML = '<div><br></div>'; fixed = true; }
+        return fixed;
+      }
+      function toggleChecklist() {
+        const ls = selectedLines(); if (!ls.length) return;
+        const on = !ls.every((d) => d.classList.contains('sp-ck'));
+        for (const d of ls) { d.classList.toggle('sp-ck', on); d.classList.remove('sp-title', 'sp-h'); if (!on) delete d.dataset.done; }
+        saved();
+      }
+      function setStyle(cls) {
+        for (const d of selectedLines()) { d.classList.remove('sp-title', 'sp-h', 'sp-body', 'sp-ck'); delete d.dataset.done; if (cls) d.classList.add(cls); }
+        saved();
+      }
+      ed.addEventListener('input', (e) => {
+        if (wrapTopText()) caretEnd();
+        if (e.inputType === 'insertParagraph') {   // the new line is body text, unticked — not a copy of the title / ticked item
+          const d = lineAtCaret();
+          if (d) { d.classList.remove('sp-title', 'sp-h'); delete d.dataset.done; }
+        }
+        saved();
+      });
+      ed.addEventListener('paste', (e) => {   // plain text in, so notes stay clean
+        e.preventDefault();
+        const t = e.clipboardData?.getData('text/plain'); if (t) document.execCommand('insertText', false, t);
+      });
+      ed.addEventListener('pointerdown', (e) => {   // the round checkbox at the start of a checklist line
+        const d = e.target.closest?.('.sp-ck'); if (!d || d.parentNode !== ed || ed.isContentEditable === false) return;
+        const x = e.clientX - d.getBoundingClientRect().left;
+        if (x < 26) { e.preventDefault(); if (d.dataset.done) delete d.dataset.done; else d.dataset.done = '1'; saved(); }
+      });
+      ed.addEventListener('keydown', (e) => {
+        const mod = e.metaKey || e.ctrlKey;
+        if (e.key === 'Enter' && !mod && !e.shiftKey) {
+          const d = lineAtCaret();
+          if (d?.classList.contains('sp-ck') && !d.textContent.trim()) { e.preventDefault(); d.classList.remove('sp-ck'); delete d.dataset.done; saved(); }   // empty item ends the list
+          return;
+        }
+        if (e.key === 'Backspace' && !mod && openId && !ed.textContent.trim() && ed.querySelectorAll('div').length <= 1) {   // empty note: gone
+          e.preventDefault();
+          const nid = openId; cache.delete(nid); clearTimeout(saveT); saveT = 0;
+          selfWrite = true; store.actions.scratchPurge(nid); selfWrite = false;
+          openId = null; renderList();
+          const nxt = visible().sort((a, b) => b.updated - a.updated)[0];
+          open(nxt?.id || null, !single());
+          if (single()) backToList();   // one pane: back to the list, focus on the next note (not <body>)
+          announce('Note deleted');
+          return;
+        }
+        if (!mod) return;
+        const k = e.key.toLowerCase();
+        if (e.shiftKey && k === 'l') { e.preventDefault(); toggleChecklist(); }
+        else if ((e.shiftKey && k === 't') || (e.altKey && e.code === 'Digit1')) { e.preventDefault(); setStyle('sp-title'); }
+        else if ((e.shiftKey && k === 'h') || (e.altKey && e.code === 'Digit2')) { e.preventDefault(); setStyle('sp-h'); }
+        else if ((e.shiftKey && k === 'j') || (e.altKey && e.code === 'Digit3')) { e.preventDefault(); setStyle(''); }
+        // ⌘B / ⌘I / ⌘U: the browser's own contenteditable formatting
+      });
+
+      // ---- pin / delete / recover ----
+      function togglePin() {
+        const n = openId && noteById(openId); if (!n) return;
+        n.pinned = !n.pinned; flush(); selfWrite = true; store.actions.scratchSave(n); selfWrite = false;
+        renderList(); paintBar(); announce(n.pinned ? 'Pinned' : 'Unpinned');
+      }
+      function trashOpen() {
+        const n = openId && noteById(openId); if (!n) return;
+        flush();
+        const nxtList = visible().sort((a, b) => b.updated - a.updated), i = nxtList.findIndex((x) => x.id === n.id);
+        if (!info(n).text.trim()) { selfWrite = true; store.actions.scratchPurge(n.id); selfWrite = false; }
+        else { n.deleted = Date.now(); n.pinned = false; selfWrite = true; store.actions.scratchSave(n); selfWrite = false; }
+        openId = null; renderList();
+        const nxt = nxtList[i + 1] || nxtList[i - 1];
+        open(nxt && nxt.id !== n.id ? nxt.id : null, false);
+        if (single()) backToList();
+        else (itemEls.get(openId) || list.querySelector('.sp-item') || newBtn).focus({ preventScroll: true });
+        announce('Moved to Recently Deleted');
+      }
+      function recover() {
+        const n = openId && noteById(openId); if (!n) return;
+        n.deleted = null; n.updated = Date.now(); selfWrite = true; store.actions.scratchSave(n); selfWrite = false;
+        folder = 'notes'; renderList(); open(n.id, true); announce('Recovered');
+      }
+      function purgeOpen() {   // permanent, only from Recently Deleted
+        const n = openId && noteById(openId); if (!n?.deleted) return;
+        selfWrite = true; store.actions.scratchPurge(n.id); selfWrite = false; cache.delete(n.id);
+        openId = null; renderList();
+        const nxt = visible().sort((a, b) => b.updated - a.updated)[0];
+        open(nxt?.id || null, false);
+        if (single()) shell.dataset.pane = 'list';
+        (list.querySelector('.sp-item') || folderBack).focus({ preventScroll: true });
+      }
+
+      // ---- search + list keys ----
+      search.addEventListener('input', () => { query = search.value.trim().toLowerCase(); renderList(); });
+      search.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && search.value) { e.preventDefault(); search.value = ''; query = ''; renderList(); }
+        else if (e.key === 'ArrowDown' || e.key === 'Enter') { const f = list.querySelector('.sp-item'); if (f) { e.preventDefault(); f.focus(); if (e.key === 'Enter') f.click(); } }
+      });
+      list.addEventListener('keydown', (e) => {
+        const it = e.target.closest('.sp-item'); if (!it) return;
+        const all = [...list.querySelectorAll('.sp-item')], i = all.indexOf(it);
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = all[clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, all.length - 1)]; n.focus(); open(n.dataset.id, false); }
+        else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); open(it.dataset.id, true); }
+        else if ((e.key === 'Backspace' || e.key === 'Delete') && folder === 'notes') { e.preventDefault(); open(it.dataset.id, false); trashOpen(); }
+      });
+      // global shortcuts while the scratchpad is the open page
+      listen(document, 'keydown', (e) => {
+        if (current !== 'scratchpad' || !(e.metaKey || e.ctrlKey) || e.defaultPrevented) return;
+        const k = e.key.toLowerCase();
+        if ((k === 'n' && !e.shiftKey) || (e.altKey && e.code === 'KeyN')) { e.preventDefault(); newNote(); }
+        else if (k === 'f' && !e.shiftKey && !e.altKey) { e.preventDefault(); showPane('list'); search.focus(); search.select(); }
+      });
+
+      // narrow: one pane at a time
+      function showPane(p) { shell.dataset.pane = p; if (p === 'list') (itemEls.get(openId) || list.querySelector('.sp-item'))?.focus({ preventScroll: true }); }
+      const single = () => shell.clientWidth > 0 && shell.clientWidth <= 620;   // matches the @container query in planner.css
+      function backToList() { shell.dataset.pane = 'list'; (itemEls.get(openId) || list.querySelector('.sp-item') || newBtn).focus({ preventScroll: true }); }
+
+      // first paint: the last open note
+      const start = sc().openId && noteById(sc().openId) && !noteById(sc().openId).deleted ? sc().openId : null;
+      renderList();
+      open(start, false);
+      if (!start) shell.dataset.pane = 'list';
+      cleanups.push(store.on('scratch', () => { if (selfWrite) return; renderList(); if (openId && !noteById(openId)) open(null, false); else if (openId && document.activeElement !== ed) { ed.innerHTML = noteById(openId).html || '<div><br></div>'; paintBar(); } }),
+        () => { clearTimeout(listT); flush(); });
+      return {
+        sec,
+        shown() {},   // round 11: landing here leaves focus on the title so ← → keep working; typing jumps into the note (type below)
+        type() { if (finePointer && openId && !noteById(openId)?.deleted && shell.dataset.pane === 'editor' && ed.getClientRects().length) { ed.focus({ preventScroll: true }); caretEnd(); } },
+        leave: flush,
+        export: () => sc().notes.filter((n) => !n.deleted).map((n) => ({ id: n.id, title: info(n).title, text: noteText(n.html) })),
+      };
+    }
+
+    // =====================================================================
+    // sub switching — each view is built once (the opening one now, the rest in idle time) and kept laid out;
+    // a switch flips classes: no rebuild, no animation, no synchronous measuring.
+    // =====================================================================
+    const builders = { today: buildToday, calendar: buildCal, schedule: buildSched, scratchpad: buildScratch };
+    const views = {};
+    let current = null;
+    const setOff = (sec, off) => {
+      sec.classList.toggle('is-off', off);
+      sec.inert = off;
+      if (off) sec.setAttribute('aria-hidden', 'true'); else sec.removeAttribute('aria-hidden');
+    };
+    function view(sub) {
+      if (views[sub]) return views[sub];
+      const v = views[sub] = builders[sub]();
+      setOff(v.sec, sub !== current);
+      root.insertBefore(v.sec, dlg);
+      return v;
+    }
+
+    // ---------- full screen: a modal <dialog> (top layer, above the room panel's transform) + the Fullscreen API ----------
+    const fullTabs = SUBS.map((s) => h('button', { class: 'pl-full-tab', type: 'button', 'data-sub': s, text: s, onclick: () => go('planner', s) }));
+    const fullClose = h('button', { class: 'pl-btn pl-icon pl-full-x', type: 'button', 'aria-label': 'Exit full screen', title: 'Exit full screen', onclick: () => closeFull() },
+      h('span', { 'aria-hidden': 'true', text: '×' }));
+    const fullBody = h('div', { class: 'pl-full-body' });
+    const fullIn = h('div', { class: 'pl-full-in' }, h('nav', { class: 'pl-full-bar', 'aria-label': 'Planner' }, h('div', { class: 'pl-full-tabs' }, fullTabs), fullClose), fullBody);
+    const dlg = h('dialog', { class: 'pl-full', 'aria-label': 'Planner, full screen' }, fullIn);
+    root.append(dlg);
+    let full = null;   // { btn } while open
+    const paintFullTabs = () => fullTabs.forEach((b) => { if (b.dataset.sub === current) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    const paintFullBtns = () => root.querySelectorAll('.pl-full-btn').forEach((b) => { const on = !!full; b.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen'); b.title = on ? 'Exit full screen' : 'Full screen'; b.setAttribute('aria-pressed', String(on)); });
+    function toggleFull(btn) { if (full) closeFull(); else openFull(btn); }
+    function openFull(btn) {
+      if (full || !current) return;
+      full = { btn };
+      fullBody.append(views[current].sec);
+      paintFullTabs(); paintFullBtns();
+      try { dlg.showModal(); } catch { dlg.setAttribute('open', ''); }
+      if (fullIn.requestFullscreen && document.fullscreenEnabled) fullIn.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+      views[current].shown?.();
+      (views[current].sec.querySelector('.pl-full-btn') || fullClose).focus({ preventScroll: true });
+      announce('Full screen');
+    }
+    function closeFull() {
+      if (!full) return;
+      full = null;
+      if (document.fullscreenElement === fullIn) document.exitFullscreen().catch(() => {});
+      if (dlg.open) dlg.close();
+      for (const s of SUBS) if (views[s] && views[s].sec.parentNode === fullBody) root.insertBefore(views[s].sec, dlg);
+      paintFullBtns();
+      const back = views[current]?.sec.querySelector('.pl-full-btn');
+      back?.focus({ preventScroll: true });
+    }
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeFull(); });   // Escape
+    dlg.addEventListener('close', () => { if (full) closeFull(); });
+    listen(document, 'fullscreenchange', () => { if (full && !document.fullscreenElement) closeFull(); });
+
+    function show(sub, opts) {
+      if (!SUBS.includes(sub)) sub = 'today';
+      if (sub === current) return;
+      if (current === 'today') views.today?.finishEdit();
+      if (current === 'scratchpad') views.scratchpad?.leave();
+      const prev = current && views[current];
+      current = sub;
+      const v = view(sub);
+      root.dataset.sub = sub;
+      if (prev) setOff(prev.sec, true);
+      if (full) {   // switching inside full screen swaps the section in the dialog
+        if (prev) root.insertBefore(prev.sec, dlg);
+        fullBody.append(v.sec);
+        paintFullTabs();
+      }
+      setOff(v.sec, false);
+      v.shown?.(opts);
+      if (S.nav?.station === 'planner') store.actions.setNav('planner', sub, { course: sub === 'schedule' ? views.schedule.course() : null });
+    }
+    show(SUBS.includes(ctx.sub) ? ctx.sub : 'today');
+    // type-to-write (round 11): on Today or Scratchpad, a letter typed while focus sits on the page itself (its title,
+    // the panel, the nav) moves focus into that view's text first, so the key lands there. Arrows stay free for ← →.
+    const TYPE_FROM = 'body, html, .pl-title, .panel, .panel-body, #nav a';
+    listen(document, 'keydown', (e) => {
+      if (e.defaultPrevented || e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.metaKey || e.altKey || full) return;
+      if (S.nav?.station !== 'planner' || (current !== 'today' && current !== 'scratchpad')) return;
+      if (!e.target?.matches?.(TYPE_FROM) || e.target.isContentEditable) return;
+      views[current]?.type?.();   // focus moves before the key's default action, so the character is typed into the text
+    }, true);
+    // build the other views while the browser is idle, one per callback, so the first switch is a class flip
+    const prebuild = () => { if (!root.isConnected) return; const next = SUBS.find((s) => !views[s]); if (!next) return; view(next); idle(prebuild); };
+    idle(prebuild);
+
+    // live countdowns + now line (cheap; every 30s, paused when hidden) — only for built views
+    const tick = () => { if (document.hidden) return; views.today?.renderNext(); views.calendar?.tick(); views.schedule?.tick(); };
+    const iv = setInterval(tick, 30000);
+    cleanups.push(() => clearInterval(iv));
+    listen(document, 'visibilitychange', tick);
+    cleanups.push(store.on('change', ({ evt }) => { if (evt === 'deadlines') tick(); }));
+
+    const api = {
+      update(sub, opts) { show(sub || 'today', opts); },
+      exportScratch: () => view('scratchpad').export(),   // [{ id, title, text }] — plain text / markdown per note
+      unmount() { closeFull(); cleanups.forEach((f) => f()); root.remove(); document.querySelectorAll('.pl-spark, .pl-glint').forEach((s) => s.remove()); },
+    };
+    return api;
+  },
+};

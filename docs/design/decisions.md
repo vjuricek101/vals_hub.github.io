@@ -214,3 +214,11 @@ with a little snow from the blade. Remove "little settings". Remove the door (th
 - **Folders:** every class folder is fluted glass (Val's favourite); the label paper keeps the class colour. A folder holds only the course page and the formula sheet. The sample notes are gone, and the open-folder switch reads "course page | formula sheet".
 - **Planner keys:** landing on a planner tab (by click or arrow) leaves focus on the tab's title, so ← / → keep stepping. Typing a letter on Today or Scratchpad moves focus into its text first, so you can still start writing straight away.
 - **Production plan:** `docs/handoff-prompt.md`.
+
+## Round 12 — production decisions (2026-12-20)
+
+- **Build:** Vite (free, open source). three.js and the path-tracer libraries come from npm, pinned to the versions the prototype vendored. The main bundle is about 213 kB gzipped. A phone on the same Wi-Fi can open the dev server with `npm run dev -- --host`; that's opt-in, because on shared Wi-Fi anyone on the network could open it.
+- **Planner data:** synced across devices. Offline-first: the browser copy stays the source while editing, and a backend (Supabase recommended) mirrors it once Val signs in. Nothing personal is committed or baked into the site.
+- **Course pages:** local-only. Online, an opened folder shows a placeholder; the formula sheet still works.
+- **Domain:** keep github.io. **Analytics:** none.
+- **Prototype retired:** the app now lives at the repo root. The round 1–11 prototype is the git tag `prototype-final`, and old `/prototype/world/#…` links redirect to the same route. Plan: `docs/production-plan.md`.

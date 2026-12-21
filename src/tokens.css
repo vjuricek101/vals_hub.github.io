@@ -1,0 +1,30 @@
+/* Shared tokens — owned by producer. Night room + warm interior + light-mode paper for study content. */
+:root {
+  /* night outside */
+  --night-0: #060a18; --night-1: #0c1430; --night-2: #18214a; --dusk: #3b2b5e; --dusk-glow: #c79ac4;
+  --frost: #cdd8ec; --frost-dim: #8e9bb8; --moon: #f3ead6;
+  /* warm interior */
+  --sepia: #8a7d72; --sepia-deep: #3a332f;
+  --cream: #fbe7b5; --lantern: #f5c46a; --ember: #e88f4a; --starlight: #fff3d2;
+  /* sticky notes (warm pastels that read under candlelight) */
+  --note-butter: #fbe9a6; --note-rose: #f6c9cf; --note-sage: #cfe3c4; --note-sky: #c9dcf2; --note-lilac: #dcd0f2;
+  /* light-mode paper for notes + formula sheets (study-guide-style) */
+  --paper: #FBFBFD; --paper-ink: #1D1D1F; --paper-accent: #4A7BD0; --paper-warn: #C2412D;
+  --paper-lavender: #E6E0FA; --paper-sky: #DCEBFA; --paper-mint: #D9F2E6; --paper-peach: #FDE5D6; --paper-rose: #F9DDE6;
+  /* light convention: key = cool moonlight upper-left, fill = warm lamp lower-right */
+  --light-key: rgba(205, 216, 236, .55);
+  --light-fill: rgba(245, 196, 106, .35);
+  --shadow-1: 2px 3px 6px rgba(30, 16, 8, .35);
+  --shadow-2: 6px 10px 24px rgba(30, 16, 8, .45), 1px 2px 4px rgba(30, 16, 8, .3);
+  --shadow-3: 14px 22px 50px rgba(20, 10, 6, .55), 2px 4px 10px rgba(20, 10, 6, .35);
+  --edge-light: inset 1px 1px 0 rgba(255, 246, 225, .55);   /* lit top-left edge */
+  /* type */
+  --font-display: "Fraunces", "Iowan Old Style", "Palatino", Georgia, serif;
+  --font-hand: "Caveat", "Bradley Hand", "Segoe Print", cursive;
+  --font-ui: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  /* motion */
+  --ease-camera: cubic-bezier(.65, 0, .25, 1);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+@media (prefers-reduced-motion: reduce) { :root { --spring: ease; } }

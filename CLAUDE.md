@@ -1,30 +1,51 @@
-# personal_web
+# personal_web: val's hub
 
-Personal website: an immersive night-themed landing page plus a Notion-like workspace with a more dynamic,
-spatial interface. Status: **design phase** — no production code yet. Mockups live in `prototype/`.
+Val's personal site: a lamplit 3D room at night (three.js), entered from a 2D moon pond, holding a planner
+and a shelf of class folders. Live at https://vjuricek101.github.io/vals_hub.github.io/ (public repo, public site).
+Status: **in production work**. The plan and its progress live in `docs/production-plan.md`.
 
 ## Read first
 
-- `docs/design/brief.md` — palette, type, motifs, effects catalogue, product shape. Every visual decision traces here.
-- `docs/office.md` — the agent office: who does what, handoffs, which skills each desk uses.
+- `docs/production-plan.md`: decisions (Vite, synced planner, local-only course pages, github.io, no analytics) and the workstreams.
+- `docs/design/brief.md`: palette, type, motifs. Every visual decision traces here.
+- `docs/design/decisions.md`: every design round and why. Add to it when Val decides something.
+- `docs/contract.md`: module interfaces, store shape, events, file ownership.
+- `docs/office.md`: the agent office (desks, handoffs, skills).
+
+## Run
+
+- `npm install`, then `npm run dev` → http://localhost:5173/ (`#pond`, `#hub`, `#planner/today`, `#notes/classes`).
+- Phone on the same Wi-Fi: `npm run dev -- --host`. Opt-in only: on shared Wi-Fi anyone on the network can open it.
+- `npm run build` → `dist/` (base `/vals_hub.github.io/`), `npm run preview` → http://localhost:4173/vals_hub.github.io/.
+- `npm run sync` copies Val's course pages from `../../classes/` into `content/` (gitignored, dev server only).
+- Debug switches: `?rt=1` path tracing, `?reduced` reduced-motion path, `?fresh` resets planner data.
+
+## Layout
+
+`index.html` entry · `src/main.js` hash router + nav · `src/world.js` renderer, camera, post, the one rAF loop ·
+`src/world/*` room, outside, fog glass, fairy lights, path tracer · `src/pond.js`, `src/landing.js`, `src/ice.js` the pond ·
+`src/pages/*` hub, planner, notes (each page imports its own CSS) · `src/store.js` shared state + persistence ·
+`src/tokens.css` design tokens · `public/` static files (`prototype/world/` there redirects old bookmarks) · `tools/` scripts.
 
 ## The office (subagents in `.claude/agents/`)
 
 | Desk | Agent | Owns |
 |---|---|---|
-| Studio | `creative-director` | Brief, tokens, mockup direction, design critique against the moodboard |
-| Motion lab | `motion-engineer` | Canvas/WebGL/SVG effects, the shared rAF loop, perf + reduced-motion |
-| Build floor | `frontend-engineer` | App shell, routing, components, landing implementation |
-| Library | `workspace-architect` | Block/page data model, editor, persistence, sync |
-| QA booth | `qa-reviewer` | Bugs, a11y, perf budgets — read-only reviewer, reports findings |
+| Studio | `creative-director` | Brief, tokens, direction, design critique against the moodboard |
+| Motion lab | `motion-engineer` | WebGL/canvas effects, the shared rAF loop, perf + reduced motion |
+| Build floor | `frontend-engineer` | App shell, routing, components, pages |
+| Library | `workspace-architect` | Data model, persistence, sync |
+| QA booth | `qa-reviewer` | Bugs, a11y, perf budgets (read-only, reports findings) |
 
 Flow: creative-director → (motion-engineer ∥ frontend-engineer ∥ workspace-architect) → qa-reviewer → fix → repeat.
 Writers never edit the same files at once; parallel writers use separate git worktrees.
 
-## Conventions
+## Rules
 
-- Prototypes are throwaway: `prototype/**`, never imported by production code; they leave main once a direction is picked.
-- Effects: one rAF loop, DPR ≤ 2, pause off-screen/hidden tab, static still under `prefers-reduced-motion`.
-- Every interactive effect has a keyboard/no-pointer path.
-- Colours only from the tokens in the brief.
-- Run the mockups: `npx serve prototype` then open `/mockups/`.
+- Public repo and site: never commit personal data, planner contents or secrets. `content/` and `.env*` stay ignored.
+- Commit and push only when Val approves each one.
+- Val's taste: cozy, human, not AI-generic. No sticky-note look on the homepage, no floating motes, no grain. Study pages are light mode.
+- Effects: one rAF loop (`world.tick`), DPR ≤ 2, pause when hidden, a static still under `prefers-reduced-motion`.
+- Every interactive effect has a keyboard path. Colours only from `src/tokens.css`.
+- Check every change in the browser at desktop, 1024 px and phone before calling it done.
+- Throwaway mockups live on their own branch, never in `src/`. The round 1–11 prototype is the git tag `prototype-final`.

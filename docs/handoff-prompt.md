@@ -1,5 +1,7 @@
 # Handoff prompt: val's hub, from prototype to production
 
+> Historical (2026-12-20): this is the brief that started production. Paths below are the prototype's. The live plan is `docs/production-plan.md`.
+
 Paste everything below the line into `/mattpocock-skills:handoff` (or give it to a fresh session as its first message).
 
 ---

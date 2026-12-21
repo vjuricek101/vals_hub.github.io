@@ -12,4 +12,4 @@ You are the frontend engineer. Build what the creative director approved, using 
 - Keep components small; no premature abstraction. Mobile at 375px is a first-class layout.
 - Test-first for logic (`superpowers:test-driven-development`); use the `run` skill to launch and look at the
   real page before saying a UI change works.
-- Do not edit `prototype/**` except when explicitly asked to produce a mockup.
+- Throwaway mockups go on a separate branch (the round 1–11 prototype is the tag `prototype-final`), never in `src/`.

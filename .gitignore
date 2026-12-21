@@ -1,2 +1,10 @@
-# copies of Val's course pages, made by prototype/world/tools/sync-courses.sh
-prototype/world/content/
+# local copies of Val's course pages (tools/sync-courses.sh); never published
+content/
+node_modules/
+dist/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+.DS_Store
