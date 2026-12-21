@@ -23,6 +23,17 @@ const CATS = [
   { id: 'work', color: 'sky', re: /\b(work|shift|meeting)\b/i },
 ];
 const catOf = (text) => CATS.find((c) => c.re.test(text || '')) || null;
+// round 20: priority HIGH / MED / LOW (red, yellow, green; always shown as a word too). `prio` wins; an older task's
+// `priority: true` (a "!" in the pad) reads as high. Order everywhere: high, med, unmarked, low.
+const PRIOS = ['high', 'med', 'low'];
+const PRIO_WORD = { high: 'HIGH', med: 'MED', low: 'LOW' };
+const PRIO_SAY = { high: 'high priority', med: 'medium priority', low: 'low priority' };
+const prioOf = (t) => (t?.prio !== undefined ? t.prio || null : t?.priority ? 'high' : null);
+const prioRank = (t) => ({ high: 0, med: 1, low: 3 }[prioOf(t)] ?? 2);
+const AUTO_GAP = 20;   // auto-scheduling leaves a 20-minute break between the blocks it places
+// round 20: the pad's life heading — "life", "life:" or "# life" (any case); the pad always has one, large and bold
+const LIFE_RE = /^life$/i;
+const isLifeHead = (tx) => /^(#+\s*)?life\s*:?$/i.test(String(tx).trim());
 const SUBS = ['scratchpad', 'today', 'schedule', 'calendar'];   // tab order (main.js NAV matches; ← → step through)
 
 // ---------- tiny helpers ----------
@@ -141,7 +152,7 @@ export default {
       const count = h('span', { class: 'pl-count', 'aria-live': 'polite' });
       const addBtn = h('button', { class: 'pl-btn pl-btn-gold', type: 'button', text: '+ note', onclick: () => addDraft(freeSpot()) });
       const nextChip = h('button', { class: 'pl-chip-link', type: 'button', onclick: () => go('planner', 'calendar') });
-      const help = h('p', { class: 'pl-sr', id: 'pl-note-help', text: 'Enter to edit, Space to check off, Delete to crumple, arrow keys to move.' });
+      const help = h('p', { class: 'pl-sr', id: 'pl-note-help', text: 'Enter to edit, Space to check off, Delete to crumple, arrow keys to move. 1, 2 or 3 for high, medium or low priority, 0 for none, P to pick.' });
       const jarBalls = h('div', { class: 'pl-jar-balls' });
       const jar = h('div', { class: 'pl-jar', 'aria-hidden': 'true' }, h('div', { class: 'pl-jar-lid' }), h('div', { class: 'pl-jar-glass' }, jarBalls), h('span', { class: 'pl-jar-label', text: 'crumpled' }));
       const empty = h('p', { class: 'pl-board-empty', text: 'no notes' });
@@ -149,7 +160,7 @@ export default {
       const toast = h('div', { class: 'pl-toast', role: 'status', 'aria-live': 'polite' });
 
       // the pegboard: a walnut board of hanging tags (life to-dos that stay until done, whatever the day)
-      const pegHelp = h('p', { class: 'pl-sr', id: 'pl-tag-help', text: 'Enter to edit, Space to check off, Delete to take down, up and down arrows to move between tags.' });
+      const pegHelp = h('p', { class: 'pl-sr', id: 'pl-tag-help', text: 'Enter to edit, Space to check off, Delete to take down, up and down arrows to move between tags. 1, 2 or 3 for high, medium or low priority, 0 for none, P to pick.' });
       const pegAdd = h('button', { class: 'pl-peg-add', type: 'button', 'aria-label': 'Add a life to-do', title: 'Add a life to-do', onclick: () => addLife() }, h('span', { 'aria-hidden': 'true', text: '+' }));
       const pegList = h('ul', { class: 'pl-peg-list', 'aria-label': 'Life to-dos' });
       const peg = h('section', { class: 'pl-peg', 'aria-labelledby': 'pl-peg-t' },
@@ -194,6 +205,11 @@ export default {
         }
         for (const l of S.pad?.lines || []) { page.append(mkLine(l)); Object.assign(metaOf(l.id), { task: l.task || null, sig: l.sig, off: l.off ?? null, tt: l.tt }); }
         if (!page.firstChild) page.append(mkLine({ kind: 'title' }));
+        // round 20: every pad has a life heading (a new pad: title, a blank line for today's list, then life)
+        if (![...page.children].slice(1).some((d) => isLifeHead(lineText(d)))) {
+          if (page.children.length === 1 || lineText(page.lastElementChild).trim()) page.append(mkLine());
+          page.append(mkLine({ text: 'life' }));
+        }
 
         // ---- caret ----
         function caret() {
@@ -213,14 +229,20 @@ export default {
           if (!placed) r.setStart(line, line.firstChild?.nodeType === 3 ? line.childNodes.length : 0);
           r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
         }
+        // where typing lands when the pad is opened from code / Tab: the end of today's list, just above the life heading
+        function endLine() {
+          const ls = [...page.children], i = ls.findIndex((d, k) => k > 0 && isLifeHead(lineText(d)));
+          if (i === 1) { const blank = mkLine(); page.insertBefore(blank, ls[1]); return blank; }   // no line above life yet: make one
+          return i > 1 ? ls[i - 1] : page.lastElementChild;
+        }
         function focusEnd() {
           if (!finePointer || !page.isConnected || !page.getClientRects().length) return;
           page.focus({ preventScroll: true });
-          const last = page.lastElementChild; if (last) setCaret(last, lineText(last).length);
+          const last = endLine(); if (last) setCaret(last, lineText(last).length);
         }
         page.addEventListener('pointerdown', () => { pointerFocus = true; }, true);
         page.addEventListener('focus', () => {   // focused from code / Tab (not a click): caret at the end, like reopening a note
-          if (!pointerFocus) requestAnimationFrame(() => { const c = caret(); if (!c || (c.line === page.firstElementChild && c.off === 0)) { const last = page.lastElementChild; setCaret(last, lineText(last).length); } });
+          if (!pointerFocus) requestAnimationFrame(() => { const c = caret(); if (!c || (c.line === page.firstElementChild && c.off === 0)) { const last = endLine(); setCaret(last, lineText(last).length); } });
           pointerFocus = false;
         });
 
@@ -268,7 +290,8 @@ export default {
         }
         function decorate(d, i = [...page.children].indexOf(d)) {
           const m = meta.get(d.dataset.lid), t = m?.task ? taskOf(m.task) : null, txt = lineText(d).trim();
-          d.classList.toggle('is-heading', i > 0 && d.dataset.kind === 'text' && /^#|:$/.test(txt));
+          d.classList.toggle('is-heading', i > 0 && d.dataset.kind === 'text' && (/^#|:$/.test(txt) || LIFE_RE.test(txt)));
+          d.classList.toggle('is-life', i > 0 && d.dataset.kind === 'text' && isLifeHead(txt));   // round 20: large and bold
           d.classList.toggle('is-empty', !txt);
           d.classList.toggle('is-on', !!t);
           if (t) d.style.setProperty('--dot', `var(--note-${t.color})`); else d.style.removeProperty('--dot');
@@ -380,7 +403,7 @@ export default {
           return null;
         }
         // round 19: the lines under a "life" heading (# life, life:) go to the pegboard, until the next heading
-        const headText = (tx) => (/^#|:$/.test(tx) ? tx.replace(/^#+\s*/, '').replace(/:\s*$/, '').trim().toLowerCase() : null);
+        const headText = (tx) => (/^#|:$/.test(tx) ? tx.replace(/^#+\s*/, '').replace(/:\s*$/, '').trim().toLowerCase() : LIFE_RE.test(tx) ? 'life' : null);
         function boardOf(d) {
           for (let x = d.previousElementSibling; x && x !== page.firstElementChild; x = x.previousElementSibling) {
             const hd = headText(lineText(x).replace(/\u00a0/g, ' ').trim());
@@ -391,7 +414,7 @@ export default {
         const parseOf = (d) => parseLine(lineText(d), boardOf(d));
         function parseLine(raw, board = null) {
           const orig = raw.replace(/\u00a0/g, ' ').trim();
-          if (!orig || /^#/.test(orig) || /:$/.test(orig)) return null;
+          if (!orig || /^#/.test(orig) || /:$/.test(orig) || LIFE_RE.test(orig)) return null;
           let t = orig, priority = false, due = null;
           if (/(^|\s)!+(?=\s|$)|^!+|!+$/.test(t)) { priority = true; t = t.replace(/(^|\s)!+(?=\s|$)/g, ' ').replace(/^!+|!+$/g, '').trim(); }
           for (const m of t.matchAll(DUE_RE)) {
@@ -408,7 +431,7 @@ export default {
           return { text: t, course: cid, cat: cat?.id || null, color: cat ? cat.color : cid ? TINT[course(cid)?.tint] || 'butter' : 'butter', priority, due: due?.label || null, dueAt: due?.at || null, board };
         }
         const sigOf = (p) => JSON.stringify([p.text, p.color, p.due, p.priority, p.course, p.cat, p.board]);
-        const fields = (p) => ({ text: p.text, color: p.color, course: p.course, due: p.due, dueAt: p.dueAt, priority: p.priority, board: p.board || undefined });
+        const fields = (p) => ({ text: p.text, color: p.color, course: p.course, due: p.due, dueAt: p.dueAt, priority: p.priority, prio: p.priority ? 'high' : undefined, board: p.board || undefined });
         // only what the line's tokens changed since the last sync: [text, color, due, priority, course, cat, board]
         function diffPatch(oldSig, p) {
           let o; try { o = JSON.parse(oldSig); } catch { return fields(p); }
@@ -419,7 +442,7 @@ export default {
           const oc = o.length > 5 ? o[5] : undefined;
           if (p.cat !== (oc ?? null) && (p.cat || oc)) patch.color = p.cat || p.course ? p.color : nextColor([], null, p.board || null);
           if (p.due !== o[2]) { patch.due = p.due; patch.dueAt = p.dueAt; }
-          if (p.priority !== o[3]) patch.priority = p.priority;
+          if (p.priority !== o[3]) { patch.priority = p.priority; patch.prio = p.priority ? 'high' : null; }   // a "!" typed / removed
           if ((p.board || null) !== (o[6] ?? null)) patch.board = p.board || undefined;   // moved under / out of the life heading
           return patch;
         }
@@ -472,7 +495,7 @@ export default {
             if (m.off != null) { if (m.off === lineText(d)) return; m.off = null; }
             const sig = sigOf(p);
             if (!t) {
-              const spot = freeSpot(spots); spots.push(spot);
+              const spot = freeSpot(spots, p.priority ? [0] : undefined); spots.push(spot);   // a "!" note starts in the top row
               // no category or class colour: picked once the whole batch (and what it removes) is known, below
               add.push({ ...fields(p), color: p.cat || p.course ? p.color : null, ...spot, line: lid, done: kind === 'check' && done }); m.sig = sig; m.tt = p.text; return;
             }
@@ -561,7 +584,8 @@ export default {
         const { r, nw, nh } = metrics();
         const W = r.width - nw, H = r.height - nh;
         if (W <= 0 || H <= 0) return;
-        const list = corkTasks().map((t) => [t, els.get(t.id)]).filter(([t, n]) => n && !(drag && drag.id === t.id) && !(editing && editing.id === t.id));
+        const list = corkTasks().map((t) => [t, els.get(t.id)]).filter(([t, n]) => n && !(drag && drag.id === t.id) && !(editing && editing.id === t.id))
+          .sort((a, b) => prioRank(a[0]) - prioRank(b[0]));   // round 20: higher priority keeps its spot / picks first
         const hOf = (n) => Math.max(nh, n.offsetHeight);
         const placed = []; // [x, y, h]
         let hNow = nh, crowded = false;
@@ -626,10 +650,12 @@ export default {
         const score = (c) => (n[c] + 1) / (NOTE_WEIGHT[c] || 1);   // weighted share: a weight-2 colour gets two turns per round
         return NOTE_COLORS.reduce((best, c) => (score(c) < score(best) ? c : best), NOTE_COLORS[0]);
       }
-      function freeSpot(extra = []) {   // extra: spots already handed out in the same batch
-        let best = { x: .4, y: .4 }, bestD = -1;
-        const taken = [...corkTasks(), ...extra];
-        for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 5; gx++) {
+      // extra: spots already handed out in the same batch; rows: which of the 4 rows to use (round 20: priority bands);
+      // skip: a note looking for a new spot for itself
+      function freeSpot(extra = [], rows = [0, 1, 2, 3], skip = null) {
+        let best = { x: .4, y: .06 + rows[0] * .29 }, bestD = -1;
+        const taken = [...corkTasks().filter((t) => t.id !== skip), ...extra];
+        for (const gy of rows) for (let gx = 0; gx < 5; gx++) {
           if (gx === 4 && gy === 3) continue;   // the crumple jar's corner
           const x = .04 + gx * .23, y = .06 + gy * .29;
           const d = Math.min(9, ...taken.map((t) => Math.hypot((t.x - x) * 1.4, t.y - y)));
@@ -638,11 +664,93 @@ export default {
         return best;
       }
 
+      // ---- priority (round 20): one pill on every post-it and tag. Click it → HIGH · MED · LOW; picking the one already
+      // set clears it. Keyboard on a focused note or tag: 1 2 3 set, 0 clears, P opens the pills (arrows, Enter, Esc). ----
+      const FLAG = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.5 14V2.5M4.5 3h6.8l-1.7 2.6 1.7 2.6H4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      let prioOpen = null;   // { wrap, pop, id }
+      function prioCtl(id) {
+        const btn = h('button', { class: 'pl-prio', type: 'button', tabindex: '-1' });
+        const wrap = h('div', { class: 'pl-prio-wrap' }, btn);
+        btn.addEventListener('click', (e) => { e.stopPropagation(); openPrio(wrap, id); });
+        return wrap;
+      }
+      function paintPrio(wrap, t) {
+        if (!wrap) return;
+        const p = prioOf(t), btn = wrap.querySelector('.pl-prio');
+        btn.dataset.prio = p || 'none';
+        if (p) btn.replaceChildren(h('span', { class: 'pl-prio-dot', 'aria-hidden': 'true' }), PRIO_WORD[p]); else btn.innerHTML = FLAG;
+        btn.setAttribute('aria-label', p ? `${PRIO_SAY[p]}, change` : 'Set priority');
+        btn.title = p ? PRIO_SAY[p] : 'priority';
+      }
+      const holderOf = (wrap) => wrap.closest('.pl-note, .pl-tag');
+      function closePrio(focusBack) {
+        const o = prioOpen; if (!o) return; prioOpen = null;
+        o.pop.remove(); holderOf(o.wrap)?.classList.remove('is-picking');
+        if (focusBack) holderOf(o.wrap)?.focus({ preventScroll: true });
+      }
+      function openPrio(wrap, id) {
+        if (!wrap) return;
+        if (prioOpen?.wrap === wrap) { closePrio(true); return; }
+        closePrio(false);
+        const cur = prioOf(taskOf(id));
+        const opts = PRIOS.map((p) => h('button', { class: 'pl-prio-opt', type: 'button', role: 'radio', 'data-prio': p, 'aria-checked': String(p === cur), 'aria-label': PRIO_SAY[p], tabindex: p === (cur || 'high') ? '0' : '-1' },
+          h('span', { class: 'pl-prio-dot', 'aria-hidden': 'true' }), PRIO_WORD[p]));
+        const pop = h('div', { class: 'pl-prio-pop', role: 'radiogroup', 'aria-label': 'Priority' }, ...opts);
+        pop.addEventListener('pointerdown', (e) => e.stopPropagation());   // a gap between pills isn't a drag or an edit
+        // a tag's pills hang off the pegboard frame, not inside the scrolling strip, so the strip can't clip them
+        const strip = wrap.closest('.pl-peg-list'), host = strip ? strip.closest('.pl-peg') : wrap;
+        host.append(pop); holderOf(wrap)?.classList.add('is-picking');
+        prioOpen = { wrap, pop, id, strip };
+        if (strip) {
+          const w = wrap.getBoundingClientRect(), f = host.getBoundingClientRect();
+          pop.style.left = `${w.left - f.left - host.clientLeft - 4}px`;
+          pop.style.top = `${w.bottom - f.top - host.clientTop + 6}px`;
+          strip.addEventListener('scroll', () => { if (prioOpen?.pop === pop) closePrio(false); }, { once: true, passive: true });
+        }
+        {   // keep the pills on the board and the screen: slide left when the note sits near the right edge
+          const edge = Math.min(innerWidth, wrap.closest('.pl-board, .pl-peg')?.getBoundingClientRect().right ?? innerWidth) - 8;
+          const over = pop.getBoundingClientRect().right - edge;
+          if (over > 0) pop.style.left = `${parseFloat(getComputedStyle(pop).left) - over}px`;
+        }
+        for (const o of opts) {
+          o.addEventListener('pointerdown', (e) => e.stopPropagation());
+          o.addEventListener('click', (e) => { e.stopPropagation(); const p = o.dataset.prio; setPrio(id, p === prioOf(taskOf(id)) ? null : p); closePrio(true); });
+        }
+        pop.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          const i = opts.indexOf(document.activeElement), mv = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+          if (mv) { e.preventDefault(); opts[(i + mv + opts.length) % opts.length].focus(); }
+          else if (e.key === 'Escape') { e.preventDefault(); closePrio(true); }
+          else if (/^[0-3]$/.test(e.key)) { e.preventDefault(); setPrio(id, e.key === '0' ? null : PRIOS[+e.key - 1]); closePrio(true); }
+          else if (e.key === 'Tab') closePrio(false);
+        });
+        pop.addEventListener('focusout', () => setTimeout(() => { if (prioOpen?.pop === pop && !wrap.contains(document.activeElement) && !pop.contains(document.activeElement)) closePrio(false); }, 0));
+        (opts.find((o) => o.tabIndex === 0) || opts[0]).focus({ preventScroll: true });
+      }
+      // a cork note moves into its priority's row when it isn't there yet: high → top row, med → second, low → the lower two
+      const PRIO_ROWS = { high: [0], med: [1], low: [2, 3] };
+      function setPrio(id, p) {
+        const t = taskOf(id); if (!t) return;
+        const patch = { prio: p, priority: p === 'high' };
+        if (p && !isLife(t)) {
+          const rows = PRIO_ROWS[p], row = clamp(Math.round((t.y - .06) / .29), 0, 3);
+          if (!rows.includes(row)) Object.assign(patch, freeSpot([], rows, id));
+        }
+        store.actions.applyTaskOps({ update: [{ id, patch }] });
+        announce(`${t.text}: ${p ? PRIO_SAY[p] : 'no priority'}`);
+      }
+      function prioKey(e, id, holder) {
+        if (e.metaKey || e.ctrlKey || e.altKey) return false;
+        if (/^[0-3]$/.test(e.key)) { e.preventDefault(); setPrio(id, e.key === '0' ? null : PRIOS[+e.key - 1]); return true; }
+        if (e.key === 'p' || e.key === 'P') { e.preventDefault(); openPrio(holder.querySelector('.pl-prio-wrap'), id); return true; }
+        return false;
+      }
+
       function noteEl(t) {
         const check = h('button', { class: 'pl-check', type: 'button', tabindex: '-1' }, h('span', { 'aria-hidden': 'true', text: '✓' }));
         const del = h('button', { class: 'pl-del', type: 'button', tabindex: '-1', 'aria-label': 'Crumple note' }, h('span', { 'aria-hidden': 'true', text: '×' }));
         const text = h('p', { class: 'pl-text' });
-        const paper = h('div', { class: 'pl-paper' }, h('span', { class: 'pl-tape', 'aria-hidden': 'true' }), check, text, h('p', { class: 'pl-note-meta', 'aria-hidden': 'true', hidden: true }), del, h('span', { class: 'pl-curl', 'aria-hidden': 'true' }));
+        const paper = h('div', { class: 'pl-paper' }, h('span', { class: 'pl-tape', 'aria-hidden': 'true' }), check, text, h('p', { class: 'pl-note-meta', 'aria-hidden': 'true', hidden: true }), prioCtl(t.id), del, h('span', { class: 'pl-curl', 'aria-hidden': 'true' }));
         const n = h('div', { class: 'pl-note', role: 'listitem', tabindex: '0', 'aria-describedby': 'pl-note-help', 'data-id': t.id }, h('span', { class: 'pl-note-shadow', 'aria-hidden': 'true' }), paper);
         ro?.observe(n);
         n.style.setProperty('--tilt', `${tilt(t.id)}deg`);
@@ -660,16 +768,17 @@ export default {
         const c = n.querySelector('.pl-check');
         c.setAttribute('aria-pressed', String(t.done));
         c.setAttribute('aria-label', t.done ? 'Mark not done' : 'Check off');
-        // quiet facts under the text: ! priority · scheduled time · due hint
+        // quiet facts under the text: category · scheduled time · due hint (priority has its own button below)
         const b = blocks().find((x) => x.taskId === t.id), bits = [];
         const when = b ? (dayOf(b) === todayKey() ? fmtClock(b.start) : `${DOW[keyDate(dayOf(b)).getDay()]} ${fmtClock(b.start)}`) : null;
         const cat = catOf(t.text);
         if (cat) bits.push(h('span', { class: 'pl-cat', text: cat.id }));
-        if (t.priority) bits.push(h('span', { class: 'pl-pri', text: '!' }));
         if (when) bits.push(h('span', { class: 'pl-when', text: when }));
         if (t.due) bits.push(h('span', { class: 'pl-due', text: t.due }));
         const meta = n.querySelector('.pl-note-meta'); meta.replaceChildren(...bits); meta.hidden = !bits.length;
-        n.setAttribute('aria-label', [t.done ? 'done' : '', t.text, cat ? cat.id : '', t.priority ? 'priority' : '', when ? `scheduled ${when}` : '', t.due ? `due ${t.due}` : ''].filter(Boolean).join(', '));
+        paintPrio(n.querySelector('.pl-prio-wrap'), t);
+        const pr = prioOf(t);
+        n.setAttribute('aria-label', [t.done ? 'done' : '', t.text, cat ? cat.id : '', pr ? PRIO_SAY[pr] : '', when ? `scheduled ${when}` : '', t.due ? `due ${t.due}` : ''].filter(Boolean).join(', '));
         if (!drag || drag.id !== t.id) place(n, t.x, t.y);
       }
 
@@ -878,7 +987,7 @@ export default {
         const text = h('p', { class: 'pl-tag-text' });
         const li = h('li', { class: 'pl-tag', tabindex: '0', 'aria-describedby': 'pl-tag-help', 'data-id': t.id },
           h('span', { class: 'pl-tag-knob', 'aria-hidden': 'true' }), h('span', { class: 'pl-tag-cord', 'aria-hidden': 'true' }),
-          h('div', { class: 'pl-tag-card' }, check, text, del));
+          h('div', { class: 'pl-tag-card' }, check, text, prioCtl(t.id), del));
         li.style.setProperty('--tilt', `${(tilt(t.id) * .35).toFixed(2)}deg`);
         check.addEventListener('click', (e) => { e.stopPropagation(); toggleLife(t.id); });
         del.addEventListener('click', (e) => { e.stopPropagation(); takeDown(t.id); });
@@ -893,10 +1002,12 @@ export default {
         const c = li.querySelector('.pl-check');
         c.setAttribute('aria-pressed', String(!!t.done));
         c.setAttribute('aria-label', t.done ? 'Mark not done' : 'Check off');
-        li.setAttribute('aria-label', [t.done ? 'done' : '', t.text].filter(Boolean).join(', '));
+        paintPrio(li.querySelector('.pl-prio-wrap'), t);
+        const pr = prioOf(t);
+        li.setAttribute('aria-label', [t.done ? 'done' : '', t.text, pr ? PRIO_SAY[pr] : ''].filter(Boolean).join(', '));
       }
       function renderPeg() {
-        const list = S.tasks.filter(isLife).sort((a, b) => a.done - b.done);   // done tags drop to the bottom
+        const list = S.tasks.filter(isLife).sort((a, b) => a.done - b.done || prioRank(a) - prioRank(b));   // done tags drop to the bottom; then high, med, unmarked, low
         const ids = new Set(list.map((t) => t.id));
         for (const [id, li] of tagEls) if (!ids.has(id)) { li.remove(); tagEls.delete(id); }
         const active = document.activeElement;
@@ -979,6 +1090,7 @@ export default {
           tags[clamp(i + step, 0, tags.length - 1)]?.focus();
           return;
         }
+        if (prioKey(e, id, e.currentTarget)) return;
         if (e.key === 'Enter') { e.preventDefault(); editLife(id); }
         else if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); toggleLife(id); }
         else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); takeDown(id); }
@@ -991,6 +1103,7 @@ export default {
         const step = e.shiftKey ? .06 : .015;
         const mv = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
         if (mv) { e.preventDefault(); store.actions.moveTask(id, clamp(t.x + mv[0], 0, 1), clamp(t.y + mv[1], 0, 1)); return; }
+        if (prioKey(e, id, e.currentTarget)) return;
         if (e.key === 'Enter') { e.preventDefault(); startEdit(id); }
         else if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); toggle(id); }
         else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); crumple(id); }
@@ -1057,11 +1170,18 @@ export default {
     const blockTint = (b) => (b.taskId ? taskOf(b.taskId)?.color || 'butter' : b.deadlineId ? tintOf(deadlineOf(b.deadlineId)?.course) : null);
     const isFree = (day, s, e, skip) => !blocksOn(day).some((b) => b.id !== skip && b.start < e && s < b.end);
     // the first free stretch of `dur` minutes from now (today) or the start of the day — blocked time counts as taken
-    function nextFree(dur, from = todayKey(), earliest = DAY_START) {
+    // gap: minutes kept free before and after (round 20: auto-scheduling leaves AUTO_GAP breaks between blocks)
+    function nextFree(dur, from = todayKey(), earliest = DAY_START, gap = 0) {
       for (let i = 0; i < 7; i++) {
         const day = addDays(from, i);
-        let s = day === todayKey() ? Math.ceil(Math.max(earliest, nowMin()) / SNAP) * SNAP : earliest;
-        for (; s + dur <= DAY_END; s += SNAP) if (isFree(day, s, s + dur)) return { day, start: s, end: s + dur };
+        const s0 = day === todayKey() ? Math.ceil(Math.max(earliest, nowMin()) / SNAP) * SNAP : earliest;
+        const cands = new Set();
+        for (let s = s0; s + dur <= DAY_END; s += SNAP) cands.add(s);
+        if (gap) for (const b of blocksOn(day)) {   // exactly one break after a block, or ending exactly one break before it
+          if (b.end + gap >= s0) cands.add(b.end + gap);
+          if (b.start - gap - dur >= s0) cands.add(b.start - gap - dur);
+        }
+        for (const s of [...cands].sort((x, y) => x - y)) if (s + dur <= DAY_END && isFree(day, s - gap, s + dur + gap)) return { day, start: s, end: s + dur };
       }
       return null;
     }
@@ -1070,16 +1190,16 @@ export default {
     function trayItems() {
       const all = blocks(), t = now(), wk = +t + 7 * 864e5;
       const tasks = S.tasks.filter((x) => !x.done && !all.some((b) => b.taskId === x.id))
-        .map((x) => ({ key: `t:${x.id}`, taskId: x.id, label: x.text, tint: x.color || 'butter', est: x.est || 30, meta: x.due || '', priority: !!x.priority, dueAt: x.dueAt ? +new Date(x.dueAt) : null }));
+        .map((x) => ({ key: `t:${x.id}`, taskId: x.id, label: x.text, tint: x.color || 'butter', est: x.est || 30, meta: x.due || '', prio: prioOf(x), dueAt: x.dueAt ? +new Date(x.dueAt) : null }));
       const dls = S.deadlines.map((d) => ({ d, at: new Date(d.due) })).filter(({ d, at }) => at >= t && at <= wk && !all.some((b) => b.deadlineId === d.id && !b.done))
         .sort((a, b) => a.at - b.at)
         .map(({ d, at }) => ({ key: `d:${d.id}`, deadlineId: d.id, label: d.title, tint: tintOf(d.course), est: EST[d.kind] || 60, meta: countdown(at, t).text, course: d.course, dueAt: +at }));
-      return [...tasks.sort((a, b) => b.priority - a.priority), ...dls];
+      return [...tasks.sort((a, b) => prioRank(a) - prioRank(b)), ...dls];
     }
-    // "plan all": anything due within a day first, then ! priority, then soonest due, then the rest (tray order for ties)
+    // "plan all": anything due within a day first, then high, med, unmarked, low priority, then soonest due (tray order for ties)
     function recommendedOrder(items) {
       const t = +now(), due = (it) => (Number.isFinite(it.dueAt) ? it.dueAt : Infinity);
-      const rank = (it) => (due(it) - t <= 864e5 ? 0 : it.priority ? 1 : 2);
+      const rank = (it) => (due(it) - t <= 864e5 ? 0 : 1 + prioRank(it));
       return [...items].sort((a, b) => rank(a) - rank(b) || due(a) - due(b));
     }
     const blockFromItem = (it, day, start) => ({ kind: 'task', label: it.label, day, start, end: Math.min(DAY_END, start + it.est),
@@ -1824,7 +1944,7 @@ export default {
       const api = {
         el, render, dragIn,
         placeNext(item) {   // tray chip click / Enter: the next free stretch from now (or from the shown day)
-          const slot = nextFree(item.est, fixedDay ? shownDay() : todayKey(), AUTO_START);
+          const slot = nextFree(item.est, fixedDay ? shownDay() : todayKey(), AUTO_START, AUTO_GAP);
           if (!slot) { setStatus('no free time this week', null); announce('No free time in the next seven days.'); return null; }
           const b = addBlock(blockFromItem(item, slot.day, slot.start), 'scheduled');
           const n = elFor(b.id); if (n) keepInView(n);
@@ -1838,10 +1958,10 @@ export default {
         placeAll(items) {
           const from = fixedDay ? shownDay() : todayKey(), ids = [], moved = [];
           const old = api.leftovers().map((b) => { const t = b.taskId ? taskOf(b.taskId) : null;
-            return { blockId: b.id, est: b.end - b.start, priority: !!t?.priority, dueAt: t?.dueAt ? +new Date(t.dueAt) : b.deadlineId ? +new Date(deadlineOf(b.deadlineId)?.due) : null }; });
+            return { blockId: b.id, est: b.end - b.start, prio: prioOf(t), dueAt: t?.dueAt ? +new Date(t.dueAt) : b.deadlineId ? +new Date(deadlineOf(b.deadlineId)?.due) : null }; });
           let left = 0;
           for (const it of recommendedOrder([...old, ...items])) {
-            const slot = nextFree(it.est, from, AUTO_START);
+            const slot = nextFree(it.est, from, AUTO_START, AUTO_GAP);
             if (!slot) { left++; continue; }
             if (it.blockId) { const b = blockById(it.blockId); moved.push({ id: it.blockId, from: placement(b) }); store.actions.moveBlock(it.blockId, slot); }
             else ids.push(store.actions.addBlock(blockFromItem(it, slot.day, slot.start)).id);
@@ -2100,9 +2220,9 @@ export default {
           const chip = h('button', { class: 'pl-chip-task', type: 'button', 'data-tint': it.tint, 'aria-describedby': 'pl-tray-help', title: `${it.label} · ${fmtDur(it.est)}` },
             h('span', { class: 'pl-chip-dot', 'aria-hidden': 'true' }),
             h('span', { class: 'pl-chip-l', text: it.label }),
-            it.priority ? h('span', { class: 'pl-pri', text: '!' }) : null,
+            it.prio ? h('span', { class: 'pl-prio-tag', 'data-prio': it.prio, 'aria-hidden': 'true' }, h('span', { class: 'pl-prio-dot' }), PRIO_WORD[it.prio]) : null,
             it.meta ? h('span', { class: 'pl-chip-m', text: it.meta }) : null);
-          chip.setAttribute('aria-label', [it.label, it.priority ? 'priority' : '', it.meta ? `due ${it.meta}` : '', fmtDur(it.est)].filter(Boolean).join(', '));
+          chip.setAttribute('aria-label', [it.label, it.prio ? PRIO_SAY[it.prio] : '', it.meta ? `due ${it.meta}` : '', fmtDur(it.est)].filter(Boolean).join(', '));
           chip.addEventListener('pointerdown', (e) => day.dragIn(e, it, chip, () => placeItem(it, i)));
           chip.addEventListener('click', (e) => { if (e.detail === 0) placeItem(it, i); });   // keyboard (Enter / Space)
           chip.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -2490,6 +2610,12 @@ export default {
     dlg.addEventListener('close', () => { if (full) closeFull(); });
     listen(document, 'fullscreenchange', () => { if (full && !document.fullscreenElement) closeFull(); });
 
+    // round 20: the sync chip sits in the open view's header row (on its own row above, it pushed the desk off the bottom)
+    const dataWrap = eyebrow.querySelector('.pl-data-wrap');
+    function dockChip(sec) {
+      const tools = sec.querySelector('.pl-head .pl-tools'); if (!dataWrap || !tools || dataWrap.parentNode === tools) return;
+      tools.insertBefore(dataWrap, tools.querySelector('.pl-full-btn'));
+    }
     function show(sub, opts) {
       if (!SUBS.includes(sub)) sub = 'today';
       if (sub === current) return;
@@ -2506,6 +2632,7 @@ export default {
         paintFullTabs();
       }
       setOff(v.sec, false);
+      dockChip(v.sec);
       v.shown?.(opts);
       if (S.nav?.station === 'planner') store.actions.setNav('planner', sub, { course: sub === 'schedule' ? views.schedule.course() : null });
     }

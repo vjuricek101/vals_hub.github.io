@@ -79,9 +79,12 @@ export function createLanding({ host, pond, world, store, reducedMotion, getEnte
   canvas.addEventListener('pointercancel', () => { pond.pointer({ x: 0, y: 0, type: 'cancel' }); down = null; });
 
   /* ---- sizing ---- */
+  // The layer's own size, never its on-screen box: a crossing scales the layer (up to 1.16×), and a resize that landed
+  // mid-crossing used to lay the pond out at the scaled size, so the canvas drew small and the tags hung off their floaters.
+  const hostSize = () => ({ w: host.clientWidth, h: host.clientHeight });
   function layout() {
-    const r = host.getBoundingClientRect(); if (!r.width || !r.height) return;
-    pond.resize(r.width, r.height); world.setPondSize(Math.round(r.width), Math.round(r.height));
+    const r = hostSize(); if (!r.w || !r.h) return;
+    pond.resize(r.w, r.h); world.setPondSize(r.w, r.h);
     host.classList.toggle('is-tall', pond.tall);
     pond.setAvoid(null);   // round 4c: no greeting block to keep clear of — the ice says hi
     updateDoors();
@@ -162,8 +165,10 @@ export function createLanding({ host, pond, world, store, reducedMotion, getEnte
   }
 
   /** room → pond. Resolves true when the full-screen pond has taken over. */
+  /** re-measure if the window changed size while the pond was away */
+  function syncSize() { const r = hostSize(), z = pond.size; if (r.w && r.h && (r.w !== z.W || r.h !== z.H)) layout(); }
   async function leave({ mode = getEnter() } = {}) {
-    const my = ++seq; shown = true; stopAnims(); parkFocus();
+    const my = ++seq; shown = true; stopAnims(); syncSize(); parkFocus();
     const op = curOp();
     if (reducedMotion) {
       pond.setMode('landing'); setLayer(true, op);
@@ -206,7 +211,7 @@ export function createLanding({ host, pond, world, store, reducedMotion, getEnte
     stopAnims(); setLayer(true, 1); world.setCovered(true); return true;
   }
 
-  function showInstant() { shown = true; seq++; stopAnims(); pond.setMode('landing'); setLayer(true, 1); world.go('pond', { instant: true }); world.setCovered(true); updateDoors(); }
+  function showInstant() { shown = true; seq++; stopAnims(); syncSize(); pond.setMode('landing'); setLayer(true, 1); world.go('pond', { instant: true }); world.setCovered(true); updateDoors(); }
   function hideInstant() { shown = false; seq++; stopAnims(); setLayer(false); pond.setMode('texture', { long: 1024 }); world.setCovered(false); }
 
   return {

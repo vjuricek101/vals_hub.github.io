@@ -2,81 +2,16 @@
 // Owns: notes.js, notes.css. Content paraphrased from Val's course pages.
 import './notes.css';
 import { store } from '../store.js';
-import SHEETS from './notes-sheets.js'; // round 9: EE 272, PHYS 41, EE 102A formula sheets
+import SHEETS from './notes-sheets.js'; // PHYS 41 and EE 102A formula sheets (the only classes that have one)
 import { linksDocHTML, wireLinksDoc, linksLabel, linksCount } from './notes-links.js';
 import { getSync } from '../sync/index.js';
 import { AUTH_STORAGE_KEY } from '../sync/config.js';
 import { openCoursePage } from '../sync/course-pages.js';
 
 /* ------------------------------------------------------------------ content (sample) */
-// round 11: a class folder holds just two things: the course page and the formula sheet (the sample notes are gone)
+// round 11: a class folder holds the course page, plus the formula sheet only where the class has a real one
 
-const FORMULAS = {
-  cs217: [
-    { tag: 'L1', title: '1. What is a roofline?', chips: 'BANDWIDTH · COMPUTE', rows: [
-      { name: 'Arithmetic intensity', formula: 'AI = FLOPs ÷ bytes<sub>DRAM</sub>', intuition: 'How much math each byte you fetch buys you.', application: 'Classify a kernel before optimizing it.', example: 'Decode GEMM (M = 1) → AI ≈ 1 FLOP/B.' },
-      { name: 'Attainable throughput', formula: 'P = min(P<sub>peak</sub>, BW × AI)', intuition: 'A slanted memory roof meets a flat compute roof.', application: 'Predict the FLOP/s a kernel can actually reach.', example: 'A100: min(312, 1.935 × 50) = 96.8 TF → 31% of peak.' },
-      { name: 'Ridge point', formula: 'AI<sub>ridge</sub> = P<sub>peak</sub> ÷ BW', intuition: 'Machine balance: left of it you are memory-bound.', application: 'Decide whether more FLOPs would help at all.', example: 'A100 FP16: 312 ÷ 1.935 ≈ 161 FLOP/B.' },
-      { name: 'GEMM intensity', formula: 'AI = MNK ÷ (MK + KN + MN)', intuition: 'Reuse grows with all three dims; bytes count each matrix once.', application: 'Place a layer on the roofline (FP16: FLOPs = 2MNK, bytes = 2·(…)).', example: 'M = K = 2048, N = 6144 → AI ≈ 878 > 161, compute-bound.', warn: 'Low precision moves the ridge right, so more layers turn memory-bound.' },
-    ], therefore: 'a kernel reaches peak only right of the ridge; batching (M) is the main lever that moves it there.' },
-    { tag: 'L4', title: '2. Linear quantization', chips: 'INT8 · SCALE · ZERO-POINT', rows: [
-      { name: 'Affine mapping', formula: 'r = S (q − Z)', intuition: 'An integer grid, stretched by S and shifted by Z.', application: 'Dequantize, or reason about rounding error.', example: 'Error ≤ S/2 inside the range; values outside clip.' },
-      { name: 'Scale', formula: 'S = (r<sub>max</sub> − r<sub>min</sub>) ÷ (q<sub>max</sub> − q<sub>min</sub>)', intuition: 'Step size between neighbouring representable values.', application: 'Pick from the calibration range.', example: '−5…10 in INT8: S = 15/255 ≈ 0.0588.' },
-      { name: 'Zero-point', formula: 'Z = round(q<sub>min</sub> − r<sub>min</sub> ÷ S)', intuition: 'Which integer stands for real 0.', application: 'Asymmetric activations (ReLU outputs, softmax).', example: 'round(−128 + 5/0.0588) = −43 ✓' },
-      { name: 'Symmetric', formula: 'Z = 0, S = max|r| ÷ 127', intuition: 'No cross terms: WX ≈ s<sub>W</sub>s<sub>X</sub>·W<sub>int</sub>X<sub>int</sub>.', application: 'Weights.', example: 'W = [0.45, −1.1, 0.82, −0.05] → q = [52, −127, 95, −6].', warn: 'Asymmetric W adds a data-dependent z<sub>W</sub>·X term per output.' },
-      { name: 'Requantize', formula: 'S ≈ K ÷ 2<sup>s</sup>', intuition: 'Multiply and shift instead of divide.', application: 'Rescale INT32 accumulators back to INT8.', example: '79 / 2<sup>6</sup> = 1.234375 for 1.2346 (0.016% off).' },
-    ], therefore: 'symmetric weights, zero-points folded into a precomputed bias, and a wide integer multiply-and-shift.' },
-    { tag: 'L5', title: '3. Systolic arrays & efficiency', chips: 'REUSE · ENERGY · DECODE', rows: [
-      { name: 'Per cycle', formula: 'D² MACs · D reads · D writes', intuition: 'Operands pulse between neighbours, not back to SRAM.', application: 'Size a weight-stationary array.', example: 'D = 256: 65,536 MACs from 256 reads → 256 : 1 reuse.' },
-      { name: 'Utilization', formula: 'U = mapping efficiency × activity', intuition: 'Idle PEs (shape) times stalled PEs (memory).', application: 'Estimate real throughput on a given layer.', example: '4×4 array, 8×2 · 2×8 → only 2 of 4 rows busy → 50%.' },
-      { name: 'Energy', formula: 'E = P × t,  TOPS/W = 1 ÷ (pJ/op)', intuition: 'Finishing faster can save energy even at higher power.', application: 'Compare accelerators on energy per task.', example: '1 TOPS/W ⇔ 1 pJ per op.' },
-      { name: 'Decode latency', formula: 'ITL ≅ (Model + B·KV$) ÷ BW', intuition: 'Every token streams the weights and the cache.', application: 'Tokens/s for LLM inference (per user: 1 ÷ ITL).', example: '2 GB of weights at 2 TB/s → ≈ 1 ms per token.' },
-    ], therefore: 'reuse (D², batching) and fewer bytes per op are what turn peak numbers into delivered work.' },
-  ],
-  ee180: [
-    { tag: 'L5', title: '1. CPU time & Amdahl', chips: 'PERFORMANCE · SPEEDUP', rows: [
-      { name: 'CPU time', formula: 'T = IC × CPI × T<sub>clk</sub> = IC × CPI ÷ f', intuition: 'Three levers; only their product is time.', application: 'Compare two designs running the same program.', example: 'A: 10 ns × 2.0 = 20 ns/instr; B: 20 ns × 1.2 = 24 → A is 1.2× faster.' },
-      { name: 'Average CPI', formula: 'CPI = Σ CPI<sub>i</sub> · C<sub>i</sub> ÷ IC', intuition: 'Weighted average over instruction classes.', application: 'Turn an instruction mix into cycles.', example: 'Counts (2,1,2), CPIs 1/2/3 → 10 cycles ÷ 5 = 2.0.', warn: 'MIPS can rise while run time gets longer — never rank by MIPS.' },
-      { name: 'Amdahl’s law', formula: 'S = 1 ÷ ((1 − f) + f ÷ s)', intuition: 'Only the improved fraction shrinks.', application: 'Is speeding up this part worth it?', example: 'f = 0.8, s = 16 → 1 ÷ (0.2 + 0.05) = 4×.' },
-      { name: 'Ceiling', formula: 'S<sub>max</sub> = 1 ÷ (1 − f)', intuition: 'The untouched part caps everything.', application: 'Bound any optimization before starting.', example: 'f = 0.8 → 5× at most; no finite s reaches it.' },
-      { name: 'Dynamic power', formula: 'P ≈ ½ · C · V² · f', intuition: 'V² is why voltage scaling mattered so much.', application: 'Explain the power wall and the move to multicore.', example: 'Halve V at the same f → ¼ the dynamic power.' },
-    ], therefore: 'spend effort where the time goes — IC, CPI and clock trade off, and only their product predicts time.' },
-    { tag: 'L8', title: '2. Pipelining & hazards', chips: 'THROUGHPUT · HAZARDS', rows: [
-      { name: 'Cycles for n instr', formula: 'cycles = k + n − 1', intuition: 'Fill the pipe once, then one finishes per cycle.', application: 'Pipelined run time for a short sequence.', example: '3 × lw, k = 5: 7 cycles × 10 ns = 70 ns (vs 120 ns).' },
-      { name: 'Clock period', formula: 'T<sub>clk</sub> = max(stage) + t<sub>reg</sub>', intuition: 'The slowest stage sets the beat.', application: 'Balance stages.', example: '10/5/10/10/5 ns → 10 ns (ideal 40/5 = 8).' },
-      { name: 'Speedup', formula: 'S → T<sub>single</sub> ÷ T<sub>clk,pipe</sub> ≤ k', intuition: 'Throughput improves; latency doesn’t.', application: 'Long instruction streams.', example: '1003 instr: 40,120 ÷ 10,070 ns ≈ 3.98×.', warn: 'Each instruction’s latency gets longer: 40 → 50 ns.' },
-      { name: 'Forwarding', formula: 'EX/MEM @ 1 · MEM/WB @ 2', intuition: 'Grab the result before write-back.', application: 'ALU-to-ALU dependencies.', example: 'Check RegWrite = 1 and rd ≠ $0; newest value wins.' },
-      { name: 'Load-use stall', formula: 'ID/EX.MemRead ∧ ID/EX.rt ∈ {IF/ID.rs, IF/ID.rt}', intuition: 'Load data exists only after MEM.', application: 'Hazard unit inserts one bubble.', example: 'lw $2 … then and $4,$2,$5 → 1 stall, then forward.' },
-    ], therefore: 'ideal speedup equals the stage count; imbalance, register overhead and hazards eat into it.' },
-    { tag: 'L11', title: '3. Caches & AMAT', chips: 'LOCALITY · MISS PENALTY', rows: [
-      { name: 'Address split', formula: 'offset = log₂B,  index = log₂(C ÷ (B·A)),  tag = rest', intuition: 'Block size, then set count, then whatever is left.', application: 'Find where an address lives.', example: '64 KB, 16 B blocks, direct-mapped → 16 | 12 | 4.' },
-      { name: 'AMAT', formula: 'AMAT = H + m × P', intuition: 'Average cost of one access.', application: 'Compare cache designs.', example: '1 + 0.05 × 20 = 2 cycles.', warn: 'A slower hit can stretch the clock — AMAT alone can mislead.' },
-      { name: 'Two-level', formula: 'H₁ + m₁ (H₂ + m₂ · P<sub>mem</sub>)', intuition: 'L2 only shortens L1’s miss penalty.', application: 'Keep L1 small and fast, L2 big.', example: '1 + 0.05 (10 + 0.2 × 100) = 2.5 cycles.' },
-      { name: 'CPI with misses', formula: 'CPI = CPI<sub>base</sub> + Σ refs/instr × m × P', intuition: 'Memory stalls add straight onto CPI.', application: 'Cost of misses in run time.', example: '4 + 1 × 0.05 × 12 + 0.33 × 0.10 × 12 ≈ 5.0.' },
-    ], therefore: 'a lower base CPI or a faster clock makes the same misses cost more.' },
-  ],
-  ee292a: [
-    { tag: 'LAB2', title: '1. Slack & the clock', chips: 'TIMING · SLACK', rows: [
-      { name: 'Slack', formula: 'slack = t<sub>required</sub> − t<sub>arrival</sub>', intuition: 'How early the signal shows up.', application: 'Read timing.rpt.', example: '25 − 22 = +3 ns.' },
-      { name: 'Setup slack', formula: 'T<sub>clk</sub> − (t<sub>clk→q</sub> + t<sub>comb</sub> + t<sub>setup</sub>)', intuition: 'Launch, travel, land before the next edge.', application: 'Hand-check one flop-to-flop path.', example: '25 − (0.4 + 22.1 + 0.5) = +2.0 ns.' },
-      { name: 'Meets timing', formula: 'worst slack ≥ 0', intuition: 'The slowest path decides for the whole chip.', application: 'Find the minimum legal period.', example: 'Sweep 20–50 ns, keep the smallest T with WNS ≥ 0.', warn: 'Negative slack = a flop can capture the wrong value. A functional bug.' },
-      { name: 'Frequency', formula: 'f = 1 ÷ T', intuition: 'Period and frequency are the same knob.', application: 'Report clock speed.', example: '25 ns → 40 MHz.' },
-    ], therefore: 'the fastest legal clock is the smallest period at which the worst path still has slack ≥ 0.' },
-    { tag: 'LAB2', title: '2. Clock tree & skew', chips: 'CTS · SKEW · POWER', rows: [
-      { name: 'Skew', formula: 'skew = t<sub>clk,capture</sub> − t<sub>clk,launch</sub>', intuition: 'A late capture edge gives the data extra time.', application: 'Why CTS changes slack.', example: 'Before CTS 0 / 20 / 50 ps → after 30 / 32 / 31 ps.' },
-      { name: 'Slack with skew', formula: '(T + t<sub>capture</sub>) − (t<sub>launch</sub> + d)', intuition: 'Shift each edge by when it really arrives.', application: 'Re-check a path after CTS.', example: '(25 + 0.05) − (0 + 24.0) = +1.05 ns.' },
-      { name: 'Dynamic power', formula: 'P ≈ α · C · V² · f', intuition: 'Faster clock → more switching per second.', application: 'Area/power vs period plot.', example: 'Halve T with the same cells → ≈ 2× power.', warn: 'Near the limit area climbs too: tools upsize cells and add buffers.' },
-    ], therefore: 'CTS makes the reports realistic but adds area and power, and it can shift the minimum period.' },
-    { tag: 'LAB4', title: '3. Hitting the PPA target', chips: 'POWER × AREA', rows: [
-      { name: 'Score', formula: 'minimize P × A', intuition: 'Power and area both count, equally.', application: 'Rank Lab 4 configurations.', example: 'Report ≥ 3 configs with T, slack, P, A, P×A.' },
-      { name: 'Window', formula: '0 ns < worst slack < 1 ns', intuition: 'Slack above 1 ns means the clock is too loose.', application: 'Tune T until slack lands inside.', example: 'Slack 1.4 ns → shorten T by ~0.5 ns and rerun.' },
-      { name: 'Effort knobs', formula: 'SYN_{GENERIC, MAP, OPT}_EFFORT ∈ {low, medium, high}', intuition: 'Opt effort usually moves slack the most.', application: 'Buy timing without bloating area.', example: 'Lab 3: T = 25 ns, CTS on, one knob at a time.' },
-      { name: 'Rerun loop', formula: 'design_knobs.tcl → Genus → Innovus → .rpt', intuition: 'Architecture is fixed after Stratus.', application: 'Every experiment.', example: 'Never rerun Stratus for a knob change.' },
-    ], therefore: 'pick the effort settings with the best timing per area first, then tune the clock into the 0–1 ns window.' },
-  ],
-};
-
-store.state.formulas = { ...FORMULAS, ...SHEETS, ...(store.state.formulas || {}) };
+store.state.formulas = { ...SHEETS, ...(store.state.formulas || {}) };   // only classes with a real formula sheet (EE 102A, PHYS 41)
 
 /* ------------------------------------------------------------------ helpers */
 const TONES = ['lavender', 'sage', 'blush', 'sky'];

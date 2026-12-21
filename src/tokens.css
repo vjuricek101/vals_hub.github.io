@@ -59,6 +59,8 @@
   --oak-light: #ece2ce; --oak-dark: #d6c3a3; --oak-grain: #785532;
   --wcork-light: #f7f3ec; --wcork-dark: #ebe4d8; --wcork-fleck: #8c6e50;
   --brass-light: #f1dba6; --brass: #c9a35f; --brass-dark: #9c7638; --brass-hi: #fff4d6; --tag-paper: #fffdf8;
+  /* round 20: priority — HIGH red, MED yellow, LOW green (always with the word) */
+  --prio-high: #b8402f; --prio-med: #e2b33a; --prio-med-ink: #3d2c05; --prio-low: #3f7a30;
   /* planner paper and ink */
   --planner-ink-2: #5a4a3f; --planner-cream-2: #e6d3b6; --paper-warm: #fbf2df; --paper-card: #fff8ea;
   --paper-pick: #fffaf0; --pad-paper: #fdf8ee; --pad-ink: #1f1a16; --pad-heading: #5d4f43; --pad-caret: #c98a1a;

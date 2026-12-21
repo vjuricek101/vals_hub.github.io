@@ -1165,3 +1165,48 @@
   .pl-tag-text, .pl-tag-edit { font-size: 20px; }
 }
 .pl-full .pl-today .pl-board { height: calc(100dvh - 222px); }
+
+/* =====================================================================
+   ROUND 20 — priority pills (HIGH · MED · LOW), the life heading in the pad, the sync chip in the header row
+   ===================================================================== */
+.pl-eyebrow:empty { display: none; }
+.pl-head { position: relative; z-index: 5; }   /* the sync popover opens over the desk below */
+.pl-head .pl-data-wrap { margin-left: 0; }
+
+/* the pill on a post-it / tag: the word + a dot; unset = a quiet flag */
+.pl-prio-wrap { position: relative; display: flex; margin-top: 6px; }
+.pl-tag .pl-prio-wrap { margin-top: 4px; }
+.pl-prio, .pl-prio-opt, .pl-prio-tag {
+  --p: var(--prio-med); --pi: var(--prio-med-ink);
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px 0 7px; border-radius: 999px;
+  font: 800 13px/1 var(--font-ui); letter-spacing: .04em; white-space: nowrap;
+}
+.pl-prio-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .85; }
+.pl [data-prio="high"] { --p: var(--prio-high); --pi: var(--white); }
+.pl [data-prio="med"] { --p: var(--prio-med); --pi: var(--prio-med-ink); }
+.pl [data-prio="low"] { --p: var(--prio-low); --pi: var(--white); }
+.pl-prio { position: relative; border: 0; cursor: pointer; background: var(--p); color: var(--pi) !important; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--white) 25%, transparent), 0 1px 2px color-mix(in srgb, var(--shade) 30%, transparent); transition: transform var(--dur-base) var(--spring); }
+.pl-prio:hover { transform: scale(1.06); }
+.pl-prio[data-prio="none"] { width: 30px; padding: 0; justify-content: center; background: transparent; color: color-mix(in srgb, var(--umber) 55%, transparent) !important; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--umber) 28%, transparent); opacity: .7; }
+.pl-note:hover .pl-prio[data-prio="none"], .pl-note:focus-within .pl-prio[data-prio="none"], .pl-tag:hover .pl-prio[data-prio="none"], .pl-tag:focus-within .pl-prio[data-prio="none"] { opacity: 1; }
+.pl-prio::before { content: ""; position: absolute; inset: -10px -6px; border-radius: 999px; }   /* 44 px to tap */
+
+/* the three pills that open from it */
+.pl-prio-pop {
+  position: absolute; left: -4px; top: calc(100% + 6px); z-index: 8; display: flex; gap: 6px; padding: 6px; border-radius: 999px;
+  background: var(--tag-paper); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brass) 45%, transparent), 0 10px 22px color-mix(in srgb, var(--shade-deep) 35%, transparent);
+  animation: plPrioIn var(--dur-base) var(--spring) both;
+}
+@keyframes plPrioIn { from { transform: translateY(-4px) scale(.94); opacity: 0; } }
+.pl-prio-opt { position: relative; height: 32px; padding: 0 11px 0 9px; border: 0; cursor: pointer; background: var(--p); color: var(--pi) !important; opacity: .78; transition: opacity var(--dur-fast), transform var(--dur-base) var(--spring); }
+.pl-prio-opt:hover, .pl-prio-opt:focus-visible { opacity: 1; transform: translateY(-1px); }
+.pl-prio-opt[aria-checked="true"] { opacity: 1; box-shadow: 0 0 0 2px var(--tag-paper), 0 0 0 4px var(--p); }
+.pl-prio-opt::before { content: ""; position: absolute; inset: -6px -3px; }
+.pl-note.is-picking, .pl-tag.is-picking { z-index: 45; }
+
+/* tray chips show it too (not a button there) */
+.pl-prio-tag { flex: none; height: 20px; padding: 0 6px 0 5px; background: var(--p); color: var(--pi); }
+.pl-prio-tag .pl-prio-dot { width: 6px; height: 6px; }
+
+/* the pad's life heading: large and bold */
+.pl-ln.is-life { margin-top: 10px; font-size: 21px; font-weight: 800; line-height: 1.35; letter-spacing: -.01em; color: var(--pad-ink); }

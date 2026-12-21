@@ -383,3 +383,37 @@ the cork of school notes. From five mockups Val picked **B, a pegboard beside th
   words or Enter to edit (the pad line follows), × or Delete to take down with undo, arrow keys move between tags.
 - Data: a task carries `board: 'life'`; anything else is the cork. Life to-dos still show in the schedule's to-do tray
   and on the room's easel.
+
+## Round 20: priority tags, 20-minute breaks, a fitted Today header (2026-12-21)
+
+Val: "after the bullet generates let me tag it as HIGH, MED, LOW in red, yellow, green with a button … very easy to
+navigate. The higher priority tasks should appear as the sticky notes near the top. When default adding tasks to
+calendar, give 20 minute breaks between them."
+- **The button:** every sticky note and life tag carries a small pill. Unset it is a hollow flag; set it is a filled
+  pill with a dot and the word (HIGH red, MED yellow, LOW green), so colour is never the only cue. Click it (or press P)
+  for three pills: click one to set it, click the set one again to clear it. Keys on a focused note or tag: 1, 2, 3 for
+  high, medium, low and 0 for none. In the picker, arrows move, Enter picks, Escape closes. New tokens `--prio-high`,
+  `--prio-med`, `--prio-med-ink`, `--prio-low`. A `!` in a pad line still means high.
+- **Near the top:** setting a priority moves a cork note into its band (high the top row, medium the second, low the
+  lower two), and layout places higher priorities first. Pegboard tags sort by priority under the not-done ones. The
+  schedule tray and "plan all" also go high, medium, unmarked, low (anything due within a day still comes first).
+- **Breaks:** "plan next" and "plan all" leave exactly 20 minutes between an auto-placed block and its neighbours.
+  Dragging a block by hand is unchanged.
+- **Header:** the sync chip moved into the page header beside the full-screen button, so the whole desk fits the window.
+- **Life heading by default:** the pad always ends with a large bold `life` heading (a bare `life` line counts), so
+  life to-dos have a place to go without typing the heading first. The caret lands above it.
+
+## Round 20b: pond tags back on their floaters (2026-12-21)
+
+Val: "the tags at the pond i fly out to are misaligned." The landing measured itself with `getBoundingClientRect`, which
+includes the crossing's scale (the pond layer grows to 1.16× as it ripples away). A resize that landed mid-crossing
+laid the pond out about 17% too big, so the canvas drew everything small toward the top-left while the tags hung
+where the floaters should have been. It now measures the layer's own size (`clientWidth` / `clientHeight`) and
+re-checks the size each time the pond comes back, so a window resized while in the room is picked up too.
+
+## Round 20c: formula sheets only where Val has one (2026-12-21)
+
+Val: "remove the formula sheet tabs you added. I only want it for pages that actually have the formula sheets (eg ee102a)."
+Only EE 102A and PHYS 41 have formula sheets in the classes folder, so only those two folders show the sheet (the
+"formula sheet" switch, the folder's second file, the label). The drafted sheets for CS 217, EE 180, EE 292A and
+EE 272 are gone. Sheets are never saved to the browser, so nothing old can bring them back.
