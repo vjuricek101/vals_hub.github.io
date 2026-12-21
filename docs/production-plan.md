@@ -78,7 +78,7 @@ The prototype is kept as the local tag `prototype-final` (pushed only with Val's
 
 ### 7. Tests, CI, deploy
 - [ ] Playwright smoke and visual tests at three sizes (routes, planner keys, type-to-write, folder switch, deadline states, no console errors).
-- [ ] Actions: lint, test, build, deploy to Pages via the Actions source, broken-link check. Needs Val: switch Pages to "GitHub Actions" in the repo settings.
+- [ ] Actions: lint, test, build, deploy to Pages via the Actions source (in `.github/workflows/deploy.yml`; Val switched Pages to "GitHub Actions" on 2026-12-20). Still to add: broken-link check.
 - [ ] Lighthouse: Accessibility 100, Best Practices ≥ 95, Performance ≥ 85 on desktop. Safari, Chrome, Firefox, iOS Safari.
 
 ### 8. Launch
@@ -90,8 +90,11 @@ The prototype is kept as the local tag `prototype-final` (pushed only with Val's
 and after Val switches Pages to the "GitHub Actions" source. Merging earlier would publish made-up deadlines, or a blank
 site, because Pages still serves the raw branch root.
 
+The gate is met as of 2026-12-20: workstreams 2 and 3 are in, and Pages uses the Actions source. Each push to `main`
+now runs the colour check and the store tests, then builds and deploys.
+
 ## Needs Val along the way
 - Approve each commit and push.
-- Workstream 2: ~~create the Supabase project and sign in once~~ (done). ~~Turn off new sign-ups~~ (done). Re-run `supabase/schema.sql` for the class links slice.
-- Workstream 7: switch GitHub Pages to the Actions source.
+- Workstream 2: ~~create the Supabase project and sign in once~~ (done). ~~Turn off new sign-ups~~ (done). ~~Re-run `supabase/schema.sql` for the class links slice~~ (done).
+- Workstream 7: ~~switch GitHub Pages to the Actions source~~ (done).
 - Sign-off on each page in the browser.
