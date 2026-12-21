@@ -10,6 +10,15 @@ import { sanitizeHtml } from '../sanitize.js';
 const NOTE_COLORS = ['butter', 'rose', 'sage', 'sky', 'lilac'];
 const DAY_START = 7 * 60, DAY_END = 24 * 60, SNAP = 15;
 const TINT = { lavender: 'lilac', sky: 'sky', mint: 'sage' }; // course tint → palette slot
+// categories by keyword (whole words, any case): each has its own note colour and a small word on the post-it.
+// First match wins, so "work on pset" is hw, not work.
+const CATS = [
+  { id: 'hw', color: 'rose', re: /\b(hw\d*|psets?\d*|homework|problem\s*sets?)\b/i },
+  { id: 'study', color: 'lilac', re: /\b(study|studying|review|exams?|midterms?|quiz(zes)?)\b/i },
+  { id: 'move', color: 'sage', re: /\b(gym|skate|skating|workout|climb|climbing|swim|swimming|yoga)\b/i },
+  { id: 'work', color: 'sky', re: /\b(work|shift|meeting)\b/i },
+];
+const catOf = (text) => CATS.find((c) => c.re.test(text || '')) || null;
 const SUBS = ['scratchpad', 'today', 'schedule', 'calendar'];   // tab order (main.js NAV matches; ← → step through)
 
 // ---------- tiny helpers ----------
@@ -370,16 +379,20 @@ export default {
           t = t.replace(/\s+/g, ' ').trim();
           if (!t || t.length > 120) return null;
           const cid = COURSE_RES.find(([, re]) => re.test(orig))?.[0] || null;
-          return { text: t, course: cid, color: cid ? TINT[course(cid)?.tint] || 'butter' : 'butter', priority, due: due?.label || null, dueAt: due?.at || null };
+          const cat = catOf(orig);   // category beats class colour; a class colour beats the mixed default
+          return { text: t, course: cid, cat: cat?.id || null, color: cat ? cat.color : cid ? TINT[course(cid)?.tint] || 'butter' : 'butter', priority, due: due?.label || null, dueAt: due?.at || null };
         }
-        const sigOf = (p) => JSON.stringify([p.text, p.color, p.due, p.priority, p.course]);
+        const sigOf = (p) => JSON.stringify([p.text, p.color, p.due, p.priority, p.course, p.cat]);
         const fields = (p) => ({ text: p.text, color: p.color, course: p.course, due: p.due, dueAt: p.dueAt, priority: p.priority });
-        // only what the line's tokens changed since the last sync: [text, color, due, priority, course]
+        // only what the line's tokens changed since the last sync: [text, color, due, priority, course, cat]
         function diffPatch(oldSig, p) {
           let o; try { o = JSON.parse(oldSig); } catch { return fields(p); }
           const patch = {};
           if (p.text !== o[0]) patch.text = p.text;
           if (p.course !== o[4]) { patch.course = p.course; patch.color = p.color; }   // a new course code recolours; else the board's colour stays
+          // a new category recolours too (an older sig has no slot 5: notes that already name a category take its colour once)
+          const oc = o.length > 5 ? o[5] : undefined;
+          if (p.cat !== (oc ?? null) && (p.cat || oc)) patch.color = p.cat || p.course ? p.color : nextColor();
           if (p.due !== o[2]) { patch.due = p.due; patch.dueAt = p.dueAt; }
           if (p.priority !== o[3]) patch.priority = p.priority;
           return patch;
@@ -434,8 +447,8 @@ export default {
             const sig = sigOf(p);
             if (!t) {
               const spot = freeSpot(spots); spots.push(spot);
-              const color = p.course ? p.color : nextColor(add.map((a) => a.color));
-              add.push({ ...fields(p), color, ...spot, line: lid, done: kind === 'check' && done }); m.sig = sig; m.tt = p.text; return;
+              // no category or class colour: picked once the whole batch (and what it removes) is known, below
+              add.push({ ...fields(p), color: p.cat || p.course ? p.color : null, ...spot, line: lid, done: kind === 'check' && done }); m.sig = sig; m.tt = p.text; return;
             }
             if (m.sig === undefined) { m.sig = sig; m.tt = t.text; return; }   // a sample/linked note: adopt as is
             if (sig !== m.sig) {
@@ -449,6 +462,10 @@ export default {
             }
           });
           for (const t of S.tasks) if (t.line && !liveIds.has(t.line)) { remove.push(t.id); rec.removed.push({ ...t }); }   // its line was deleted
+          if (add.some((a) => !a.color)) {
+            const gone = new Set(remove), handed = add.filter((a) => a.color).map((a) => a.color);
+            for (const a of add) if (!a.color) { a.color = nextColor(handed, gone); handed.push(a.color); }
+          }
           if (!add.length && !update.length && !remove.length) { saveNow(); return; }
           const added = store.actions.applyTaskOps({ add, update, remove });
           for (const t of added) { metaOf(t.line).task = t.id; rec.added.push({ id: t.id, lid: t.line }); if (!reduced()) els.get(t.id)?.classList.add('is-new'); }
@@ -573,10 +590,11 @@ export default {
       document.fonts?.ready?.then(() => relayout());
 
       // a new post-it with no class colour: whichever note colour the open board uses least (ties go in palette order),
-      // so a batch from the today list comes out mixed rather than all butter. extra: colours handed out in this batch
-      function nextColor(extra = []) {
+      // so a batch from the today list comes out mixed rather than all butter. extra: colours handed out in this batch;
+      // gone: ids leaving in the same batch (a list re-made at once would otherwise count its own old notes)
+      function nextColor(extra = [], gone = null) {
         const n = Object.fromEntries(NOTE_COLORS.map((c) => [c, 0]));
-        for (const t of S.tasks) if (!t.done && t.color in n) n[t.color]++;
+        for (const t of S.tasks) if (!t.done && t.color in n && !gone?.has(t.id)) n[t.color]++;
         for (const c of extra) if (c in n) n[c]++;
         return NOTE_COLORS.reduce((best, c) => (n[c] < n[best] ? c : best), NOTE_COLORS[0]);
       }
@@ -617,11 +635,13 @@ export default {
         // quiet facts under the text: ! priority · scheduled time · due hint
         const b = blocks().find((x) => x.taskId === t.id), bits = [];
         const when = b ? (dayOf(b) === todayKey() ? fmtClock(b.start) : `${DOW[keyDate(dayOf(b)).getDay()]} ${fmtClock(b.start)}`) : null;
+        const cat = catOf(t.text);
+        if (cat) bits.push(h('span', { class: 'pl-cat', text: cat.id }));
         if (t.priority) bits.push(h('span', { class: 'pl-pri', text: '!' }));
         if (when) bits.push(h('span', { class: 'pl-when', text: when }));
         if (t.due) bits.push(h('span', { class: 'pl-due', text: t.due }));
         const meta = n.querySelector('.pl-note-meta'); meta.replaceChildren(...bits); meta.hidden = !bits.length;
-        n.setAttribute('aria-label', [t.done ? 'done' : '', t.text, t.priority ? 'priority' : '', when ? `scheduled ${when}` : '', t.due ? `due ${t.due}` : ''].filter(Boolean).join(', '));
+        n.setAttribute('aria-label', [t.done ? 'done' : '', t.text, cat ? cat.id : '', t.priority ? 'priority' : '', when ? `scheduled ${when}` : '', t.due ? `due ${t.due}` : ''].filter(Boolean).join(', '));
         if (!drag || drag.id !== t.id) place(n, t.x, t.y);
       }
 
@@ -660,7 +680,7 @@ export default {
           NOTE_COLORS.map((c) => {
             const b = h('button', { class: 'pl-swatch', type: 'button', role: 'radio', 'data-c': c, 'aria-label': c, 'aria-checked': String(c === color) });
             b.addEventListener('pointerdown', (e) => e.preventDefault()); // keep textarea focus
-            b.addEventListener('click', () => { n.dataset.color = c; editing.color = c; sw.querySelectorAll('.pl-swatch').forEach((s) => s.setAttribute('aria-checked', String(s.dataset.c === c))); ta.focus(); });
+            b.addEventListener('click', () => { n.dataset.color = c; editing.color = c; editing.picked = true; sw.querySelectorAll('.pl-swatch').forEach((s) => s.setAttribute('aria-checked', String(s.dataset.c === c))); ta.focus(); });
             return b;
           }));
         const text0 = n.querySelector('.pl-text');
@@ -715,7 +735,7 @@ export default {
         if (ed.draft) {
           ed.el.remove();
           if (save && text) {
-            const t = store.actions.addTask(text, { x: ed.x, y: ed.y, color: ed.color });
+            const t = store.actions.addTask(text, { x: ed.x, y: ed.y, color: (!ed.picked && catOf(text)?.color) || ed.color });
             const n = els.get(t.id);
             if (n) {
               n.classList.add('is-new'); n.focus({ preventScroll: true });

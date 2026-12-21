@@ -321,11 +321,13 @@ export default {
     let suppressClick = false;
     let arrowBack = false;   // the next shelf render came from ← (see render)
     const isSpace = (e) => e.key === ' ' && !e.repeat && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
-    // Space expands the course page while it's the open file and focus is on the page, not on a control (Space presses those)
-    const SPACE_OK = 'body, html, .panel, .panel-body, .nt-head__title';
+    // Space expands the course page whenever it's the open file, wherever focus is, except while typing (Enter still
+    // presses buttons). Also used inside the page's own frame.
+    const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], video, audio';
+    const typing = (t) => !!t?.closest?.(TYPING) || !!t?.isContentEditable;
     const onSpace = (e) => {
       if (!isSpace(e) || sub !== 'notes' || !ui.course || docFor(ui.course) !== 'page' || !root.getClientRects().length) return;
-      if (!e.target?.matches?.(SPACE_OK)) return;
+      if (typing(e.target) || document.querySelector('dialog[open]')) return;
       const dlg = stage.querySelector('.nt-cp');
       if (!dlg || dlg.open || dlg.dataset.missing) return;
       e.preventDefault();
@@ -515,7 +517,7 @@ export default {
       const onFrameKey = (e) => {
         if (e.key === 'Escape' && dlg.open) { e.preventDefault(); close(); return; }
         // Space on the page itself (not a button, link, field or video inside it) expands it, as it does outside the frame
-        if (isSpace(e) && !dlg.open && /^(BODY|HTML)$/.test(e.target?.tagName || '')) { e.preventDefault(); dlg._expand?.(); }
+        if (isSpace(e) && !dlg.open && !typing(e.target)) { e.preventDefault(); dlg._expand?.(); }
       };
 
       dlg._expand = () => {

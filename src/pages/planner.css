@@ -741,6 +741,7 @@
 /* facts on a post-it: ! · scheduled time · due */
 .pl-note-meta { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; font: 700 11.5px/1.5 var(--font-ui); color: color-mix(in srgb, var(--umber) 78%, transparent); }
 .pl-note-meta > span { padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--umber) 9%, transparent); }
+.pl-note-meta .pl-cat { font-style: italic; font-weight: 600; }
 .pl-note-meta .pl-pri { color: var(--tint-rose); background: color-mix(in srgb, var(--tint-rose) 12%, transparent); }
 
 /* ---------- time grid: blocked time, scheduled to-dos, tools, picker, slot cursor ---------- */
