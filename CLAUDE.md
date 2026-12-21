@@ -19,6 +19,7 @@ Status: **in production work**. The plan and its progress live in `docs/producti
 - `npm run build` → `dist/` (base `/vals_hub.github.io/`), `npm run preview` → http://localhost:4173/vals_hub.github.io/.
 - `npm run sync` copies Val's course pages from `../../classes/` into `content/` (gitignored, dev server only).
 - Debug switches: `?rt=1` path tracing, `?reduced` reduced-motion path, `?fresh` resets planner data.
+- Store tests: `npm run test:unit`. Planner sync setup (Supabase): `docs/sync-setup.md`.
 
 ## Layout
 

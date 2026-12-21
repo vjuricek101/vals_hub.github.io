@@ -8,7 +8,9 @@ import { createWorld, prefersReducedMotion } from './world.js';
 import { createPond } from './pond.js';
 import { createLanding } from './landing.js';
 import hubPage from './pages/hub.js';
+import { bootSync } from './sync/index.js';
 
+bootSync();   // signed-in browsers start syncing now; everyone else never loads the sync client
 const reducedMotion = prefersReducedMotion();
 if (reducedMotion) document.documentElement.classList.add('reduced-motion');
 const params = new URLSearchParams(location.search);

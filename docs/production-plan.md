@@ -40,10 +40,13 @@ The prototype is kept as the local tag `prototype-final` (pushed only with Val's
 - [x] Check: every route renders at the three sizes, no console errors, `npm run build && npm run preview` matches dev.
 
 ### 2. Data, privacy, empty states, sync
-- [ ] Store: drop the sample tasks, deadlines, blocks and pad. The real clock replaces the pinned sample day. First-run empty states ("add your first deadline").
-- [ ] Versioned keys (`hub.v1.*`), a migration from the round-5 keys, JSON export/import in the planner.
-- [ ] Hub deadline states: none, under an hour, overdue, later today, very long titles. A one-second tick while the tab is visible, through the shared loop.
-- [ ] Sync: `src/sync/` adapter behind the same store API (sign in, pull, push with debounce, last-write-wins per slice by `updated_at`, offline queue). SQL schema and RLS policies in `supabase/schema.sql`. Needs Val: create the Supabase project and paste its URL and publishable key into `.env.local` and the Actions variables.
+- [x] Store: drop the sample tasks, deadlines, blocks and pad. The real clock replaces the pinned sample day. First-run empty states ("add your first deadline").
+- [x] Versioned keys (`hub.v1.*`), a migration from the round-5 keys, JSON export/import in the planner.
+- [x] Hub deadline states: none, under an hour, overdue, later today, very long titles. A one-second tick while the tab is visible, through the shared loop.
+- [x] Sync: `src/sync/` adapter behind the same store API (email-code sign-in, pull, push with debounce, server-stamped versions with a stale-write check, merge by id on conflict, realtime, offline handling). SQL schema and RLS policies in `supabase/schema.sql`. The public URL and publishable key live in `src/sync/config.js`, so there's no env setup.
+- [x] Supabase set up by Val (2026-12-20). Verified end to end between two browsers: upload, live updates (~4 s), first sign-in merge, same-moment edits on both (both kept), deletes, scratch notes. Anonymous reads and writes are refused.
+- [ ] Needs Val: turn off new sign-ups (Authentication → Sign In / Providers).
+- [x] Deadlines are real data: add from the calendar's "hard deadlines" card (the class is picked from the title), remove from a selected deadline.
 
 ### 3. Content pipeline
 - [ ] `sync-courses.sh` writes to `content/` and runs as `npm run sync` (manual, by design: the pages stay local).
@@ -87,6 +90,6 @@ site, because Pages still serves the raw branch root.
 
 ## Needs Val along the way
 - Approve each commit and push.
-- Workstream 2: create the Supabase project and sign in once.
+- Workstream 2: ~~create the Supabase project and sign in once~~ (done). Turn off new sign-ups.
 - Workstream 7: switch GitHub Pages to the Actions source.
 - Sign-off on each page in the browser.

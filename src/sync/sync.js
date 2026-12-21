@@ -1,0 +1,193 @@
+// Planner sync: mirrors the store's planner slices to Supabase (table public.planner_slices, supabase/schema.sql).
+//
+// Offline-first. This browser's copy is what the planner reads and writes; sync moves whole slices around.
+// Two bookkeeping maps per slice, saved in localStorage (hub.v1.sync):
+//   base[k]   = the server version (its own updated_at) this browser last agreed with. Server clock only.
+//   synced[k] = this browser's edit stamp at that moment. Local clock only.
+// So "changed here since we agreed" is updated[k] > synced[k] (one clock), and "changed there" is a different server
+// version (the other clock). Device clocks never get compared with each other.
+//   push: changed slices go up with base_at = base[k]. The server accepts only if that is still its current version.
+//         A rejected write means both sides changed: merge item by item (merge.js), then try again.
+//   pull: a server version we haven't seen is applied when nothing changed here, merged when both changed.
+//   first sign-in on a device: anything already here is merged into the account, never replacing it.
+//   another account signs in on this device: the previous person's planner is cleared from it first.
+// Sign-in: an emailed 6-digit code (typed here), or the email's link (PKCE: ?code=… on return, no hash involved).
+import { createClient } from '@supabase/supabase-js';
+import { store, persistence, SLICES } from '../store.js';
+import { mergeSlice } from './merge.js';
+import { SUPABASE_URL, SUPABASE_KEY, AUTH_STORAGE_KEY } from './config.js';
+
+const TABLE = 'planner_slices';
+const META_KEY = 'hub.v1.sync';
+const PUSH_DELAY = 1200;
+const OFFLINE_NOTE = 'changes are saved here and will sync when you’re back online';
+
+const loadMeta = () => { try { const m = JSON.parse(localStorage.getItem(META_KEY) || 'null'); if (m && m.v === 1) return m; } catch { /* */ } return { v: 1, owner: null, base: {}, synced: {} }; };
+
+export function createSync() {
+  const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { storageKey: AUTH_STORAGE_KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+  });
+  let user = null, channel = null, pushTimer = 0, busy = null, again = false, lastSynced = 0;
+  let meta = loadMeta();
+  const saveMeta = () => { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* private mode */ } };
+  const isDirty = (k) => (persistence.updated()[k] || 0) > (meta.synced[k] || 0);
+
+  let status = 'signed-out', detail = '';
+  const listeners = new Set();
+  const setStatus = (s, d = '') => { status = s; detail = d; for (const fn of listeners) { try { fn(api.state()); } catch (e) { console.error(e); } } };
+
+  // ---------- auth ----------
+  client.auth.onAuthStateChange((evt, session) => {
+    const next = session?.user || null;
+    if (next?.id === user?.id) return;
+    user = next;
+    if (user) setTimeout(() => { claim(user.id); subscribe(); run(); }, 0);   // outside the auth callback (supabase-js advice)
+    else { unsubscribe(); setStatus('signed-out'); }
+  });
+  /** This device's planner now belongs to `uid`. If it belonged to someone else, clear it before syncing. */
+  function claim(uid) {
+    if (meta.owner && meta.owner !== uid) { persistence.reset(); meta = { v: 1, owner: uid, base: {}, synced: {} }; }
+    else meta.owner = uid;
+    saveMeta();
+  }
+  // back from the email link: drop ?code=… from the address bar once supabase-js has used it
+  if (/[?&]code=/.test(location.search)) {
+    client.auth.getSession().then(({ data }) => {
+      if (!data?.session) setStatus('error', 'That sign-in link opened in a different browser. Ask for a new code and type it here instead.');
+    }).finally(() => {
+      const q = new URLSearchParams(location.search); q.delete('code');
+      history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`);
+    });
+  }
+
+  async function sendCode(email) {
+    const { error } = await client.auth.signInWithOtp({
+      email: email.trim(),
+      // first sign-in creates Val's account; afterwards new sign-ups are switched off in the dashboard (docs/sync-setup.md)
+      options: { emailRedirectTo: `${location.origin}${import.meta.env.BASE_URL}`, shouldCreateUser: true },
+    });
+    if (error) throw new Error(friendly(error));
+  }
+  async function verifyCode(email, code) {
+    const { error } = await client.auth.verifyOtp({ email: email.trim(), token: code.replace(/\s+/g, ''), type: 'email' });
+    if (error) throw new Error(friendly(error));
+  }
+  async function signOut({ clear = false } = {}) {
+    if (user) await run();   // send anything still waiting first
+    await client.auth.signOut({ scope: 'local' });
+    if (clear) { persistence.reset(); meta = { v: 1, owner: null, base: {}, synced: {} }; saveMeta(); }
+  }
+
+  // ---------- data ----------
+  /** Bring one server row into this browser. Returns true if this slice still needs to go up. */
+  function takeRow(row) {
+    if (!row || !SLICES.includes(row.slice)) return false;
+    const k = row.slice, v = norm(row.updated_at);
+    if (meta.base[k] === v) return isDirty(k);                  // we already agree with this version (or wrote it)
+    if (!isDirty(k) || persistence.isEmpty(k)) {                 // nothing new here: take theirs
+      const at = persistence.applyRemote(k, row.data);
+      if (at != null) { meta.base[k] = v; meta.synced[k] = at; saveMeta(); }
+      return false;
+    }
+    const merged = mergeSlice(k, persistence.read(k), row.data);  // both changed: keep everything, then send the merge
+    persistence.applyRemote(k, merged);
+    meta.base[k] = v; meta.synced[k] = 0; saveMeta();            // 0 = still needs to go up
+    return true;
+  }
+  async function pull() {
+    const { data, error } = await client.from(TABLE).select('slice, data, updated_at');
+    if (error) throw error;
+    const seen = new Set();
+    for (const row of data) { seen.add(row.slice); takeRow(row); }
+    for (const k of SLICES) if (!seen.has(k) && meta.base[k]) { delete meta.base[k]; meta.synced[k] = 0; }   // row vanished: re-upload
+    saveMeta();
+  }
+  async function push() {
+    for (let round = 0; round < 4; round++) {
+      const ks = SLICES.filter((k) => isDirty(k) && !(persistence.isEmpty(k) && !meta.base[k]));   // an untouched empty slice needn't exist
+      if (!ks.length) return;
+      const stamps = persistence.updated();
+      const batch = ks.map((k) => ({ user_id: user.id, slice: k, data: persistence.read(k), base_at: meta.base[k] || null }));
+      const { data, error } = await client.from(TABLE).upsert(batch, { onConflict: 'user_id,slice' }).select('slice, updated_at');
+      if (error) throw error;
+      const landed = new Map(data.map((r) => [r.slice, norm(r.updated_at)]));
+      const rejected = [];
+      for (const k of ks) {
+        if (landed.has(k)) { meta.base[k] = landed.get(k); meta.synced[k] = stamps[k]; }   // edited again meanwhile → still dirty
+        else rejected.push(k);
+      }
+      saveMeta();
+      if (!rejected.length) continue;
+      const { data: rows, error: e2 } = await client.from(TABLE).select('slice, data, updated_at').in('slice', rejected);   // someone else wrote first
+      if (e2) throw e2;
+      for (const row of rows) takeRow(row);
+    }
+  }
+  /** One sync pass (pull then push), never two at once; a request during a pass queues one more pass. */
+  function run() {
+    if (!user) return Promise.resolve();
+    if (busy) { again = true; return busy; }
+    clearTimeout(pushTimer); pushTimer = 0;
+    setStatus('syncing');
+    busy = (async () => {
+      try {
+        do { again = false; await pull(); await push(); } while (again);
+        lastSynced = Date.now(); setStatus('synced');
+      } catch (e) { offlineOr(e); }
+      finally { busy = null; }
+    })();
+    return busy;
+  }
+  const schedule = () => { clearTimeout(pushTimer); pushTimer = setTimeout(run, PUSH_DELAY); };
+  function offlineOr(e) {
+    if (!navigator.onLine || /fetch|network/i.test(e?.message || '')) setStatus('offline', OFFLINE_NOTE);
+    else { console.warn('[sync]', e); setStatus('error', friendly(e)); }
+  }
+
+  // ---------- live updates ----------
+  function subscribe() {
+    if (!user || channel) return;
+    channel = client.channel(`planner:${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: TABLE, filter: `user_id=eq.${user.id}` },
+        (p) => { if (busy) { again = true; return; } if (takeRow(p.new)) schedule(); })
+      .subscribe();
+  }
+  function unsubscribe() { if (channel) { client.removeChannel(channel); channel = null; } }
+
+  const offLocal = store.on('local-change', () => { if (user) schedule(); });
+  const onVisible = () => { if (!document.hidden && user) run(); };
+  const onOnline = () => { if (user) run(); };
+  const onOffline = () => { if (user) setStatus('offline', OFFLINE_NOTE); };
+  const flush = () => { if (user && pushTimer) run(); };
+  document.addEventListener('visibilitychange', onVisible);
+  addEventListener('online', onOnline);
+  addEventListener('offline', onOffline);
+  addEventListener('pagehide', flush);
+
+  const api = {
+    state: () => ({ status, detail, email: user?.email || null, lastSynced, pending: SLICES.filter(isDirty).length }),
+    onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    sendCode, verifyCode, signOut,
+    syncNow: () => run(),
+    destroy() { offLocal(); unsubscribe(); document.removeEventListener('visibilitychange', onVisible); removeEventListener('online', onOnline); removeEventListener('offline', onOffline); removeEventListener('pagehide', flush); },
+  };
+  return api;
+}
+
+/** Server timestamps arrive as "…+00:00" (REST) or "… +00" (realtime): compare them as one ISO form. */
+const norm = (t) => {
+  const iso = String(t).trim().replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00');   // Safari can't parse the realtime form as is
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? String(t) : new Date(ms).toISOString();
+};
+
+function friendly(e) {
+  const m = String(e?.message || e || '');
+  if (/rate limit|too many|security purposes/i.test(m)) return 'Too many tries. Wait a minute, then try again.';
+  if (/expired|invalid.*(otp|token)|token.*(invalid|expired)/i.test(m)) return 'That code didn’t work. Check it, or send a new one.';
+  if (/signups not allowed|not allowed for otp/i.test(m)) return 'That email can’t sign in here.';
+  if (/invalid.*email|email.*invalid/i.test(m)) return 'That email doesn’t look right.';
+  if (/fetch|network/i.test(m)) return 'Can’t reach the sync server right now.';
+  return m || 'Something went wrong.';
+}

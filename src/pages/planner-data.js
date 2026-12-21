@@ -1,0 +1,144 @@
+// The planner's data panel: a small status chip in the planner's eyebrow row that opens a popover with
+// sync (sign in with an emailed code), export (.json) and import. Owned by the planner desk.
+// The Supabase client loads only when the panel opens or the browser is already signed in (src/sync/index.js).
+import { getSync } from '../sync/index.js';
+import { AUTH_STORAGE_KEY } from '../sync/config.js';
+
+const LABEL = { 'signed-out': 'sync off', syncing: 'syncing…', synced: 'synced', offline: 'offline', error: 'sync problem' };
+
+function el(tag, props = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(c));
+  return n;
+}
+
+/** host = the eyebrow row. Returns a cleanup function. */
+export function mountDataPanel(host, { store, announce = () => {} }) {
+  let signedInHere = false;
+  try { signedInHere = !!localStorage.getItem(AUTH_STORAGE_KEY); } catch { /* private mode */ }
+  let sync = null, offSync = null, st = { status: signedInHere ? 'syncing' : 'signed-out', email: null };
+  let step = 'email', email = '', code = '', busy = false, pendingImport = null;   // typed values survive repaints
+
+  const dot = el('span', { class: 'pl-sync-dot', 'aria-hidden': 'true' });
+  const chipText = el('span', { text: LABEL[st.status] });
+  const chip = el('button', { class: 'pl-sync-chip', type: 'button', 'aria-expanded': 'false', 'aria-haspopup': 'dialog', 'data-status': st.status, onclick: () => toggle() }, dot, chipText);
+  const pop = el('div', { class: 'pl-data', role: 'dialog', 'aria-label': 'Planner data', hidden: true });
+  host.append(el('span', { class: 'pl-data-wrap' }, chip, pop));
+
+  function attach(s) {
+    sync = s; offSync = s.onChange((x) => { st = x; paint(); }); st = s.state(); paint();
+  }
+  if (signedInHere) getSync().then(attach, () => { st = { status: 'error', detail: 'Couldn’t load sync.' }; paint(); });
+
+  function toggle(open = pop.hidden) {
+    pop.hidden = !open; chip.setAttribute('aria-expanded', String(open));
+    if (open) {
+      if (!sync) getSync().then(attach, () => { st = { status: 'error', detail: 'Couldn’t load sync.' }; paint(); });
+      paint();
+      (pop.querySelector('input, button:not([disabled])') || pop).focus({ preventScroll: true });   // it opens right under the chip
+    }
+  }
+  const onDoc = (e) => { if (!pop.hidden && !host.contains(e.target)) toggle(false); };
+  const onKey = (e) => { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); e.stopPropagation(); toggle(false); chip.focus(); } };
+  document.addEventListener('pointerdown', onDoc);
+  pop.addEventListener('keydown', onKey);
+
+  const msg = el('p', { class: 'pl-data-msg', role: 'status', 'aria-live': 'polite' });
+  const say = (t, bad = false) => { msg.textContent = t || ''; msg.classList.toggle('is-bad', bad); };
+
+  async function run(fn) {
+    if (busy) return; busy = true; paint();
+    try { await fn(); } catch (e) { say(e.message || String(e), true); } finally { busy = false; paint(); }
+  }
+
+  function syncSection() {
+    if (st.email) {
+      const when = st.lastSynced ? new Date(st.lastSynced).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null;
+      return el('section', { class: 'pl-data-sec' },
+        el('h3', { class: 'pl-data-h', text: 'sync' }),
+        el('p', { class: 'pl-data-p' }, 'signed in as ', el('b', { text: st.email })),
+        el('p', { class: 'pl-data-p pl-data-dim', text: st.status === 'synced' ? `up to date${when ? ` · ${when}` : ''}` : st.detail || LABEL[st.status] }),
+        el('div', { class: 'pl-data-row' },
+          el('button', { class: 'pl-btn', type: 'button', text: 'sync now', disabled: busy, onclick: () => run(() => sync.syncNow()) }),
+          el('button', { class: 'pl-btn', type: 'button', text: 'sign out', disabled: busy, onclick: () => run(async () => { await sync.signOut(); step = 'email'; say('Signed out. Your planner stays on this device.'); }) })));
+    }
+    if (step === 'code') {
+      const codeIn = el('input', { class: 'pl-data-in', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '10', placeholder: '6-digit code', 'aria-label': 'Code from the email', required: true, value: code, oninput: () => { code = codeIn.value; } });
+      return el('form', { class: 'pl-data-sec', onsubmit: (e) => { e.preventDefault(); run(async () => { await sync.verifyCode(email, code); code = ''; say(''); announce('Signed in. Syncing your planner.'); }); } },
+        el('h3', { class: 'pl-data-h', text: 'sync' }),
+        el('p', { class: 'pl-data-p', text: `code sent to ${email}` }),
+        el('div', { class: 'pl-data-row' }, codeIn, el('button', { class: 'pl-btn pl-btn-gold', type: 'submit', text: 'sign in', disabled: busy || !sync })),
+        el('button', { class: 'pl-linkish pl-data-back', type: 'button', text: 'use a different email', onclick: () => { step = 'email'; code = ''; say(''); paint(); } }));
+    }
+    const input = el('input', { class: 'pl-data-in', type: 'email', autocomplete: 'email', placeholder: 'email', 'aria-label': 'Email', required: true, value: email, oninput: () => { email = input.value; } });
+    return el('form', { class: 'pl-data-sec', onsubmit: (e) => { e.preventDefault(); email = input.value.trim(); if (!email) return; run(async () => { await sync.sendCode(email); step = 'code'; say('Check your email for the code.'); }); } },
+      el('h3', { class: 'pl-data-h', text: 'sync' }),
+      el('p', { class: 'pl-data-p pl-data-dim', text: 'the same planner on your phone and laptop' }),
+      el('div', { class: 'pl-data-row' }, input, el('button', { class: 'pl-btn pl-btn-gold', type: 'submit', text: 'send code', disabled: busy || !sync })));
+  }
+
+  function fileSection() {
+    const file = el('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: () => readFile(file.files?.[0]) });
+    const kids = [
+      el('h3', { class: 'pl-data-h', text: 'backup' }),
+      el('div', { class: 'pl-data-row' },
+        el('button', { class: 'pl-btn', type: 'button', text: 'export', onclick: exportFile }),
+        el('button', { class: 'pl-btn', type: 'button', text: 'import…', onclick: () => file.click() }), file),
+    ];
+    if (pendingImport) {
+      const c = pendingImport.counts;
+      kids.push(el('div', { class: 'pl-data-confirm', role: 'group', 'aria-label': 'Confirm import' },
+        el('p', { class: 'pl-data-p', text: `Replace this planner with ${pendingImport.name}? ${c}` }),
+        el('div', { class: 'pl-data-row' },
+          el('button', { class: 'pl-btn pl-btn-gold', type: 'button', text: 'replace', onclick: () => {
+            const r = store.actions.importData(pendingImport.data); pendingImport = null;
+            say(r.ok ? 'Imported.' : r.error, !r.ok); if (r.ok) announce('Planner replaced from the file.'); paint();
+          } }),
+          el('button', { class: 'pl-btn', type: 'button', text: 'cancel', onclick: () => { pendingImport = null; say(''); paint(); } }))));
+    }
+    return el('section', { class: 'pl-data-sec' }, kids);
+  }
+
+  function exportFile() {
+    const data = store.actions.exportData();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: `vals-hub-planner-${data.exportedAt.slice(0, 10)}.json` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    say('Exported.');
+  }
+  async function readFile(f) {
+    if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      const d = data?.data;
+      if (data?.app !== 'vals-hub' || !d) throw new Error('That file isn’t a val’s hub export.');
+      const n = (k) => (Array.isArray(d[k]) ? d[k].length : 0);
+      pendingImport = { data, name: f.name, counts: `(${n('deadlines')} deadlines, ${n('tasks')} notes, ${n('blocks')} blocks)` };
+      say('');
+    } catch (e) { pendingImport = null; say(e instanceof SyntaxError ? 'That file isn’t valid JSON.' : e.message, true); }
+    paint();
+    pop.querySelector('.pl-data-confirm .pl-btn-gold')?.focus();
+  }
+
+  function paint() {
+    chip.dataset.status = st.status; chipText.textContent = LABEL[st.status] || st.status;
+    chip.setAttribute('aria-label', `Planner data: ${LABEL[st.status] || st.status}`);
+    if (pop.hidden) return;
+    const had = pop.contains(document.activeElement) ? document.activeElement : null;
+    const keep = had?.getAttribute('aria-label') || had?.textContent;
+    pop.replaceChildren(syncSection(), fileSection(), msg);
+    if (had && !pop.contains(had)) {   // repainted: put focus back on the matching control
+      const match = [...pop.querySelectorAll('input, button')].find((x) => (x.getAttribute('aria-label') || x.textContent) === keep);
+      (match || pop.querySelector('input, button'))?.focus();
+    }
+  }
+  paint();
+
+  return () => { offSync?.(); document.removeEventListener('pointerdown', onDoc); };
+}

@@ -7,9 +7,11 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "sync": "tools/sync-courses.sh"
+    "sync": "tools/sync-courses.sh",
+    "test:unit": "node tests/unit/store.test.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.120.1",
     "three": "0.170.0",
     "three-gpu-pathtracer": "0.0.23",
     "three-mesh-bvh": "0.8.3"

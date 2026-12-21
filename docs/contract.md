@@ -167,9 +167,16 @@ skater draws a heart beside it, and re-entering the mode each time the pond open
 
 ## Shared rules
 - One rAF loop (world.tick). DPR ≤ 2. Pause on `document.hidden`. `prefers-reduced-motion` → instant camera, no loops.
-- No network: no CDN, no Google Fonts fetch required (fonts: use `local()` fallbacks in tokens; Google Fonts link optional and non-blocking).
+- Network: none needed to run. Google Fonts is optional and non-blocking. Planner sync (`src/sync/`) talks to Supabase only for a
+  signed-in browser; everyone else never loads the client.
+- Planner data starts empty. Slices `tasks`, `deadlines`, `blocks`, `pad`, `scratch` persist under `hub.v1.planner` with a
+  per-slice `updated` time; edits emit `local-change` (sync listens). Deadlines: `addDeadline({ title, due, course, kind })`,
+  `updateDeadline(id, patch)`, `removeDeadline(id)` (emits `deadlines`). Backup: `exportData()` / `importData(file)`.
+  Sync writes through `persistence.applyRemote()`, never through actions, so remote changes don't echo back.
+  Sync never compares device clocks: server versions (`updated_at`, checked against `base_at`) decide, and a
+  conflict merges by id (`src/sync/merge.js`). Planner HTML (scratch notes) passes `sanitizeHtml()` on the way in and out.
 - Keyboard: every page reachable via the nav; Esc → `#hub` (room only); visible focus.
-- No sample content ships. Until workstream 2 replaces the store's sample data with empty states, `production` must not merge to `main`.
+- No sample content ships: the planner starts empty, and the prototype's sample ids are dropped when old data migrates.
 
 ## Round 4d–4g additions
 - Landing doors (pond.js `DOORS`, same order as landing.js `DOOR_LIST`): calendar → `#planner/calendar`, planner →

@@ -35,7 +35,8 @@ Every texture is drawn in code at start-up. There are no image files.
 ## Privacy
 
 The site is public and has no analytics. Course pages stay on Val's laptop; online, a folder shows a placeholder.
-Planner data is stored in your own browser (and, once sync lands, in your own account only).
+Planner data is stored in your own browser. If you sign in, it's mirrored to your own account, and the
+database rules keep it readable only by you.
 
 ## Docs
 

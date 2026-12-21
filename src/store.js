@@ -1,67 +1,36 @@
-// Shared store — owned by producer. Still holds sample data until workstream 2. The planner's slices (tasks, blocks, pad, scratch) persist to
-// localStorage (round 5); `?fresh` in the URL or store.actions.resetPlanner() starts from the sample again.
-const today = new Date(2026, 11, 19); // Sat Dec 19 2026 (local date)
-const d = (m, day, h = 23, min = 59) => new Date(2026 + (m < 11 ? 1 : 0), m, day, h, min).toISOString();
+// Shared store — owned by producer. One in-memory state, one tiny event bus, and the planner's persistence.
+// Planner data (tasks, deadlines, blocks, pad, scratch) starts EMPTY and lives in this browser (localStorage, versioned
+// keys). src/sync/ mirrors it to Val's own account when signed in. Nothing personal is ever bundled with the site.
+import { sanitizeHtml } from './sanitize.js';
+
 let seq = 100;
 const dayKey = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
-const dk = (offset) => dayKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset)); // sample day + n
-const id = (p) => `${p}${++seq}`;
+const id = (p) => `${p}${Date.now().toString(36)}${(++seq).toString(36)}`;   // unique across devices (sync merges by id)
 const keyMs = (k) => { const [y, m, dd] = k.split('-').map(Number); return new Date(y, m - 1, dd).getTime(); };
 const wday = (k) => { const [y, m, dd] = k.split('-').map(Number); return new Date(y, m - 1, dd).getDay(); };
 const occursOn = (b, k) => { const bd = b.day || k; if (b.skip?.includes(k)) return false; return bd === k || (b.repeat === 'weekly' && bd < k && wday(bd) === wday(k)); };
 
+/** The planner slices: what persists, exports and syncs. Each one is replaced whole (last write wins per slice). */
+export const SLICES = ['tasks', 'deadlines', 'blocks', 'pad', 'scratch'];
+const EVENT_OF = { tasks: 'tasks', deadlines: 'deadlines', blocks: 'schedule', pad: 'pad', scratch: 'scratch' };
+const SLICE_OF = { tasks: 'tasks', deadlines: 'deadlines', schedule: 'blocks', pad: 'pad', scratch: 'scratch' };
+const emptySlice = {
+  tasks: () => [],
+  deadlines: () => [],
+  blocks: () => [],
+  pad: () => ({ lines: [{ id: 'p0', kind: 'title', text: 'today' }] }),
+  scratch: () => ({ notes: [], openId: null }),
+};
+
 const state = {
-  today: today.toISOString(),
   user: { name: 'val', hubName: "val's hub" },
-  // immediate tasks only — sticky notes (x,y in 0..1 of the board)
-  tasks: [
-    // `line` = the notes-pad line that made it (pad-made notes follow their line; board-made notes have none)
-    { id: 't1', text: 'print EE 180 formula sheet', done: false, color: 'butter', x: .08, y: .12, line: 'p1' },
-    { id: 't2', text: 'email TA re: lab checkoff time', done: false, color: 'rose', x: .38, y: .08, line: 'p2' },
-    { id: 't3', text: 'oat milk + batteries', done: false, color: 'sage', x: .66, y: .16, line: 'p3' },
-    { id: 't4', text: 'sanity-check CS 217 roofline numbers', done: false, color: 'sky', x: .18, y: .5, line: 'p4' },
-    { id: 't5', text: 'water the pothos', done: true, doneOnce: true, color: 'lilac', x: .55, y: .52, line: 'p5' },
-  ],
-  // hard deadlines
-  deadlines: [
-    { id: 'd1', title: 'Winter housing form', course: null, due: d(11, 21, 17, 0), kind: 'admin' },
-    { id: 'd2', title: 'EE 180 · HW 1', course: 'ee180', due: d(0, 8), kind: 'hw' },
-    { id: 'd3', title: 'CS 217 · Lab 1', course: 'cs217', due: d(0, 12, 17, 0), kind: 'lab' },
-    { id: 'd4', title: 'EE 292A · Synthesis lab', course: 'ee292a', due: d(0, 15), kind: 'lab' },
-    { id: 'd5', title: 'CS 217 · Paper review 1', course: 'cs217', due: d(0, 20), kind: 'hw' },
-    { id: 'd6', title: 'EE 180 · Midterm', course: 'ee180', due: d(0, 29, 18, 0), kind: 'exam' },
-  ],
-  // recommended rough allocation (minutes from midnight), one array for the whole plan. kind: deep | class | light | rest | review
-  // Every block has a `day` ('YYYY-MM-DD', local). `schedule` (below) is TODAY's slice of it, so hub + ice keep reading
-  // today's blocks exactly as before; the planner's calendar shows the week and moves blocks across days.
-  blocks: [
-    { id: 's1', day: dk(0), start: 9 * 60, end: 10 * 60 + 30, label: 'Deep work · EE 180 HW 1', kind: 'deep', course: 'ee180' },
-    { id: 's2', day: dk(0), start: 10 * 60 + 30, end: 11 * 60, label: 'Walk + tea', kind: 'rest' },
-    { id: 's3', day: dk(0), start: 11 * 60, end: 12 * 60 + 30, label: 'CS 217 reading', kind: 'class', course: 'cs217' },
-    { id: 's4', day: dk(0), start: 12 * 60 + 30, end: 13 * 60 + 30, label: 'Lunch', kind: 'rest' },
-    { id: 's5', day: dk(0), start: 14 * 60, end: 15 * 60 + 30, label: 'EE 292A synthesis lab', kind: 'deep', course: 'ee292a' },
-    { id: 's6', day: dk(0), start: 16 * 60, end: 16 * 60 + 45, label: 'Sticky-note sweep', kind: 'light' },
-    { id: 's7', day: dk(0), start: 19 * 60, end: 20 * 60, label: 'Formula sheet review', kind: 'review', course: 'ee180' },
-    { id: 's8', day: dk(0), start: 22 * 60 + 30, end: 23 * 60, label: 'Wind down', kind: 'rest' },
-    // the rest of the week (sample)
-    { id: 's9', day: dk(1), start: 10 * 60, end: 11 * 60 + 30, label: 'EE 180 HW 1 · problems 1–3', kind: 'deep', course: 'ee180' },
-    { id: 's10', day: dk(1), start: 13 * 60 + 30, end: 14 * 60 + 30, label: 'Laundry + room reset', kind: 'light' },
-    { id: 's11', day: dk(1), start: 16 * 60, end: 17 * 60, label: 'CS 217 paper skim', kind: 'class', course: 'cs217' },
-    { id: 's12', day: dk(1), start: 21 * 60, end: 21 * 60 + 45, label: 'Plan the week', kind: 'review' },
-    { id: 's13', day: dk(2), start: 9 * 60 + 30, end: 10 * 60, label: 'Winter housing form', kind: 'light' },
-    { id: 's14', day: dk(2), start: 10 * 60, end: 12 * 60, label: 'CS 217 Lab 1 · setup', kind: 'deep', course: 'cs217' },
-    { id: 's15', day: dk(2), start: 14 * 60, end: 15 * 60 + 30, label: 'EE 292A Stratus tutorial', kind: 'class', course: 'ee292a' },
-    { id: 's16', day: dk(2), start: 18 * 60, end: 19 * 60, label: 'Run + dinner', kind: 'rest' },
-    { id: 's17', day: dk(3), start: 9 * 60, end: 11 * 60, label: 'EE 180 HW 1 · problems 4–6', kind: 'deep', course: 'ee180' },
-    { id: 's18', day: dk(3), start: 13 * 60, end: 14 * 60, label: 'Formula sheet · pipelining', kind: 'review', course: 'ee180' },
-    { id: 's19', day: dk(3), start: 15 * 60, end: 16 * 60, label: 'Gift shopping', kind: 'light' },
-    { id: 's20', day: dk(4), start: 10 * 60, end: 12 * 60, label: 'CS 217 Lab 1 · roofline', kind: 'deep', course: 'cs217' },
-    { id: 's21', day: dk(4), start: 15 * 60, end: 16 * 60 + 30, label: 'Pack', kind: 'light' },
-    { id: 's22', day: dk(5), start: 11 * 60, end: 12 * 60, label: 'Light review · EE 292A', kind: 'review', course: 'ee292a' },
-    { id: 's23', day: dk(5), start: 18 * 60, end: 21 * 60, label: 'Christmas Eve', kind: 'rest' },
-    { id: 's24', day: dk(6), start: 9 * 60 + 30, end: 11 * 60, label: 'Slow morning', kind: 'rest' },
-  ],
-  // today's blocks, incl. weekly-repeating ones (repeat: 'weekly' → same weekday, every week from `day` on)
+  // immediate tasks — sticky notes (x,y in 0..1 of the board); `line` = the notes-pad line that made it
+  tasks: emptySlice.tasks(),
+  // hard deadlines: { id, title, due (ISO), course (course id | null), kind: hw | lab | exam | admin | other }
+  deadlines: emptySlice.deadlines(),
+  // time blocks (minutes from midnight) on a local 'YYYY-MM-DD' day. kind deep|class|light|rest|review|blocked|task;
+  // repeat: 'weekly' → same weekday every week from `day` on. `schedule` (below) is TODAY's slice of it.
+  blocks: emptySlice.blocks(),
   get schedule() { const k = dayKey(now()); return this.blocks.filter((b) => occursOn(b, k)); },
   courses: [
     { id: 'cs217', code: 'CS 217', title: 'Hardware Accelerators for Machine Learning', glass: 'fluted', tint: 'lavender', page: 'classes/cs217/html/cs217_coursepage.html' },
@@ -73,17 +42,10 @@ const state = {
   ],
   notes: [],      // notes desk fills: { id, course, title, updated, blocks:[{type,text}] }
   formulas: {},   // notes desk fills: { [courseId]: [{ tag, title, chips, rows:[{name, formula, intuition, application, example, warn}] }] }
-  // Today's notes pad: one line per entry. kind title|text|bullet|check; `task` = the post-it it made; sig/off = sync bookkeeping
-  pad: { lines: [
-    { id: 'p0', kind: 'title', text: 'today' },
-    { id: 'p1', kind: 'check', text: 'print EE 180 formula sheet', task: 't1' },
-    { id: 'p2', kind: 'check', text: 'email TA re: lab checkoff time', task: 't2' },
-    { id: 'p3', kind: 'check', text: 'oat milk + batteries', task: 't3' },
-    { id: 'p4', kind: 'check', text: 'sanity-check CS 217 roofline numbers', task: 't4' },
-    { id: 'p5', kind: 'check', text: 'water the pothos', done: true, task: 't5' },
-  ] },
+  // Today's notes pad: one line per entry. kind title|text|bullet|check; `task` = the post-it it made; sig/off = pad bookkeeping
+  pad: emptySlice.pad(),
   // Scratchpad (Apple Notes mimic) — NOT planner data: never feeds tasks/blocks. html = the note body (first line = title)
-  scratch: { notes: [], openId: null },   // note: { id, html, pinned, created, updated, deleted: null | ms }
+  scratch: emptySlice.scratch(),   // note: { id, html, pinned, created, updated, deleted: null | ms }
   nav: { station: 'hub', sub: null, course: null },
   focus: null,    // { label, minutes, startedAt }
 };
@@ -168,42 +130,142 @@ const actions = {
     emit('scratch', state.scratch); return note;
   },
   scratchNew() { const t = Date.now(); return actions.scratchSave({ id: id('n'), html: '', pinned: false, created: t, updated: t, deleted: null }); },
-  scratchOpen(nid) { state.scratch.openId = nid; emit('scratch', state.scratch); },
+  // which note is open is this device's own business: saved here, never counted as an edit, never synced
+  scratchOpen(nid) { if (state.scratch.openId === nid) return; state.scratch.openId = nid; save(); },
   scratchPurge(nid) { state.scratch.notes = state.scratch.notes.filter((n) => n.id !== nid); emit('scratch', state.scratch); },
+  // hard deadlines. due = a Date or ISO string; course = a course id or null (admin); kind hw|lab|exam|admin|other
+  addDeadline({ title, due, course = null, kind = 'hw' } = {}) {
+    const text = String(title || '').trim(); const at = new Date(due);
+    if (!text || Number.isNaN(at.getTime())) return null;
+    const d = { id: id('d'), title: text, due: at.toISOString(), course: course || null, kind };
+    state.deadlines.push(d); emit('deadlines', state.deadlines); return d;
+  },
+  updateDeadline(did, patch = {}) {
+    const d = state.deadlines.find((x) => x.id === did); if (!d) return null;
+    const { id: _i, ...rest } = patch; if (rest.due) rest.due = new Date(rest.due).toISOString();
+    Object.assign(d, rest); emit('deadlines', state.deadlines); return d;
+  },
+  removeDeadline(did) {
+    const d = state.deadlines.find((x) => x.id === did); if (!d) return null;
+    state.deadlines = state.deadlines.filter((x) => x !== d);
+    // a scheduled block for it falls back to its own label instead of pointing at nothing
+    for (const b of state.blocks) if (b.deadlineId === did) { b.label = b.label || d.title; delete b.deadlineId; }
+    emit('deadlines', state.deadlines); emit('schedule', state.schedule); return d;
+  },
+  /** Everything the planner holds, as one JSON-safe object (the export file, minus its wrapper). */
+  snapshot() { return JSON.parse(JSON.stringify(Object.fromEntries(SLICES.map((k) => [k, state[k]])))); },
+  /** The export file: { app, v, exportedAt, data }. importData() reads the same shape back. */
+  exportData() { return { app: EXPORT_APP, v: 1, exportedAt: new Date().toISOString(), data: actions.snapshot() }; },
+  /** Replace planner data from an export file. Returns { ok, error?, counts }. Unknown or missing slices are left alone. */
+  importData(file) {
+    const data = file?.app === EXPORT_APP ? file.data : null;
+    if (!data || typeof data !== 'object') return { ok: false, error: "That file isn't a val's hub export." };
+    const next = {};
+    for (const k of SLICES) {
+      if (!(k in data)) continue;
+      const c = cleanSlice(k, data[k]);
+      if (!c) return { ok: false, error: `The ${k} in that file look damaged, so nothing was changed.` };
+      next[k] = c;
+    }
+    if (!Object.keys(next).length) return { ok: false, error: 'That file has no planner data in it.' };
+    for (const [k, v] of Object.entries(next)) replaceSlice(k, v);
+    return { ok: true, counts: Object.fromEntries(Object.entries(next).map(([k, v]) => [k, Array.isArray(v) ? v.length : (v.lines || v.notes || []).length])) };
+  },
   resetPlanner() { try { localStorage.removeItem(SAVE_KEY); } catch { /* private mode */ } },
   startFocus(minutes = 25, label = 'focus') { state.focus = { label, minutes, startedAt: Date.now() }; emit('focus', state.focus); },
   stopFocus() { state.focus = null; emit('focus', null); },
 };
 
-/** The ONE shared "now": the real clock, pinned to the sample day if the real date is > 2 days from it
- *  (sample date + real time of day). Planner, hub and ice all read this so they never drift apart. */
-const dayStart = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate());
-function now() {
-  const real = new Date(), base = new Date(state.today);
-  if (Math.abs(dayStart(real) - dayStart(base)) <= 864e5 * 2) return real;
-  base.setHours(real.getHours(), real.getMinutes(), real.getSeconds(), real.getMilliseconds());
-  return base;
-}
+/** The ONE shared "now" (the real clock). Planner, hub and ice all read this so they never drift apart. */
+function now() { return new Date(); }
 
-// ---------- persistence (planner slices only; everything else stays sample/in-memory) ----------
-const SAVE_KEY = 'valhub.planner.v1';
-try {
-  if (/[?&]fresh\b/.test(location.search)) localStorage.removeItem(SAVE_KEY);
+// ---------- persistence (planner slices only) ----------
+// hub.v1.planner = { v: 1, seq, updated: { [slice]: ms of the last local change }, ...slices }
+// `updated` only ever moves forward. Sync compares it with its own `synced` stamp (src/sync/sync.js) to know which
+// slices changed here; it is never compared with another device's clock. Untouched slices stay at 0.
+const SAVE_KEY = 'hub.v1.planner';
+const LEGACY_KEY = 'valhub.planner.v1';   // the prototype (rounds 5–11): mixed sample + real edits
+const EXPORT_APP = 'vals-hub';
+// ids of the prototype's sample data: dropped when migrating, so only what Val actually typed survives
+const SAMPLE_IDS = new Set([...'12345'].map((n) => `t${n}`).concat([...'012345'].map((n) => `p${n}`), Array.from({ length: 24 }, (_, i) => `s${i + 1}`)));
+const updated = Object.fromEntries(SLICES.map((k) => [k, 0]));
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const str = (v, max = 2000) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, max);
+const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
+const KINDS = new Set(['hw', 'lab', 'exam', 'admin', 'other']);
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const withId = (arr) => (Array.isArray(arr) ? arr.filter((x) => isObj(x) && typeof x.id === 'string' && x.id) : null);
+/** Type-check and clean a slice that came from outside this browser (an import file, the sync server).
+ *  Returns the cleaned copy, or null when it isn't the right shape at all. Scratch HTML goes through the sanitizer. */
+function cleanSlice(k, v) {
+  if (k === 'tasks') return withId(v)?.map((t) => ({ ...t, text: str(t.text, 500), done: !!t.done, x: Math.min(1, Math.max(0, num(t.x, .4))), y: Math.min(1, Math.max(0, num(t.y, .4))) })) ?? null;
+  if (k === 'deadlines') return withId(v)?.filter((d) => !Number.isNaN(Date.parse(d.due))).map((d) => ({ ...d, title: str(d.title, 200) || 'untitled', due: new Date(d.due).toISOString(), course: typeof d.course === 'string' ? d.course : null, kind: KINDS.has(d.kind) ? d.kind : 'other' })) ?? null;
+  if (k === 'blocks') return withId(v)?.filter((b) => DAY_RE.test(b.day)).map((b) => { const start = Math.min(1425, Math.max(0, num(b.start, 540))); return { ...b, label: str(b.label, 200), start, end: Math.min(1440, Math.max(start + 15, num(b.end, start + 60))), skip: Array.isArray(b.skip) ? b.skip.filter((x) => DAY_RE.test(x)) : undefined }; }) ?? null;
+  if (k === 'pad') { const lines = isObj(v) ? withId(v.lines) : null; return lines && { lines: lines.map((l) => ({ ...l, kind: str(l.kind, 20) || 'text', text: str(l.text, 2000) })) }; }
+  if (k === 'scratch') { const notes = isObj(v) ? withId(v.notes) : null; return notes && { notes: notes.map((n) => ({ ...n, html: sanitizeHtml(n.html), pinned: !!n.pinned, created: num(n.created, Date.now()), updated: num(n.updated, Date.now()), deleted: n.deleted == null ? null : num(n.deleted, null) })), openId: typeof v.openId === 'string' ? v.openId : null }; }
+  return null;
+}
+const isEmptySlice = (k) => (k === 'pad' ? !state.pad.lines.some((l) => l.id !== 'p0') : k === 'scratch' ? !state.scratch.notes.length : !state[k].length);
+const stamp = (k) => { updated[k] = Math.max(Date.now(), (updated[k] || 0) + 1); return updated[k]; };   // never goes backwards
+/** Swap a whole slice (import, sync). opts.remote = it came from sync, so its change event must not be counted as a
+ *  local edit (no echo back to the server). */
+function replaceSlice(k, v, { remote = false } = {}) {
+  state[k] = k === 'pad' && !v.lines.length ? emptySlice.pad() : v;
+  stamp(k);
+  applying = remote ? k : null;
+  try { emit(EVENT_OF[k], k === 'blocks' ? state.schedule : state[k]); } finally { applying = null; }
+}
+let applying = null;   // the slice a remote update is writing right now (its own change event must not count as local)
+
+function load() {
+  if (/[?&]fresh\b/.test(location.search)) { localStorage.removeItem(SAVE_KEY); return; }
   const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-  if (saved && saved.v === 1) {
-    if (Array.isArray(saved.tasks)) state.tasks = saved.tasks;
-    if (Array.isArray(saved.blocks)) state.blocks = saved.blocks;
-    if (saved.pad?.lines) state.pad = saved.pad;
-    if (saved.scratch?.notes) state.scratch = saved.scratch;
+  if (saved?.v === 1) {
+    for (const k of SLICES) if (k in saved) { const c = cleanSlice(k, saved[k]); if (c) state[k] = c; }
+    Object.assign(updated, saved.updated || {});
     if (saved.seq > seq) seq = saved.seq;
+    return;
   }
-} catch { /* no storage: in-memory only */ }
+  const old = JSON.parse(localStorage.getItem(LEGACY_KEY) || 'null');
+  if (old?.v !== 1) return;
+  const keep = (arr) => (Array.isArray(arr) ? arr.filter((x) => x && !SAMPLE_IDS.has(x.id)) : []);
+  const t = Date.now();
+  state.tasks = keep(old.tasks).map((x) => (SAMPLE_IDS.has(x.line) ? { ...x, line: undefined } : x));
+  state.blocks = keep(old.blocks);
+  const lines = keep(old.pad?.lines);
+  state.pad = { lines: [emptySlice.pad().lines[0], ...lines.filter((l) => l.kind !== 'title' || l.id !== 'p0')] };
+  if (old.scratch?.notes) state.scratch = old.scratch;
+  for (const k of ['tasks', 'blocks', 'pad', 'scratch']) if (!isEmptySlice(k)) updated[k] = t;   // only slices that kept real data
+  if (old.seq > seq) seq = old.seq;
+  writeNow();   // the legacy key stays put (harmless) so a rollback to the prototype still finds it
+}
+const payload = () => JSON.stringify({ v: 1, seq, updated, ...Object.fromEntries(SLICES.map((k) => [k, state[k]])) });
+function writeNow() { try { localStorage.setItem(SAVE_KEY, payload()); } catch { /* full / private mode: in-memory only */ } }
+try { load(); } catch { /* no storage / bad JSON: start empty */ }
+
 let saveTimer = 0;
-const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, seq, tasks: state.tasks, blocks: state.blocks, pad: state.pad, scratch: state.scratch })); } catch { /* full / private */ }
-}, 300); };
-for (const evt of ['tasks', 'schedule', 'pad', 'scratch']) on(evt, save);
-addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; try { localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, seq, tasks: state.tasks, blocks: state.blocks, pad: state.pad, scratch: state.scratch })); } catch { /* */ } } });
+const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveTimer = 0; writeNow(); }, 300); };
+for (const [evt, k] of Object.entries(SLICE_OF)) on(evt, () => {
+  if (applying !== k) { stamp(k); emit('local-change', k); }   // a real edit here (sync listens)
+  save();
+});
+addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; writeNow(); } });
+
+/** For src/sync/: read and write slices with their timestamps, without echoing remote writes back as local edits. */
+export const persistence = {
+  updated: () => ({ ...updated }),
+  read: (k) => { const c = JSON.parse(JSON.stringify(state[k])); if (k === 'scratch') delete c.openId; return c; },
+  isEmpty: isEmptySlice,
+  /** Write a slice from the sync server. Returns this browser's new stamp for it, or null if the data was unusable. */
+  applyRemote(k, v) {
+    const c = cleanSlice(k, v); if (!c) return null;
+    if (k === 'scratch') c.openId = c.notes.some((n) => n.id === state.scratch.openId) ? state.scratch.openId : null;   // keep this device's open note
+    replaceSlice(k, c, { remote: true }); return updated[k];
+  },
+  /** Empty every planner slice on this device (another account signed in, or "sign out and clear"). */
+  reset() { for (const k of SLICES) { replaceSlice(k, emptySlice[k](), { remote: true }); updated[k] = 0; } writeNow(); },
+  EXPORT_APP,
+};
 
 export const store = { state, on, emit, actions, now, dayKey };
 export default store;

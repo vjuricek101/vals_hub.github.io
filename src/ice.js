@@ -238,10 +238,11 @@ export function createIce({ size = 1024, store = null, mode = 'daywins', clock =
     return s;
   };
 
-  // virtual clock — seeded from the store's shared now() (sample day + real time) so ice, hub and planner agree
+  // virtual clock — seeded from the store's shared now() so ice, hub and planner agree. Day 0 = the day the ice started.
   const realNow = () => (store?.now ? store.now() : new Date());
+  const originMs = (() => { const r = realNow(); return new Date(r.getFullYear(), r.getMonth(), r.getDate()).getTime(); })();
   const minOf = (d) => d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
-  const dayOf = (d) => { const t = new Date(store?.state?.today || d); return Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5); };
+  const dayOf = (d) => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - originMs) / 864e5);
   let clockMin = clock ?? minOf(realNow());
   let day = clock == null ? dayOf(realNow()) : 0;
 
@@ -415,7 +416,7 @@ export function createIce({ size = 1024, store = null, mode = 'daywins', clock =
   /* ---------- mode plumbing ---------- */
   const I = {
     S, k, T, SP, rnd, store, pen, path: makePath, enqueue, abort: abortCur, clear: () => { flush(); cur = null; queue = []; }, carve, stamp, burst, setHeal, resurface, rebuildFrozen, refreshFrozen, wipe,
-    get clockMin() { return clockMin; }, get day() { return day; }, get timeLapse() { return ice.timeLapse; }, get cur() { return cur; },
+    originMs, get clockMin() { return clockMin; }, get day() { return day; }, get timeLapse() { return ice.timeLapse; }, get cur() { return cur; },
     get queued() { return queue.length; },
   };
   function setMode(id) {
@@ -533,7 +534,7 @@ function clockMode(I, { wins = false } = {}) {
         g.strokeStyle = KC[b.kind] || T.frost; g.globalAlpha = .38; g.lineWidth = 3.2 * k; g.beginPath();
         g.arc(.5 * S, .5 * S, .428 * S, ang(Math.max(DAY0, b.start)) + .006, ang(Math.min(DAY1, b.end)) - .006); g.stroke();
       }
-      const d = new Date(I.store?.state?.today || Date.now()); d.setDate(d.getDate() + I.day);
+      const d = new Date(I.originMs); d.setDate(d.getDate() + I.day);
       txt(g, d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' }).toLowerCase(), .5 * S, .5 * S, 26 * k, T.frost, .32, { font: 'Fraunces, Georgia, serif', italic: true, weight: 300 });
     },
     enter() { carved = DAY0; winSpots = []; if (wins) for (const t of I.store?.state?.tasks || []) if (t.done) winSpots.push(null); },
@@ -591,7 +592,7 @@ function flourishMode(I) {
 function constellationMode(I) {
   const SIZE = { exam: 1, lab: .72, hw: .62, admin: .5 };
   let stars = [], missed = [], lap = [], key = '', acc = 0, side = 1;
-  const nowMs = () => new Date(I.store?.state?.today || 0).getTime() + I.day * 864e5 + I.clockMin * 6e4;
+  const nowMs = () => I.originMs + I.day * 864e5 + I.clockMin * 6e4;
   const place = (days) => { const r = .1 + .33 * Math.sqrt(clamp(days / 45, 0, 1)), a = -Math.PI / 2 + days * TAU / 30; return [.5 + Math.cos(a) * r, .5 + Math.sin(a) * r]; };
   function layout() {
     const now = nowMs(), ds = (I.store?.state?.deadlines || []).slice().sort((a, b) => new Date(a.due) - new Date(b.due));

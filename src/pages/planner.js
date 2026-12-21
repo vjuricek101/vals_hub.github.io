@@ -4,6 +4,8 @@
 // Reads/writes the shared store only. No network, no own rAF loop. Each sub-view is built once and kept laid out
 // (hidden views are invisible + inert, not display:none) so switching is a class flip.
 import './planner.css';
+import { mountDataPanel } from './planner-data.js';
+import { sanitizeHtml } from '../sanitize.js';
 
 const NOTE_COLORS = ['butter', 'rose', 'sage', 'sky', 'lilac'];
 const DAY_START = 7 * 60, DAY_END = 24 * 60, SNAP = 15;
@@ -63,11 +65,11 @@ function countdown(due, now) {
 
 // plain text of a scratch note (first line = title) — also the export path (one .txt / .md per note)
 function noteText(html) {
-  const d = document.createElement('div'); d.innerHTML = html;
+  const d = document.createElement('div'); d.innerHTML = sanitizeHtml(html);
   for (const ck of d.querySelectorAll('.sp-ck')) ck.prepend(ck.dataset.done ? '- [x] ' : '- [ ] ');
   return (d.innerText ?? d.textContent).replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 }
-const linesOf = (html) => { const d = document.createElement('div'); d.innerHTML = html; return [...d.childNodes].map((n) => n.textContent.replace(/\u00a0/g, ' ').trim()).filter(Boolean); };
+const linesOf = (html) => { const d = document.createElement('div'); d.innerHTML = sanitizeHtml(html); return [...d.childNodes].map((n) => n.textContent.replace(/\u00a0/g, ' ').trim()).filter(Boolean); };
 
 // ---------- module ----------
 export default {
@@ -101,13 +103,15 @@ export default {
     const taskOf = (tid) => S.tasks.find((t) => t.id === tid);
 
     const root = h('div', { class: 'pl', 'data-sub': ctx.sub || 'today' });
-    root.append(h('p', { class: 'pl-eyebrow' }, h('span', { text: "val's planner" })));
+    const eyebrow = h('div', { class: 'pl-eyebrow' }, h('span', { text: "val's planner" }));
+    root.append(eyebrow);
     const live = h('p', { class: 'pl-sr', 'aria-live': 'polite' });
     root.append(live);
     el.append(root);
     let liveTimer = 0;
     const announce = (msg) => { clearTimeout(liveTimer); live.textContent = ''; liveTimer = setTimeout(() => { live.textContent = msg; }, 40); };
     cleanups.push(() => clearTimeout(liveTimer));
+    cleanups.push(mountDataPanel(eyebrow, { store, announce }));   // sync status, sign-in, export / import
 
     // the expand control every view carries (full screen: see the dialog at the bottom)
     const fullBtn = () => h('button', { class: 'pl-btn pl-icon pl-full-btn', type: 'button', 'aria-label': 'Full screen', title: 'Full screen', onclick: (e) => toggleFull(e.currentTarget) },
@@ -1579,10 +1583,67 @@ export default {
         h('div', { class: 'pl-cal-top' }, prev, monthTitle, next),
         h('div', { class: 'pl-cal-dow', 'aria-hidden': 'true' }, DOW.map((d) => h('span', { text: d.slice(0, 2) }))),
         grid, legend);
+      // add a deadline: a small form on the card (open by itself while the list is empty)
+      const KINDS = ['hw', 'lab', 'exam', 'admin', 'other'];
+      const fTitle = h('input', { class: 'pl-f-in', type: 'text', name: 'title', required: true, maxlength: '120', autocomplete: 'off', placeholder: 'what’s due', 'aria-label': 'What’s due' });
+      const fDate = h('input', { class: 'pl-f-in', type: 'date', name: 'date', required: true, 'aria-label': 'Due date' });
+      const fTime = h('input', { class: 'pl-f-in', type: 'time', name: 'time', 'aria-label': 'Due time (empty = end of day)' });
+      const fCourse = h('select', { class: 'pl-f-in', name: 'course', 'aria-label': 'Class' },
+        h('option', { value: '', text: 'no class' }), S.courses.map((c) => h('option', { value: c.id, text: c.code })));
+      const fKind = h('select', { class: 'pl-f-in', name: 'kind', 'aria-label': 'Kind' }, KINDS.map((k) => h('option', { value: k, text: k })));
+      const fMsg = h('p', { class: 'pl-f-msg', id: 'pl-f-msg', role: 'status', 'aria-live': 'polite' });
+      const fCancel = h('button', { class: 'pl-btn pl-btn-ink', type: 'button', text: 'cancel', onclick: () => openForm(false) });
+      const form = h('form', { class: 'pl-dl-form', hidden: true, 'aria-label': 'Add a deadline', novalidate: true },
+        fTitle, h('div', { class: 'pl-f-row' }, fDate, fTime), h('div', { class: 'pl-f-row' }, fCourse, fKind),
+        h('div', { class: 'pl-f-row pl-f-acts' }, fMsg, fCancel, h('button', { class: 'pl-btn pl-btn-gold', type: 'submit', text: 'add' })));
+      const addBtn = h('button', { class: 'pl-btn pl-btn-ink pl-dl-add', type: 'button', 'aria-expanded': 'false', text: '+ add', onclick: () => openForm(form.hidden, true) });
+      // "EE 180 · HW 2" picks EE 180 by itself (only while no class has been chosen by hand)
+      let courseTouched = false;
+      const norm = (x) => x.toLowerCase().replace(/\s+/g, '');
+      fTitle.addEventListener('input', () => {
+        if (courseTouched) return;
+        const t = norm(fTitle.value), c = S.courses.find((x) => t.startsWith(norm(x.code)));
+        if ((c?.id || '') !== fCourse.value) { fCourse.value = c?.id || ''; fCourse.dispatchEvent(new Event('change')); }
+      });
+      fCourse.addEventListener('input', () => { courseTouched = true; });
+      fCourse.addEventListener('change', () => { if (!fCourse.value && fKind.value !== 'exam') fKind.value = 'admin'; else if (fCourse.value && fKind.value === 'admin') fKind.value = 'hw'; });
+      function openForm(open, focus = false) {
+        form.hidden = !open; addBtn.setAttribute('aria-expanded', String(open)); addBtn.hidden = open;
+        if (open) {
+          if (!fDate.value) fDate.value = dayKey(now());
+          if (!fCourse.value && fKind.value === 'hw') fKind.value = 'admin';
+          flag(null, '');
+          if (focus) fTitle.focus();
+        } else if (focus !== false) addBtn.focus({ preventScroll: true });
+      }
+      /** Mark one field as the problem (or none) and say why, tied to the field for screen readers. */
+      function flag(field, text) {
+        for (const f of [fTitle, fDate]) {
+          if (f === field) { f.setAttribute('aria-invalid', 'true'); f.setAttribute('aria-describedby', 'pl-f-msg'); }
+          else { f.removeAttribute('aria-invalid'); f.removeAttribute('aria-describedby'); }
+        }
+        fMsg.textContent = text;
+      }
+      fTitle.addEventListener('input', () => { if (fTitle.value.trim() && fTitle.hasAttribute('aria-invalid')) flag(null, ''); });
+      fDate.addEventListener('input', () => { if (fDate.value && fDate.hasAttribute('aria-invalid')) flag(null, ''); });
+      form.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.deadlines.length) { e.preventDefault(); e.stopPropagation(); openForm(false); addBtn.focus(); } });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = fTitle.value.trim();
+        if (!title) { flag(fTitle, 'name it first'); fTitle.focus(); return; }
+        if (!fDate.value) { flag(fDate, 'pick a date'); fDate.focus(); return; }
+        const [y, m, d] = fDate.value.split('-').map(Number);
+        const [hh, mm] = fTime.value ? fTime.value.split(':').map(Number) : [23, 59];
+        const dl = store.actions.addDeadline({ title, due: new Date(y, m - 1, d, hh, mm), course: fCourse.value || null, kind: fKind.value });
+        if (!dl) { flag(fDate, 'that date doesn’t work'); fDate.focus(); return; }
+        announce(`Added ${dl.title}.`);
+        fTitle.value = ''; fTime.value = ''; flag(null, ''); courseTouched = false;
+        fTitle.focus();   // ready for the next one; Esc or cancel closes the form
+      });
       const cork = h('div', { class: 'pl-cork', 'data-view': view }, weekPaper, monthPaper,
         h('div', { class: 'pl-dl-card' },
           h('span', { class: 'pl-pin pl-pin-c', 'aria-hidden': 'true' }),
-          h('h3', { class: 'pl-dl-title', text: 'hard deadlines' }), list));
+          h('div', { class: 'pl-dl-headrow' }, h('h3', { class: 'pl-dl-title', text: 'hard deadlines' }), addBtn), form, list));
       const sec = h('section', { class: 'pl-view pl-cal', 'data-sub': 'calendar', 'aria-label': 'Calendar' },
         viewHead('calendar', h('div', { class: 'pl-seg', role: 'group', 'aria-label': 'View' }, viewBtns)), cork);
 
@@ -1626,8 +1687,13 @@ export default {
         grid.replaceChildren(...rows);
       }
       function renderList() {
-        const t = now();
-        list.replaceChildren(...deadlines().map((d) => {
+        const t = now(), all = deadlines();
+        if (!all.length) {
+          list.replaceChildren(h('li', { class: 'pl-dl-empty' }, 'nothing due yet'));
+          if (form.hidden) openForm(true);
+          return;
+        }
+        list.replaceChildren(...all.map((d) => {
           const cd = countdown(d.at, t), c = course(d.course);
           const li = h('li', {}, h('button', {
             class: `pl-dl is-${d.kind} lvl-${cd.level}${hl.id === d.id || hl.key === dateKey(d.at) ? ' is-hl' : ''}`, type: 'button', 'data-id': d.id, 'data-tint': tintOf(d.course),
@@ -1642,6 +1708,8 @@ export default {
             h('span', { class: `pl-kind is-${d.kind}`, text: d.kind }),
             h('span', { class: 'pl-dl-cd', text: cd.text }))));
           if (c) li.dataset.course = c.code;
+          if (hl.id === d.id) li.append(h('button', { class: 'pl-dl-x', type: 'button', text: 'remove', 'aria-label': `Remove ${d.title}`,
+            onclick: () => { hl = { id: null, key: null }; store.actions.removeDeadline(d.id); announce(`Removed ${d.title}.`); addBtn.hidden ? fTitle.focus() : addBtn.focus(); } }));
           return li;
         }));
       }
@@ -1863,7 +1931,7 @@ export default {
         if (prev && prev.id !== nid && !prev.deleted && !info(prev).text.trim()) { cache.delete(prev.id); selfWrite = true; store.actions.scratchPurge(prev.id); selfWrite = false; listSoon(); }   // empty notes vanish
         openId = nid && noteById(nid) ? nid : null;
         const n = openId && noteById(openId);
-        ed.innerHTML = n?.html || '<div><br></div>';
+        ed.innerHTML = (n?.html && sanitizeHtml(n.html)) || '<div><br></div>';
         for (const [id, e] of itemEls) { if (id === openId) e.setAttribute('aria-current', 'true'); else e.removeAttribute('aria-current'); }
         paintBar();
         selfWrite = true; store.actions.scratchOpen(openId); selfWrite = false;
@@ -2036,7 +2104,7 @@ export default {
       renderList();
       open(start, false);
       if (!start) shell.dataset.pane = 'list';
-      cleanups.push(store.on('scratch', () => { if (selfWrite) return; renderList(); if (openId && !noteById(openId)) open(null, false); else if (openId && document.activeElement !== ed) { ed.innerHTML = noteById(openId).html || '<div><br></div>'; paintBar(); } }),
+      cleanups.push(store.on('scratch', () => { if (selfWrite) return; renderList(); if (openId && !noteById(openId)) open(null, false); else if (openId && document.activeElement !== ed) { ed.innerHTML = sanitizeHtml(noteById(openId).html) || '<div><br></div>'; paintBar(); } }),
         () => { clearTimeout(listT); flush(); });
       return {
         sec,
