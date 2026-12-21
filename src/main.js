@@ -394,16 +394,17 @@ window.addEventListener('keydown', (e) => {
 // planner's first tab → the hub). → stops at the last tab. Only when focus isn't in something that uses arrows itself
 // (text, the calendar grid, blocks, lists, folders): i.e. on the page, a view's title, the nav or a tab button.
 // Click a view's title (or press Esc in text) to get back here.
-const ARROW_OK = 'body, html, h1[data-heading], .pl-title, .panel, .panel-body, #nav a, .pl-full-tab, .pl-full-x, .pl-full-btn, .nt-head__title, .nt-switch__btn, .nt-shelfback, .nt-sheet__title';
+const ARROW_OK = 'body, html, h1[data-heading], .pl-title, .panel, .panel-body, #nav a, .pl-full-tab, .pl-full-x, .pl-full-btn, .nt-head__title, #nt-h-notes, .nt-switch__btn, .nt-deskbtn, .nt-shelfback, .nt-sheet__title';
 let arrowStep = null;   // 'nav' | 'page': where focus goes after an arrow-key switch (read by route())
 window.addEventListener('keydown', (e) => {
   if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const t = e.target;
   if (!t?.matches?.(ARROW_OK) || t.isContentEditable) return;
-  if (document.querySelector('dialog[open]')) return;   // a full-screen view keeps its own keys
   const dir = e.key === 'ArrowRight' ? 1 : -1;
   const { station, sub } = parse(location.hash), n = NAV[station];
-  if (current?.station === station && current.handle?.arrow?.(dir)) { e.preventDefault(); return; }   // the page's own tabs (a class folder)
+  // the page's own tabs first (a class folder's files, the planner's full-screen tabs); it may claim keys inside its dialog
+  if (current?.station === station && current.handle?.arrow?.(dir)) { e.preventDefault(); return; }
+  if (document.querySelector('dialog[open]')) return;   // any other full-screen view keeps its own keys
   let to = null;
   if (n?.arrows && sub) {
     const i = n.subs.indexOf(sub), j = i + dir;

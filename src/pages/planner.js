@@ -984,7 +984,8 @@ export default {
       const range = h('h3', { class: 'pl-tg-range' });
       const prevBtn = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Previous week', title: 'Previous week', text: '‹', onclick: () => shiftWeek(-1) });
       const nextBtn = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Next week', title: 'Next week', text: '›', onclick: () => shiftWeek(1) });
-      const todayBtn = h('button', { class: 'pl-btn pl-btn-ink', type: 'button', text: 'today', onclick: () => { anchor = focusDay = todayKey(); render(); scrollToNow(); } });
+      // "today" keeps its place while hidden (.is-here: visibility), so › never moves; pressing it leaves focus on ›
+      const todayBtn = h('button', { class: 'pl-btn pl-btn-ink pl-to-today', type: 'button', text: 'today', onclick: () => { anchor = focusDay = todayKey(); render(); scrollToNow(); nextBtn.focus({ preventScroll: true }); } });
       const top = fixedDay ? null : h('div', { class: 'pl-tg-top' }, prevBtn, range, nextBtn, todayBtn);
       const pills = h('div', { class: 'pl-tg-pills', role: 'group', 'aria-label': 'Show day' });
       const head = h('div', { class: 'pl-tg-head' });
@@ -1127,7 +1128,7 @@ export default {
           range.textContent = days.length > 1
             ? `${MON[a.getMonth()]} ${a.getDate()} – ${a.getMonth() === z.getMonth() ? '' : MON[z.getMonth()] + ' '}${z.getDate()}`
             : `${DOW[a.getDay()]}, ${MON[a.getMonth()]} ${a.getDate()}`;
-          todayBtn.hidden = anchor === tk && (cols === 7 || focusDay === tk);
+          todayBtn.classList.toggle('is-here', anchor === tk && (cols === 7 || focusDay === tk));
         }
         if (!fixedDay && cols < 7) pills.replaceChildren(...windowDays().map((day) => {
           const d = keyDate(day), n = blocksOn(day).length;
@@ -1171,10 +1172,14 @@ export default {
         undo = rec || null;
         statusText.textContent = text;
         status.hidden = false; undoBtn.hidden = !undo;
-        clearTimeout(statusTimer); statusTimer = setTimeout(() => { status.hidden = true; }, 8000);
+        clearTimeout(statusTimer); statusTimer = setTimeout(hideStatus, 8000);
       }
+      // the status (and its undo) stays up while focus is in it, so focus never drops to the page; 8 s once it leaves
+      const hideStatus = () => { if (!status.contains(document.activeElement)) status.hidden = true; };
+      status.addEventListener('focusout', (e) => { if (!status.hidden && !status.contains(e.relatedTarget)) { clearTimeout(statusTimer); statusTimer = setTimeout(hideStatus, 8000); } });
       function doUndo() {
         const u = undo; if (!u) return; undo = null;
+        if (document.activeElement === undoBtn) queueMicrotask(() => scroller.focus({ preventScroll: true }));   // undo hides itself below
         if (u.type === 'move') { const b = blockById(u.id); if (!b) return; ensureVisible(u.view || u.from.day); store.actions.moveBlock(u.id, u.from); if (kb?.id === u.id) kb.base = u.from; announce(`${blockLabel(b)} back to ${where(u.from)}`); }
         else if (u.type === 'add') { const b = store.actions.removeBlock(u.id); if (b) announce(`${blockLabel(b)} removed`); }
         else if (u.type === 'skip') { const b = blockById(u.id); if (!b) return; store.actions.updateBlock(u.id, { skip: (b.skip || []).filter((k) => k !== u.day) }); ensureVisible(u.day); announce(`${blockLabel(b)} restored on ${dayLong(u.day)}`); }
@@ -1677,6 +1682,7 @@ export default {
       const monthTitle = h('h3', { class: 'pl-cal-month', 'aria-live': 'polite' });
       const prev = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Previous month', title: 'Previous month', text: '‹', onclick: () => shift(-1) });
       const next = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Next month', title: 'Next month', text: '›', onclick: () => shift(1) });
+      const toMonth = h('button', { class: 'pl-btn pl-btn-ink pl-to-today', type: 'button', text: 'today' });   // back to this month (wired in buildCal)
       const grid = h('div', { class: 'pl-cal-grid', role: 'grid', 'aria-label': 'Month' });
       const list = h('ol', { class: 'pl-dl-list', 'aria-label': 'Hard deadlines, soonest first' });
       const legend = h('ul', { class: 'pl-legend', 'aria-label': 'Course colours' },
@@ -1687,7 +1693,7 @@ export default {
       const pins = () => [h('span', { class: 'pl-pin pl-pin-l', 'aria-hidden': 'true' }), h('span', { class: 'pl-pin pl-pin-r', 'aria-hidden': 'true' })];
       const weekPaper = h('div', { class: 'pl-cal-paper pl-week-paper' }, pins(), week.el);
       const monthPaper = h('div', { class: 'pl-cal-paper pl-month-paper', hidden: true }, pins(),
-        h('div', { class: 'pl-cal-top' }, prev, monthTitle, next),
+        h('div', { class: 'pl-cal-top' }, prev, monthTitle, next, toMonth),
         h('div', { class: 'pl-cal-dow', 'aria-hidden': 'true' }, DOW.map((d) => h('span', { text: d.slice(0, 2) }))),
         grid, legend);
       // add a deadline: a small form on the card (open by itself while the list is empty)
@@ -1764,9 +1770,11 @@ export default {
       const deadlines = () => S.deadlines.map((d) => ({ ...d, at: new Date(d.due) })).sort((a, b) => a.at - b.at);
       onSwipe(monthPaper, (d) => shift(d));
       function shift(dm) { vm += dm; if (vm < 0) { vm = 11; vy--; } if (vm > 11) { vm = 0; vy++; } renderGrid(); }
+      toMonth.addEventListener('click', () => { const t = now(); vy = t.getFullYear(); vm = t.getMonth(); renderGrid(); next.focus({ preventScroll: true }); });
 
       function renderGrid() {
         monthTitle.textContent = `${MONTH[vm]} ${vy}`;
+        { const t = now(); toMonth.classList.toggle('is-here', vy === t.getFullYear() && vm === t.getMonth()); }
         const first = new Date(vy, vm, 1), start = new Date(vy, vm, 1 - first.getDay());
         const days = new Date(vy, vm + 1, 0).getDate();
         const weeks = Math.ceil((first.getDay() + days) / 7);
@@ -1861,7 +1869,7 @@ export default {
       const sec = h('section', { class: 'pl-view pl-sched', 'data-sub': 'schedule', 'aria-label': 'Schedule' },
         viewHead('schedule'),
         h('div', { class: 'pl-sched-cols' },
-          h('div', { class: 'pl-wood pl-day-panel' }, h('div', { class: 'pl-sched-top' }, h('div', { class: 'pl-sched-date' }, prevDay, dateH, nextDay, backToday), status), day.el),
+          h('div', { class: 'pl-wood pl-day-panel' }, h('div', { class: 'pl-sched-top' }, h('div', { class: 'pl-sched-date' }, prevDay, nextDay, dateH, backToday), status), day.el),
           tray));
 
       const sorted = () => [...S.schedule].sort((a, b) => a.start - b.start);
@@ -1871,6 +1879,8 @@ export default {
         const cur = items.find((b) => m >= b.start && m < b.end), nxt = items.find((b) => b.start > m);
         const label = dateLabel(); if (dateH.textContent !== label) dateH.textContent = label;
         prevDay.disabled = off === 0; backToday.hidden = off === 0;
+        // a focused ‹ (now disabled) or "today" (now hidden) would drop focus to the page: keep it on ›
+        const a = document.activeElement; if ((a === prevDay && prevDay.disabled) || (a === backToday && backToday.hidden)) nextDay.focus({ preventScroll: true });
         if (off !== 0) {   // a later day: how full it is, not "now"
           const n = blocksOn(day.day()).filter((b) => b.kind !== 'blocked').length, txt = n ? `${n} planned` : 'nothing planned yet';
           if (status.textContent !== txt) status.textContent = txt;
@@ -2323,6 +2333,17 @@ export default {
 
     const api = {
       update(sub, opts) { show(sub || 'today', opts); },
+      // ← / → from main.js, full screen only: step through its tabs and stop at both ends (no leaving to the hub from
+      // inside full screen). Focus stays on the full-screen tab, or moves to the new view's title.
+      arrow(dir) {
+        if (!full) return false;
+        const j = SUBS.indexOf(current) + dir;
+        if (j < 0 || j >= SUBS.length) return true;
+        const onTab = document.activeElement?.classList.contains('pl-full-tab');
+        show(SUBS[j]); go('planner', SUBS[j]);
+        (onTab ? fullTabs[j] : views[SUBS[j]].sec.querySelector('.pl-title'))?.focus({ preventScroll: true });
+        return true;
+      },
       exportScratch: () => view('scratchpad').export(),   // [{ id, title, text }] — plain text / markdown per note
       unmount() { closeFull(); cleanups.forEach((f) => f()); root.remove(); document.querySelectorAll('.pl-spark, .pl-glint').forEach((s) => s.remove()); },
     };

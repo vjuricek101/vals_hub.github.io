@@ -24,6 +24,8 @@
 .pl :focus-visible { outline: 2px solid var(--lantern); outline-offset: 3px; }
 .pl-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .pl [hidden] { display: none !important; }
+/* round 18: a "today" that isn't needed keeps its place, so the ‹ › beside it never move (also off the tab order) */
+.pl-to-today.is-here { visibility: hidden; }
 
 /* tint slots (pastel face + darker ink for marks) */
 .pl [data-tint="lilac"] { --t: var(--note-lilac); --ti: var(--tint-lilac); }
@@ -342,7 +344,7 @@
 .pl-pin-c { left: 50%; margin-left: -8px; background: radial-gradient(circle at 35% 30%, var(--starlight), var(--lantern) 55%, var(--amber-pin)); }
 
 .pl-cal-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-.pl-cal-month { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: clamp(22px, 2.4vw, 28px); letter-spacing: -.01em; }
+.pl-cal-month { flex: 1 1 0; width: 0; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; font-family: var(--font-display);   /* round 18: stretches (and never widens the card), so › stays put */ font-weight: 500; font-size: clamp(22px, 2.4vw, 28px); letter-spacing: -.01em; }
 .pl-cal-dow, .pl-cal-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .pl-cal-dow span { padding: 0 6px 6px; font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
 .pl-day {
@@ -613,7 +615,7 @@
 .pl-sched-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .pl-sched-status { margin: 0; font-size: 14px; color: var(--cream); }
 .pl-sched-date { display: flex; align-items: center; gap: 6px; }
-.pl-sched-date .pl-h3 { margin: 0 4px 0 0; }
+.pl-sched-date .pl-h3 { margin: 0 4px 0 2px; white-space: nowrap; }   /* round 18: ‹ › sit before the date, so they never move */
 .pl-day-nav { min-width: 36px; min-height: 36px; padding: 0 10px; }
 .pl-wood .pl-day-nav { color: var(--cream) !important; border-color: color-mix(in srgb, var(--cream) 30%, transparent); background: color-mix(in srgb, var(--cream) 8%, transparent); }
 .pl-wood .pl-day-nav:hover:not(:disabled) { background: color-mix(in srgb, var(--cream) 16%, transparent); }
@@ -635,6 +637,7 @@
   .pl { font-size: 14.5px; padding-left: 16px; padding-right: 16px; }
   .pl-head { padding: 12px 14px; }
   .pl-tools { width: 100%; justify-content: space-between; }
+  .pl-full-btn { margin-left: auto; }   /* round 18: full screen sits at the right end on every tab */
   .pl-chip-link { order: 3; width: 100%; justify-content: flex-start; text-align: left; border-radius: 14px; }
   .pl-board { --nw: 132px; --nh: 118px; height: max(520px, 72vh); border-width: 7px; }
   .pl-paper { padding: 10px 22px 16px 34px; }
@@ -651,7 +654,8 @@
   .pl-tg { --rail: 44px; }
   .pl-tg-hr { font-size: 10.5px; right: 5px; }
   .pl-tb-label { font-size: 13px; }
-  .pl-head .pl-seg { width: 100%; }
+  .pl-head .pl-seg { flex: 1; }   /* shares its row with full screen */
+  .pl-cal-top { gap: 6px; } .pl-cal-month { font-size: 18px; } .pl-cal-top .pl-to-today { padding-inline: 10px; }   /* round 18: "September 2027" fits beside today */
   .pl-seg-btn { flex: 1; }
   .pl-day { min-height: 50px; padding: 3px 2px; align-items: center; }
   .pl-day-n { width: 24px; height: 24px; font-size: 13.5px; }
@@ -676,6 +680,13 @@
   .pl-del::before { inset: -8px; border-radius: 50%; }
   .pl-btn-ghost { position: relative; }
   .pl-btn-ghost::before { inset: -4px; border-radius: 50%; }
+  /* round 18: "today" / undo (36 px), week · month (38 px) and plan all (30 px) reach 44 px; up and down only, so
+     neighbours' pads don't overlap */
+  .pl-btn-ink, .pl-seg-btn, .pl-plan-all { position: relative; }
+  .pl-btn-ink::before, .pl-seg-btn::before, .pl-plan-all::before { content: ""; position: absolute; left: 0; right: 0; }
+  .pl-btn-ink::before { top: -4px; bottom: -4px; }
+  .pl-seg-btn::before { top: -3px; bottom: -3px; }
+  .pl-plan-all::before { top: -7px; bottom: -7px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -949,6 +960,7 @@
   .pl-tray-h { flex: none; margin: 0; font-size: 16px; }
   .pl-tray-top { flex: none; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; }
   .pl-plan-all { min-height: 30px; padding: 0 10px; font-size: 12px; }
+  .pl-sched-date .pl-h3 { font-size: 17px; }   /* round 18: ‹ › tomorrow · Dec 22 today fits a phone row */
   .pl-tray-list { flex: 1; min-width: 0; display: flex; gap: 6px; padding: 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
   .pl-tray-list::-webkit-scrollbar { display: none; }
   .pl-tray-list > li { flex: none; }

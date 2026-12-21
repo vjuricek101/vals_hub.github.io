@@ -653,7 +653,8 @@ export default {
         const docs = ['page', ...(sheetFor(ui.course).length ? ['sheet'] : []), 'links'];
         const i = docs.indexOf(docFor(ui.course)), j = i + dir;
         if (j < 0) { arrowBack = true; backToShelf(); return true; }
-        if (j < docs.length) showDoc(docs[j], document.activeElement?.classList.contains('nt-switch__btn') ? false : true);
+        // on the switch or a page tool (new tab / expand hide off the course page): land on the new file's switch button
+        if (j < docs.length) showDoc(docs[j], !document.activeElement?.matches?.('.nt-switch__btn, .nt-deskbtn'));
         return true;
       },
       unmount() {

@@ -223,7 +223,9 @@
 .nt-desk { min-width: 0; position: relative; }
 /* the open class: back to the shelf · its name · the file switch, on the dark room above the page */
 .nt-deskbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px 14px; margin: 0 0 14px; }   /* one row: the class title shortens first */
-.nt-deskbar__name { flex: 0 1 auto; margin-right: auto !important; min-width: 0; display: flex; align-items: baseline; gap: 12px; margin: 0; padding: 6px 14px 8px; border-radius: 12px;
+.nt-deskbar__name { flex: 0 1 auto; margin-right: auto !important; min-width: 0; display: flex; align-items: baseline; gap: 12px; margin: 0; border-radius: 12px;
+  /* round 18: always 44 px tall like its neighbours (the code's size clamps), text on its baseline */
+  padding: calc((44px - clamp(24px, 2.4vw, 30px)) / 2 - 1px) 14px calc((44px - clamp(24px, 2.4vw, 30px)) / 2 + 1px);
   background: color-mix(in srgb, var(--night-head) 55%, transparent); box-shadow: var(--edge-light); }
 .nt-deskbar__code { flex: none; font: 400 clamp(24px, 2.4vw, 30px)/1 var(--font-display); color: var(--starlight); letter-spacing: -.01em; }
 .nt-deskbar__title { min-width: 0; font-size: 14px; color: var(--frost); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -530,6 +532,11 @@
 }
 
 @media (pointer: coarse) { .nt-pager__btn { min-height: 44px; } }
+/* round 18: the file switch (36 px) gets a 44 px hit area on touch, up and down only; it looks the same */
+@media (max-aspect-ratio: 17/20), (pointer: coarse) {
+  .nt-switch__btn { position: relative; }
+  .nt-switch__btn::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; }
+}
 @container nt (max-width: 900px) {
   .nt-deskbar .nt-deskbtn { padding: 0; width: 44px; justify-content: center; font-size: 0; }   /* icon only (its aria-label names it) */
   .nt-deskbar .nt-deskbtn svg { width: 18px; height: 18px; }

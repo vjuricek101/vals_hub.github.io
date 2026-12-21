@@ -268,3 +268,28 @@ Val: "I like a more pastel/blush/soft lavender and sage." This replaces round 16
 - **Folders:** pastel glass (`--folder-lavender` #b3a6e0, `--folder-sage` #a3bf9b, `--folder-blush` #e3adc0), cycling lavender · sage · blush and shifting one step per row: CS 217 lavender, EE 180 sage, EE 292A blush, EE 272 sage, PHYS 41 blush, EE 102A lavender. Sky is off the shelf. The label's smoked pane is a little darker (40%) so the light type still reads on paler glass.
 - **Post-its:** berry becomes blush (`--note-blush`, a cooler pink than rose). Rose is out of the automatic mix and the swatches (too close to blush); old rose and berry notes still draw. The mix is sage, blush, lilac, butter, sky, and the soft trio gets two turns per round. hw is blush.
 - **Study pages:** chips and formula bands cycle lavender, sage, blush, sky.
+
+## Round 18: nav audit and polish (2026-12-21)
+
+A careful pass over every button that moves between pages, at 1280, 1024 and 375 px, by mouse and keyboard. Nothing
+was redesigned; the round 15 nav stays as it is. Each fix was reviewed by creative-director, qa-reviewer and
+frontend-engineer before it went in.
+- **Arrows in planner full screen:** ← / → step through the full-screen tabs and stop at both ends (they don't leave
+  full screen for the hub). Focus stays on the full-screen tab, or on the new view's title.
+- **Arrows right after opening a folder:** focus lands on the folder's hidden heading, and ← / → now work from there
+  without tabbing in. They also work from new tab and expand (so after closing a full-screen course page); stepping off
+  the course page from those lands on the file switch.
+- **Schedule ‹ › stay put:** they sit together before the date (‹ › tomorrow · Dec 22 · today), so › no longer jumps as
+  the date's width changes. The date is a little smaller on phones so the row fits.
+- **"today" holds its place:** week and month keep the space of a "today" they don't need, so › never moves on the first
+  step away. Month view gets the same "today" as week and schedule (shown once you've left this month).
+- **Focus never drops to the page:** a ‹ that turns off at today, a "today" that hides itself, and the undo after
+  "plan all" or an undo press all hand focus on (to › or the day) instead of losing it; the undo stays up while focused.
+- **Phones:** the full-screen button sits at the right end of the header on every planner tab (week · month shares its
+  row). Invisible touch pads bring the file switch, "today", undo, week · month and "plan all" to 44 px hit areas;
+  nothing looks different.
+- **Class bar:** the class-name pill is 44 px tall at every width, like the buttons beside it.
+- **Not done (reviewed and turned down):** padding short scheduled blocks so → × don't cover the time while hovered
+  (creative-director: only on hover, trades "11–11" for "11–11:3…", not worth the layout shift); moving the schedule to
+  the day "plan all" filled late at night (a behaviour change Val hasn't asked for; the real gap was the undo losing
+  focus, fixed above).
