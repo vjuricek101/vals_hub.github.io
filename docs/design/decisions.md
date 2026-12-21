@@ -200,3 +200,11 @@ with a little snow from the blade. Remove "little settings". Remove the door (th
 - **Scrapbook chrome (Val picked it from three directions):** the name is cut-out paper letters (option "a"), the sections are pastel file tabs hanging from the top edge (the open one carries its sub-pages, current one underlined in wavy pen), and the glance is a ticket stub, a sticky-note stack and a notebook page. Design canvas: https://claude.ai/artifact/AmPeC476ikQwD6mKocuDvC
 - **No formulas tab (Val):** a formula sheet belongs to its class. Opening a class lands on its notes; a "notes | formulas" switch at the top of the desk flips to that class's sheet (shown only when the class has one). Old `#notes/formulas` links land on the sheet.
 - **New classes:** EE 272, PHYS 41 and EE 102A join CS 217, EE 180 and EE 292A. `tools/sync-courses.sh` now copies every class by default (PHYS 41's page file is `ph41_coursepage.html`). EE 102A had no course page, so one was built at `classes/ee102a/html/ee102a_coursepage.html` from the PH41 template (concept map, schedule, four topic groups, a time ↔ frequency table, explain it back; no clips yet).
+
+## Round 10 — calmer hub (2026-12-20)
+
+- Val felt the sticky-note look had taken over the homepage. Round 3 on the design canvas tried three calmer directions (A one scrap, B lamplight type, C moon countdown), each with only the next deadline.
+- **Picked:** B's deadline, A's nav, B's name. Canvas board "Picked" records it: https://claude.ai/artifact/AmPeC476ikQwD6mKocuDvC
+- **Name:** "val's hub" set in Fraunces (italic light + medium) in starlight with a soft lamp glow and a small lantern star. The cut-out paper letters are gone.
+- **Nav:** one small dark-glass pill with italic "planner" and "notes". The open section shows its sub-pages inside the pill, and the current one gets a short lantern underline. On phones the name and pill share one row, and the sub-pages hang below in their own glass strip.
+- **Hub:** only the next deadline, set as type on the scene bottom-left (no card): a small label, a big countdown with lantern units (1d 1h), the title, then the date. A lantern rule on the left groups it, and a dark falloff in that corner keeps it readable. Sticky notes and "right now" are no longer on the homepage (they're in the planner).
