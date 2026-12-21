@@ -9,6 +9,7 @@
   /* sticky notes (warm pastels that read under candlelight) */
   --note-butter: #fbe9a6; --note-rose: #f6c9cf; --note-sage: #cfe3c4; --note-sky: #c9dcf2; --note-lilac: #dcd0f2;
   --note-blush: #f4cbd9;   /* round 17: soft blush (cooler than rose, which left the mix) */
+  --note-peach: #f8d6bd;   /* round 18b: the "class" category's own colour (out of the mix, like rose) */
   /* light-mode paper for notes + formula sheets (study-guide-style) */
   --paper: #FBFBFD; --paper-ink: #1D1D1F; --paper-accent: #4A7BD0; --paper-warn: #C2412D;
   --paper-lavender: #E6E0FA; --paper-sky: #DCEBFA; --paper-mint: #D9F2E6; --paper-peach: #FDE5D6; --paper-rose: #F9DDE6;
@@ -65,7 +66,7 @@
   --pin-red: #c4553f; --pin-light: #ffd9cf; --pin-dark: #7d2c1f; --today-ink: #8a2f1f; --error-ink: #9c3a26;
   --error-on-dark: #f3a98a; --highlight-bg: #fbe3b8;
   /* planner tints and deadline kinds */
-  --tint-rose: #a8473a; --tint-lilac: #5f4b9c; --tint-sky: #33609b; --tint-sage: #46753c; --tint-butter: #85660f; --tint-blush: #9a4562;
+  --tint-rose: #a8473a; --tint-lilac: #5f4b9c; --tint-sky: #33609b; --tint-sage: #46753c; --tint-butter: #85660f; --tint-blush: #9a4562; --tint-peach: #8f4d22;
   --kind-exam: #b5523a; --kind-exam-bg: #fbd9c4; --kind-exam-ink: #6e2414; --kind-exam-row: #fde6d6;
   --kind-exam-on: #fff6ea; --kind-lab-bg: #dfeedd; --kind-lab-ink: #355d2c; --kind-hw-bg: #e3ebf7;
   --kind-hw-ink: #2d5487; --kind-admin-bg: #f5e0d8; --kind-admin-ink: #8a3b2c; --block-class: #e5adb6;

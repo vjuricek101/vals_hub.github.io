@@ -190,9 +190,12 @@ function setPos(el, station, x, y) {
   x = Math.min(Math.max(x, 160 - W - L), innerWidth - 160 - L);
   y = Math.min(Math.max(y, 8 - T), innerHeight - 80 - T);
   if (!H) { x = 0; y = 0; }
-  panelPos[station] = { x: Math.round(x), y: Math.round(y) };
+  panelPos[station] = { ...panelPos[station], x: Math.round(x), y: Math.round(y) };   // keeps its size (w, h)
   el.style.setProperty('--dx', `${panelPos[station].x}px`); el.style.setProperty('--dy', `${panelPos[station].y}px`);
+  overNav(el, station);
 }
+// round 18b: a window pulled up past its usual top (72px) sits over the name and nav until it's moved or shrunk back
+const overNav = (el, station) => document.documentElement.classList.toggle('panel-over', el.offsetTop + (panelPos[station]?.y || 0) < TOP);
 function addGrip(el, station) {
   const g = document.createElement('button');
   g.type = 'button'; g.className = 'panel-grip';
@@ -220,11 +223,95 @@ function addGrip(el, station) {
     else return;
     e.preventDefault(); savePos();
   });
+  addCorners(el, station);
+}
+
+// round 18b: drag a corner to make the window bigger; its starting size is the smallest it gets. The extra size rides
+// on --gw / --gh (world.css adds them to the width and bottom), a left or top corner also shifts --dx / --dy so the
+// opposite corner stays put. Edges stay 8px inside the screen; a top corner can pull the window up over the name and
+// nav (overNav puts it above them while it's up there). Keys: the bottom-right corner is a button
+// (arrows grow / shrink it, Home = smallest); double-click any corner for the smallest size.
+const EDGE = 8, TOP = 72;   // TOP = the planner's own top (world.css): the name and nav sit above it
+// one axis of a corner drag. s0: the extra size at the start, d: how far the pointer moved, near: a left/top corner.
+// roomNear/roomFar: how far the near/far edge may still move out. Growing takes room on the dragged side first, then the
+// other, so every corner grows diagonally even against a screen edge (a bottom corner at the bottom pulls the top up).
+// Shrinking from a bottom corner gives back the nav's space first: the top returns toward its usual place (pos < 0 =
+// above it) before the bottom comes up. Sideways there's nothing to give back, so pos is 0 there.
+function axis(s0, d, near, roomNear, roomFar, pos) {
+  const want = Math.max(0, near ? s0 - d : s0 + d);
+  if (want <= s0) return { size: want, move: near ? s0 - want : Math.min(s0 - want, Math.max(0, -pos)) };
+  const a = Math.min(want - s0, Math.max(0, near ? roomNear : roomFar));
+  const b = Math.min(want - s0 - a, Math.max(0, near ? roomFar : roomNear));
+  return { size: s0 + a + b, move: -(near ? a : b) };   // move: how far the near edge shifts (negative = out)
+}
+function sizeFrom(el, station, s, edges, mx, my) {
+  const now = cur(station);   // offsetLeft/Top ignore `translate`; offsetWidth/Height include the current growth
+  const L = el.offsetLeft + s.x, T = el.offsetTop + s.y, W0 = el.offsetWidth - now.w, H0 = el.offsetHeight - now.h;
+  let { x, y, w, h } = s;
+  const hx = axis(s.w, mx, edges.includes('l'), L - EDGE, innerWidth - EDGE - (L + W0 + s.w), 0);
+  const vy = axis(s.h, my, edges.includes('t'), T - EDGE, innerHeight - EDGE - (T + H0 + s.h), s.y);   // the top may go up over the nav
+  w = hx.size; x = s.x + hx.move; h = vy.size; y = s.y + vy.move;
+  setSize(el, station, { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
+}
+function setSize(el, station, p) {
+  panelPos[station] = p;
+  el.style.setProperty('--dx', `${p.x}px`); el.style.setProperty('--dy', `${p.y}px`);
+  el.style.setProperty('--gw', `${p.w}px`); el.style.setProperty('--gh', `${p.h}px`);
+  overNav(el, station);
+}
+const cur = (station) => ({ x: 0, y: 0, w: 0, h: 0, ...panelPos[station] });
+// a grown window on a smaller screen (or one saved on a bigger screen): shrink the extra size until it fits, then keep
+// the whole window on screen. A window at its smallest keeps the grip's rules (it may hang partly off screen).
+function fitPanel(el, station) {
+  const p = cur(station);
+  if (!p.w && !p.h) return false;
+  if (!el.querySelector('.panel-size')?.offsetParent) return true;   // phone layout: no corners, the size waits for a desktop
+  const W0 = el.offsetWidth - p.w, H0 = el.offsetHeight - p.h;
+  if (W0 <= 0 || H0 <= 0) return true;   // hidden or not laid out yet
+  const w = Math.min(p.w, Math.max(0, innerWidth - 2 * EDGE - W0)), h = Math.min(p.h, Math.max(0, innerHeight - 2 * EDGE - H0));
+  setSize(el, station, { ...p, w, h });
+  const L = el.offsetLeft, T = el.offsetTop, W = el.offsetWidth, H = el.offsetHeight;
+  const x = Math.min(Math.max(p.x, EDGE - L), Math.max(EDGE - L, innerWidth - EDGE - L - W));
+  const y = Math.min(Math.max(p.y, EDGE - T), Math.max(EDGE - T, innerHeight - EDGE - T - H));
+  setSize(el, station, { x: Math.round(x), y: Math.round(y), w, h });
+  return true;
+}
+// smallest: keeps the window's middle where it was, but never above its usual top, so the name and nav come back
+function smallest(el, station) { const p = cur(station); setSize(el, station, { ...p, w: 0, h: 0 }); setPos(el, station, p.x + p.w / 2, Math.max(0, p.y + p.h / 2)); savePos(); }
+function addCorners(el, station) {
+  const p = cur(station);
+  el.style.setProperty('--gw', `${p.w}px`); el.style.setProperty('--gh', `${p.h}px`);
+  requestAnimationFrame(() => fitPanel(el, station));   // once it's on the page (a size saved on a bigger screen)
+  for (const edges of ['tl', 'tr', 'bl', 'br']) {
+    const kb = edges === 'br';
+    const c = document.createElement(kb ? 'button' : 'span');
+    c.className = 'panel-size'; c.dataset.edges = edges;
+    if (kb) { c.type = 'button'; c.setAttribute('aria-label', 'Resize window: arrow keys make it bigger or smaller. Home makes it the smallest.'); }
+    else c.setAttribute('aria-hidden', 'true');
+    el.appendChild(c);
+    let drag = null;
+    c.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, s: cur(station) };
+      c.setPointerCapture(e.pointerId); el.classList.add('is-sizing'); e.preventDefault();
+    });
+    c.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) sizeFrom(el, station, drag.s, edges, e.clientX - drag.x0, e.clientY - drag.y0); });
+    const end = (e) => { if (!drag || e.pointerId !== drag.id) return; drag = null; el.classList.remove('is-sizing'); savePos(); };
+    c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+    c.addEventListener('dblclick', () => smallest(el, station));
+    if (kb) c.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 96 : 24;
+      const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+      if (d) { sizeFrom(el, station, cur(station), 'br', d[0], d[1]); savePos(); } else if (e.key === 'Home') smallest(el, station); else return;
+      e.preventDefault();
+    });
+  }
 }
 addEventListener('resize', () => {
   for (const st of ['planner']) {
     const el = (current?.station === st ? current.el : parked.get(st)?.el);
-    if (el && panelPos[st] && !el.hidden) setPos(el, st, panelPos[st].x, panelPos[st].y);
+    if (!el || !panelPos[st] || el.hidden) continue;
+    if (!fitPanel(el, st)) setPos(el, st, panelPos[st].x, panelPos[st].y);
   }
 });
 let navSeq = 0, booted = false, view = null;   // view: 'pond' | 'room' (what is showing / becoming shown)

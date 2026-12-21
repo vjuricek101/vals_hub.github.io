@@ -13,11 +13,13 @@ const DAY_START = 7 * 60, DAY_END = 24 * 60, SNAP = 15;
 const AUTO_START = 11 * 60;   // plan all / a to-do clicked into the schedule never lands before 11am (Val's day starts then)
 const TINT = { lavender: 'lilac', sky: 'sky', mint: 'sage', sage: 'sage', blush: 'blush', rose: 'rose' }; // course tint → palette slot
 // categories by keyword (whole words, any case): each has its own note colour and a small word on the post-it.
-// First match wins, so "work on pset" is hw, not work.
+// First match wins, so "work on pset" is hw, not work, and "study for class" is study.
 const CATS = [
   { id: 'hw', color: 'blush', re: /\b(hw\d*|psets?\d*|homework|problem\s*sets?)\b/i },
   { id: 'study', color: 'lilac', re: /\b(study|studying|review|exams?|midterms?|quiz(zes)?)\b/i },
+  { id: 'class', color: 'peach', re: /\b(class(es)?|lectures?)\b/i },   // round 18b: peach, its own colour (out of the mix)
   { id: 'move', color: 'sage', re: /\b(gym|skate|skating|workout|run|running|climb|climbing|swim|swimming|yoga)\b/i },
+  { id: 'research', color: 'butter', re: /\b(research|papers?)\b/i },   // before work: "research meeting" is research
   { id: 'work', color: 'sky', re: /\b(work|shift|meeting)\b/i },
 ];
 const catOf = (text) => CATS.find((c) => c.re.test(text || '')) || null;
@@ -945,7 +947,8 @@ export default {
       taskId: it.taskId, deadlineId: it.deadlineId, course: it.course || (it.taskId ? taskOf(it.taskId)?.course : null) || undefined });
 
     // =====================================================================
-    // TIME GRID — vertical day columns. Drag a block to move it (15-min snap, across days), its bottom edge to resize,
+    // TIME GRID — vertical day columns. Drag a block to move it (15-min snap, across days; in the one-day schedule, hold it
+    // at the left / right edge to turn the day), its bottom edge to resize,
     // drag on empty space to block time off, click an empty slot for the picker. Keyboard: Tab to a block → arrows
     // move, Shift+↑↓ length, Delete removes, Enter keeps, Esc puts back; on the grid itself arrows pick a slot and
     // Enter opens the picker. Every committed change is ONE store action → 'schedule'.
@@ -979,7 +982,7 @@ export default {
       const ek = (bid, day) => `${bid}@${day}`;
 
       const helpId = `pl-tg-help-${uid}`, gridHelpId = `pl-tg-ghelp-${uid}`;
-      const help = h('p', { class: 'pl-sr', id: helpId, text: `Arrow keys move the block by 15 minutes${fixedDay ? '' : ', left and right by a day'}. Shift with up or down changes its length. Delete removes it. N moves it to the next day. Space checks off a to-do. R repeats it weekly. F2 renames. Enter keeps, Escape puts it back.` });
+      const help = h('p', { class: 'pl-sr', id: helpId, text: `Arrow keys move the block by 15 minutes, left and right by a day. Shift with up or down changes its length. Delete removes it. N moves it to the next day. Space checks off a to-do. R repeats it weekly. F2 renames. Enter keeps, Escape puts it back.` });
       const gridHelp = h('p', { class: 'pl-sr', id: gridHelpId, text: `Arrow keys pick a time${fixedDay ? '' : ' and day'}. Enter adds a block there.` });
       const range = h('h3', { class: 'pl-tg-range' });
       const prevBtn = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Previous week', title: 'Previous week', text: '‹', onclick: () => shiftWeek(-1) });
@@ -996,7 +999,9 @@ export default {
       const statusText = h('span', { class: 'pl-tg-status-t' });
       const undoBtn = h('button', { class: 'pl-btn pl-btn-ink pl-tg-undo', type: 'button', text: 'undo', onclick: doUndo });
       const status = h('div', { class: 'pl-tg-status', role: 'status', hidden: true }, statusText, undoBtn);
-      const el = h('div', { class: `pl-tg is-${theme}${fixedDay ? ' is-fixed' : ''}` }, help, gridHelp, top, pills, scroller, status);
+      // round 18b: the schedule's edges, shown while a block or chip is carried: held there, the day turns (turnDay)
+      const flipL = h('span', { class: 'pl-tg-flip is-l', 'aria-hidden': 'true', text: '‹' }), flipR = h('span', { class: 'pl-tg-flip is-r', 'aria-hidden': 'true', text: '›' });
+      const el = h('div', { class: `pl-tg is-${theme}${fixedDay ? ' is-fixed' : ''}` }, help, gridHelp, top, pills, scroller, status, fixedDay ? [flipL, flipR] : null);
 
       // ---------- days ----------
       const windowDays = () => Array.from({ length: 7 }, (_, i) => addDays(anchor, i));
@@ -1012,6 +1017,14 @@ export default {
         while (day < anchor) anchor = addDays(anchor, -7);
         while (day > addDays(anchor, 6)) anchor = addDays(anchor, 7);
         focusDay = day;
+      }
+      // the schedule (one day) follows a block moved to another day by keys, put back or undone; drags turn it themselves.
+      // No render here: every caller moves the block next, and that render keeps it focused on its new day.
+      function showDay(day) {
+        if (!fixedDay) return;
+        const off = daysBetween(todayKey(), day);
+        if (off < 0 || off === dayOff) return;
+        dayOff = off; cursor = null; closePicker(false); onDay?.(dayOff);
       }
       function shiftWeek(dw) {
         anchor = addDays(anchor, 7 * dw);
@@ -1117,8 +1130,8 @@ export default {
       }
 
       let slotEl = null;
-      function render() {
-        if (drag) { pending = true; return; }
+      function render(force = false) {
+        if (drag && !force) { pending = true; return; }   // force: the day turned mid-drag (turnDay)
         pending = false;
         const days = visibleDays(), tk = todayKey();
         el.style.setProperty('--n', days.length);
@@ -1180,16 +1193,19 @@ export default {
       function doUndo() {
         const u = undo; if (!u) return; undo = null;
         if (document.activeElement === undoBtn) queueMicrotask(() => scroller.focus({ preventScroll: true }));   // undo hides itself below
-        if (u.type === 'move') { const b = blockById(u.id); if (!b) return; ensureVisible(u.view || u.from.day); store.actions.moveBlock(u.id, u.from); if (kb?.id === u.id) kb.base = u.from; announce(`${blockLabel(b)} back to ${where(u.from)}`); }
+        if (u.type === 'move') { const b = blockById(u.id); if (!b) return; ensureVisible(u.view || u.from.day); showDay(u.view || u.from.day); store.actions.moveBlock(u.id, u.from); if (kb?.id === u.id) kb.base = u.from; announce(`${blockLabel(b)} back to ${where(u.from)}`); }
         else if (u.type === 'add') { const b = store.actions.removeBlock(u.id); if (b) announce(`${blockLabel(b)} removed`); }
         else if (u.type === 'skip') { const b = blockById(u.id); if (!b) return; store.actions.updateBlock(u.id, { skip: (b.skip || []).filter((k) => k !== u.day) }); ensureVisible(u.day); announce(`${blockLabel(b)} restored on ${dayLong(u.day)}`); }
-        else if (u.type === 'many') { u.ids.forEach((id) => store.actions.removeBlock(id)); announce(`${u.ids.length} to-do${u.ids.length === 1 ? '' : 's'} taken off the plan`); }
+        else if (u.type === 'many') {
+          u.ids.forEach((id) => store.actions.removeBlock(id)); (u.moved || []).forEach((m) => store.actions.moveBlock(m.id, m.from));
+          const n = u.ids.length + (u.moved?.length || 0); announce(`${n} to-do${n === 1 ? '' : 's'} back where they were`);
+        }
         else if (u.type === 'del') { store.actions.addBlock({ ...u.block }); ensureVisible(dayOf(u.block)); announce(`${blockLabel(u.block)} restored`); }
         setStatus('undone', null);
       }
       function commit(id, from, to, how, viewDay = to.day) {
         if (sameP(from, to)) return;
-        ensureVisible(viewDay);
+        ensureVisible(viewDay); showDay(viewDay);
         store.actions.moveBlock(id, to);
         const b = blockById(id), resized = from.start === to.start && from.day === to.day;
         const verb = !resized ? 'moved' : to.end > from.end ? 'longer' : 'shorter';
@@ -1380,7 +1396,7 @@ export default {
         const r = n.parentElement.getBoundingClientRect(), at = minuteAt(e.clientY, r);
         const day = n.dataset.day || dayOf(b);
         drag = { id, mode, n, pid: e.pointerId, touch: e.pointerType === 'touch', sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY,
-          lifted: false, grab: mode === 'move' ? at - b.start : at - b.end, origin: { day, start: b.start, end: b.end }, base: placement(b), target: null, timer: 0 };
+          lifted: false, grab: mode === 'move' ? at - b.start : at - b.end, origin: { day, start: b.start, end: b.end }, base: placement(b), target: null, timer: 0, off0: dayOff };
         if (drag.touch && mode === 'move') drag.timer = setTimeout(lift, 280);
         winOn();
       }
@@ -1400,7 +1416,7 @@ export default {
       function dragIn(e, item, chip, onClick) {
         if (e.button > 0 || drag) return;
         if (e.pointerType === 'mouse') e.preventDefault();
-        drag = { mode: 'new', item, chip, onClick, pid: e.pointerId, touch: e.pointerType === 'touch', sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, lifted: false, target: null, timer: 0 };
+        drag = { mode: 'new', item, chip, onClick, pid: e.pointerId, touch: e.pointerType === 'touch', sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, lifted: false, target: null, timer: 0, off0: dayOff };
         if (drag.touch) drag.timer = setTimeout(lift, 280);
         winOn();
       }
@@ -1417,6 +1433,7 @@ export default {
         else if (drag.mode === 'create') mkGhost('blocked', 'busy');
         else if (drag.mode === 'new') { drag.chip.classList.add('is-lifted'); mkGhost('task', drag.item.label, drag.item.tint); document.documentElement.classList.add('pl-carrying'); }
         else { drag.n.classList.add('is-resizing'); drag.n.append(h('span', { class: 'pl-tb-tag is-below', 'aria-hidden': 'true' })); }
+        if (fixedDay && (drag.mode === 'move' || drag.mode === 'new')) { el.classList.add('is-turning'); paintFlips(); }
         if (drag.touch && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(8);
         update();
         if (!scrollRaf) scrollRaf = requestAnimationFrame(autoscroll);
@@ -1461,6 +1478,8 @@ export default {
           const pill = pillAt(d.x, d.y);
           for (const p of pills.children) p.classList.toggle('is-drop', p === pill);
           const sr = scroller.getBoundingClientRect();
+          if (inside(sr, d.x, d.y) && d.x > sr.left + FLIP_EDGE && d.x < sr.right - FLIP_EDGE) d.entered = true;   // been over the day itself
+          armFlip(d, zone ? 0 : flipSideAt(d, sr));
           if (zone || (d.mode === 'new' && !pill && !inside(sr, d.x, d.y))) { d.target = zone ? 'zone' : null; ghost.remove(); return; }
           const col = colAt(d.x); if (!col) return;
           const r = col.getBoundingClientRect();
@@ -1487,6 +1506,37 @@ export default {
           d.n.querySelector('.pl-tb-time').textContent = fmtRange(o.start, end);
           const tag = d.n.querySelector('.pl-tb-tag'); if (tag) tag.textContent = `ends ${fmtClock(end)} · ${fmtDur(end - o.start)}`;
         }
+      }
+      // round 18b: carry a block (or a chip) to the schedule's left or right edge and hold it there: the day turns back or
+      // forward, and again every FLIP_AGAIN while it stays, so it can go to any day. Never before today. A chip from the
+      // tray only once it has been over the day (crossing the edge on its way in doesn't count). Esc turns back too.
+      const FLIP_EDGE = 44, FLIP_OUT = 80, FLIP_WAIT = 600, FLIP_AGAIN = 1000;   // the first turn is quick, then one a second
+      function flipSideAt(d, s) {
+        if (!fixedDay || d.y < s.top || d.y > s.bottom || (d.mode === 'new' && !d.entered)) return 0;
+        if (d.x <= s.left + FLIP_EDGE && d.x >= s.left - FLIP_OUT) return dayOff > 0 ? -1 : 0;
+        if (d.x >= s.right - FLIP_EDGE && d.x <= s.right + FLIP_OUT) return 1;
+        return 0;
+      }
+      function armFlip(d, side) {
+        if (!fixedDay || side === (d.flipSide || 0)) return;
+        d.flipSide = side; clearTimeout(d.flipTimer); d.flipTimer = 0;
+        flipL.classList.toggle('is-armed', side < 0); flipR.classList.toggle('is-armed', side > 0);
+        if (side) d.flipTimer = setTimeout(() => turnDay(d), d.turned ? FLIP_AGAIN : FLIP_WAIT);
+      }
+      function paintFlips() {
+        flipL.classList.toggle('is-off', dayOff === 0);
+        flipL.style.top = flipR.style.top = `${scroller.offsetTop}px`;
+        flipL.style.height = flipR.style.height = `${scroller.offsetHeight}px`;
+      }
+      function turnDay(d) {
+        if (drag !== d || !d.flipSide || dayOff + d.flipSide < 0) return;
+        const dir = d.flipSide;
+        dayOff += dir; d.turned = true; cursor = null; closePicker(false);
+        render(true); onDay?.(dayOff); paintFlips();
+        body.classList.remove('is-turn-next', 'is-turn-prev'); void body.offsetWidth;
+        body.classList.add(dir > 0 ? 'is-turn-next' : 'is-turn-prev');
+        announce(dayLong(shownDay()));
+        d.flipSide = 0; update();   // still at the edge: arms the next turn
       }
       function autoscroll() {
         scrollRaf = 0;
@@ -1518,7 +1568,7 @@ export default {
       }
       function endDrag() {
         const d = drag; if (!d) return null;
-        clearTimeout(d.timer);
+        clearTimeout(d.timer); clearTimeout(d.flipTimer);
         drag = null;
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
@@ -1531,7 +1581,8 @@ export default {
         d.chip?.classList.remove('is-lifted');
         document.documentElement.classList.remove('pl-carrying');
         dropZone?.()?.classList.remove('is-drop');
-        el.classList.remove('is-dragging', 'is-dragging-move', 'is-dragging-resize');
+        el.classList.remove('is-dragging', 'is-dragging-move', 'is-dragging-resize', 'is-turning');
+        flipL.classList.remove('is-armed'); flipR.classList.remove('is-armed');
         for (const p of pills.children) p.classList.remove('is-drop');
         return d;
       }
@@ -1565,6 +1616,7 @@ export default {
         if (e.key !== 'Escape' || !drag) return;
         e.preventDefault(); e.stopPropagation();
         const d = endDrag();
+        if (d?.turned && dayOff !== d.off0) { dayOff = d.off0; onDay?.(dayOff); }   // back to the day it started on
         render();
         if (d?.lifted) announce('Cancelled.');
       }
@@ -1583,8 +1635,8 @@ export default {
           if (e.shiftKey) to = { ...cur, end: clamp(b.end + dm, b.start + SNAP, DAY_END) };
           else { const s = clamp(b.start + dm, DAY_START, DAY_END - dur); to = { ...cur, start: s, end: s + dur }; }
         } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-          if (fixedDay) return;
           const dd = e.key === 'ArrowLeft' ? -1 : 1;
+          if (fixedDay && dayOff + dd < 0) { e.preventDefault(); announce('Today is the first day.'); return; }   // the schedule follows it (showDay)
           to = { ...cur, day: addDays(cur.day, dd) }; view = addDays(occ, dd);
         } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteAt(id, occ); return; }
         else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); nextDay(id, occ); return; }
@@ -1599,7 +1651,7 @@ export default {
           if (sameP(kb.base, cur)) return;   // nothing to put back: Escape keeps its usual meaning
           e.preventDefault();
           const base = kb.base;
-          ensureVisible(addDays(occ, -daysBetween(base.day, cur.day)));
+          ensureVisible(addDays(occ, -daysBetween(base.day, cur.day))); showDay(addDays(occ, -daysBetween(base.day, cur.day)));
           store.actions.moveBlock(id, base);
           undo = null; status.hidden = true;
           announce(`Put ${blockLabel(b)} back: ${dayLong(base.day)}, ${fmtRange(base.start, base.end)}.`);
@@ -1640,21 +1692,28 @@ export default {
           return b;
         },
         shown() { if (!scrolledOnce) scrolledOnce = scrollToNow(); },
-        // every item, in order, into the next free stretches from the shown day; one undo takes them all back off
+        // every item, in order, into the next free stretches from the shown day; one undo takes them all back off.
+        // round 18b: today's to-dos whose time passed unchecked come along too (Val: "always in the present and on"),
+        // in the same order as the new ones; nothing lands before now (nextFree), busy time and checked ones stay put.
+        leftovers: () => blocksOn(todayKey()).filter((b) => b.kind === 'task' && b.repeat !== 'weekly' && dayOf(b) === todayKey() && !blockDone(b) && b.end <= nowMin()),
         placeAll(items) {
-          const from = fixedDay ? shownDay() : todayKey(), ids = [];
+          const from = fixedDay ? shownDay() : todayKey(), ids = [], moved = [];
+          const old = api.leftovers().map((b) => { const t = b.taskId ? taskOf(b.taskId) : null;
+            return { blockId: b.id, est: b.end - b.start, priority: !!t?.priority, dueAt: t?.dueAt ? +new Date(t.dueAt) : b.deadlineId ? +new Date(deadlineOf(b.deadlineId)?.due) : null }; });
           let left = 0;
-          for (const it of items) {
+          for (const it of recommendedOrder([...old, ...items])) {
             const slot = nextFree(it.est, from, AUTO_START);
             if (!slot) { left++; continue; }
-            ids.push(store.actions.addBlock(blockFromItem(it, slot.day, slot.start)).id);
+            if (it.blockId) { const b = blockById(it.blockId); moved.push({ id: it.blockId, from: placement(b) }); store.actions.moveBlock(it.blockId, slot); }
+            else ids.push(store.actions.addBlock(blockFromItem(it, slot.day, slot.start)).id);
           }
-          if (!ids.length) { setStatus('no free time this week', null); announce('No free time in the next seven days.'); return 0; }
-          const later = ids.filter((id) => dayOf(blockById(id) || {}) !== from).length;
-          const n = ids.length, msg = `planned ${n} to-do${n === 1 ? '' : 's'}${later ? ` · ${later} on later days` : ''}${left ? ` · ${left} didn’t fit` : ''}`;
-          setStatus(msg, { type: 'many', ids });
+          const all = [...ids, ...moved.map((m) => m.id)];
+          if (!all.length) { setStatus('no free time this week', null); announce('No free time in the next seven days.'); return 0; }
+          const later = all.filter((id) => dayOf(blockById(id) || {}) !== from).length;
+          const n = all.length, msg = `planned ${n} to-do${n === 1 ? '' : 's'}${moved.length ? ` · ${moved.length} from earlier` : ''}${later ? ` · ${later} on later days` : ''}${left ? ` · ${left} didn’t fit` : ''}`;
+          setStatus(msg, { type: 'many', ids, moved });
           announce(`${msg}. Undo takes them back off.`);
-          const first = elFor(ids[0]); if (first) keepInView(first);
+          const first = elFor(all[0]); if (first) keepInView(first);
           return n;
         },
         day: shownDay,
@@ -1911,8 +1970,9 @@ export default {
           return h('li', {}, chip);
         }));
         trayEmpty.hidden = items.length > 0;
-        planAll.hidden = items.length === 0;
-        planAll.setAttribute('aria-label', `Plan all ${items.length} to-do${items.length === 1 ? '' : 's'} on ${day.dayOffset() ? dateLabel().split(' · ')[0] : 'today'}, due soonest and priority first`);
+        const nPlan = items.length + day.leftovers().length;   // round 18b: missed to-dos from earlier today count too
+        planAll.hidden = nPlan === 0;
+        planAll.setAttribute('aria-label', `Plan all ${nPlan} to-do${nPlan === 1 ? '' : 's'} on ${day.dayOffset() ? dateLabel().split(' · ')[0] : 'today'}, due soonest and priority first`);
       }
       renderStatus(); renderTray();
       cleanups.push(store.on('schedule', () => { renderStatus(); renderTray(); }), store.on('tasks', renderTray));

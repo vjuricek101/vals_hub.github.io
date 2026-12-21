@@ -34,6 +34,7 @@
 .pl [data-tint="rose"]  { --t: var(--note-rose);  --ti: var(--tint-rose); }
 .pl [data-tint="blush"], .pl [data-tint="berry"] { --t: var(--note-blush); --ti: var(--tint-blush); }
 .pl [data-tint="butter"]{ --t: var(--note-butter);--ti: var(--tint-butter); }
+.pl [data-tint="peach"] { --t: var(--note-peach); --ti: var(--tint-peach); }
 
 /* ---------- shared chrome ---------- */
 .pl-eyebrow {
@@ -129,7 +130,7 @@
      layout() measures the real note width, so this stays in sync with the JS */
   container-type: inline-size;
   --nw: clamp(132px, 47cqw, 184px); --nh: 156px;
-  position: relative; height: clamp(460px, 64vh, 660px);
+  position: relative; height: calc(clamp(460px, 64vh, 660px) + var(--grow-h, 0px));   /* --grow-h: the window's corners (world.css) */
   border-radius: 20px; border: 10px solid color-mix(in srgb, var(--cork-edge) 96%, transparent);
   background:
     radial-gradient(90% 70% at 8% 0%, color-mix(in srgb, var(--frost) 16%, transparent), transparent 60%),   /* moon key */
@@ -164,6 +165,7 @@
 .pl-note[data-color="sage"]  { --c: var(--note-sage); }
 .pl-note[data-color="sky"]   { --c: var(--note-sky); }
 .pl-note[data-color="lilac"] { --c: var(--note-lilac); }
+.pl-note[data-color="peach"] { --c: var(--note-peach); }
 .pl-note[data-color="blush"], .pl-note[data-color="berry"] { --c: var(--note-blush); }   /* berry: round 16 notes, shown as blush */
 .pl-note:hover { transform: rotate(calc(var(--tilt, 0deg) * .6)) translate(-1px, -2px); z-index: 3; }
 .pl-note:focus-visible .pl-paper { outline: 2.5px solid var(--lantern); outline-offset: 4px; }
@@ -269,6 +271,7 @@
 .pl-swatch[data-c="sky"] { background: var(--note-sky); }
 .pl-swatch[data-c="lilac"] { background: var(--note-lilac); }
 .pl-swatch[data-c="blush"] { background: var(--note-blush); }
+.pl-swatch[data-c="peach"] { background: var(--note-peach); }
 .pl-swatch[aria-checked="true"] { border: 2.5px solid var(--ink); transform: scale(1.12); }
 
 /* crumple jar — glass catches the fairy lights */
@@ -294,6 +297,7 @@
 .pl-ball[data-color="sage"] { background-color: var(--note-sage); }
 .pl-ball[data-color="sky"] { background-color: var(--note-sky); }
 .pl-ball[data-color="lilac"] { background-color: var(--note-lilac); }
+.pl-ball[data-color="peach"] { background-color: var(--note-peach); }
 .pl-ball[data-color="blush"], .pl-ball[data-color="berry"] { background-color: var(--note-blush); }
 .pl-jar-label { margin-top: 3px; font-size: 11.5px; letter-spacing: .04em; color: var(--cream); text-shadow: 1px 1px 2px color-mix(in srgb, var(--shade-deep) 80%, transparent); }
 .pl-jar.is-target { transform: scale(1.12); }
@@ -444,6 +448,24 @@
 }
 .pl-tg.is-wood { --line: color-mix(in srgb, var(--cream) 13%, transparent); --line-2: color-mix(in srgb, var(--cream) 5%, transparent); --rail-c: var(--cream-2); --now-c: var(--starlight); --head-bg: var(--wood-head); color: var(--cream); }
 @media (pointer: coarse) { .pl-tg { --hour: 64px; } }
+/* round 18b: the schedule's edges while a block or chip is carried. Held at one, the day turns (planner.js turnDay):
+   a faint ‹ › while carrying, lantern once it's about to turn. No ‹ on today (nothing before it). */
+.pl-tg-flip {
+  position: absolute; z-index: 6; width: 40px; display: flex; align-items: center; justify-content: center; pointer-events: none;
+  font-size: 26px; line-height: 1; color: var(--cream); opacity: 0; border-radius: 12px;
+  transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.pl-tg-flip.is-l { left: 0; }
+.pl-tg-flip.is-r { right: 0; }
+.pl-tg.is-turning .pl-tg-flip { opacity: .45; }
+.pl-tg.is-turning .pl-tg-flip.is-off { opacity: 0; }
+.pl-tg.is-turning .pl-tg-flip.is-armed { opacity: 1; color: var(--lantern); background-color: color-mix(in srgb, var(--lantern) 16%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .pl-tg-body.is-turn-next { animation: pl-turn-next var(--dur-fast) var(--ease); }
+  .pl-tg-body.is-turn-prev { animation: pl-turn-prev var(--dur-fast) var(--ease); }
+}
+@keyframes pl-turn-next { from { transform: translateX(18px); opacity: .35; } }
+@keyframes pl-turn-prev { from { transform: translateX(-18px); opacity: .35; } }
 .pl-tg-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .pl-tg-range { margin: 0 4px; flex: 1; font-family: var(--font-display); font-weight: 500; font-size: clamp(21px, 2.3vw, 27px); letter-spacing: -.01em; }
 .pl-tg-top .pl-btn-ghost { flex: none; }
@@ -463,7 +485,7 @@
 
 .pl-tg-scroll {
   position: relative; overflow-y: auto; overflow-x: hidden; border-radius: 10px;
-  max-height: clamp(380px, calc(100vh - 300px), calc(17 * var(--hour) + 72px));
+  max-height: calc(clamp(380px, calc(100vh - 300px), calc(17 * var(--hour) + 72px)) + var(--grow-h, 0px));
   box-shadow: inset 0 0 0 1px var(--line);
   scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--umber) 30%, transparent) transparent;
 }
@@ -724,7 +746,7 @@
   box-shadow: var(--shadow-2), var(--edge-light);
 }
 .pl-pad-page {
-  flex: 1; min-height: 120px; max-height: clamp(420px, 60vh, 640px); overflow-y: auto; outline: none; padding-left: 14px;
+  flex: 1; min-height: 120px; max-height: calc(clamp(420px, 60vh, 640px) + var(--grow-h, 0px)); overflow-y: auto; outline: none; padding-left: 14px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
   font-size: 16px; line-height: 1.6; caret-color: var(--pad-caret); scrollbar-width: thin;
 }
@@ -863,7 +885,7 @@
 /* ---------- full screen ---------- */
 .pl > dialog.pl-full {
   position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0;
-  border: 0; color: var(--cream); background: var(--fullscreen); overflow: hidden;
+  border: 0; color: var(--cream); background: var(--fullscreen); overflow: hidden; --grow-h: 0px;
 }
 .pl-full::backdrop { background: color-mix(in srgb, var(--backdrop) 72%, transparent); }
 .pl-full-in {
@@ -889,7 +911,7 @@
 .sp {
   --sp-acc: var(--scratch-accent); --sp-acc-ink: var(--scratch-accent-ink); --sp-ink: var(--scratch-ink); --sp-dim: var(--scratch-dim);
   container-type: inline-size;
-  display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); height: clamp(480px, 70vh, 780px);
+  display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); height: calc(clamp(480px, 70vh, 780px) + var(--grow-h, 0px));
   border-radius: 14px; overflow: hidden; color: var(--sp-ink); background: var(--scratch-paper);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif; font-size: 15px; line-height: 1.4;
   box-shadow: var(--shadow-3), var(--edge-light);

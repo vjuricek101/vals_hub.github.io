@@ -189,7 +189,7 @@ const SHAPES = {
     return p;
   },
 };
-const SHAPE_FOR = { butter: 'star', rose: 'heart', sage: 'curl', sky: 'moon', lilac: 'curl', blush: 'heart', berry: 'heart' };
+const SHAPE_FOR = { butter: 'star', rose: 'heart', sage: 'curl', sky: 'moon', lilac: 'curl', blush: 'heart', berry: 'heart', peach: 'star' };
 const SHAPE_LIST = ['star', 'heart', 'curl', 'moon'];
 function shapeAt(name, x, y, size, rot) {
   const u = SHAPES[name](), out = [], c = Math.cos(rot), s = Math.sin(rot);

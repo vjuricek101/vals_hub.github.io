@@ -293,3 +293,41 @@ frontend-engineer before it went in.
   (creative-director: only on hover, trades "11–11" for "11–11:3…", not worth the layout shift); moving the schedule to
   the day "plan all" filled late at night (a behaviour change Val hasn't asked for; the real gap was the undo losing
   focus, fixed above).
+
+## Round 18b: corners to grow the planner, research and class notes (2026-12-21)
+
+Val: "I meant the corners draggable to make it larger. This should be the smallest it can get." Then: "All corners
+should work diagonally, not just in the x or y."
+- **Corners:** four small cream brackets where the plates' edges meet the grip line and the window's bottom (lantern on
+  hover). Dragging one grows the window from that corner. Its starting size is the smallest it gets, and edges stay
+  8 px inside the screen. The size is remembered with its position.
+- **Diagonal against the screen:** the window already fills the height, so Val chose to let it **grow over the name and
+  nav** (about 64 px). While it's up there it sits above them. A corner that meets a screen edge keeps growing the other
+  way (a bottom corner at the bottom pulls the top up), and shrinking from the bottom gives the nav's space back first.
+  The plates grow with the window instead of leaving a gap. Double-click any corner, or press Home on the bottom-right
+  one, for the smallest size, centred below the nav again. Keyboard: arrows on the bottom-right corner (Shift = bigger
+  steps).
+- **Smaller screens:** a grown window shrinks to fit and stays fully on screen; the saved size comes back on a bigger
+  screen. Phones have no corners (the planner is a sheet there).
+- **Post-it categories:** "research" (research, paper) is butter, the one mix colour no category had. "class" (class,
+  lecture) gets a new soft peach (`--note-peach` #f8d6bd, ink `--tint-peach` #8f4d22), out of the mix like rose, so
+  it can't be mistaken for hw's blush. "study for class" stays study, and "research meeting" is research, not work.
+
+## Round 18c: carry a block to another day, plan all from now (2026-12-21)
+
+Val: "I want to be able to drag the tasks across days … it should bring me forward or back." And: "When I click
+auto schedule it should never schedule tasks at a previous time of the day. Always in the present and on."
+- **Turning the day while dragging (schedule):** carry a block, or a to-do chip from the tray, to the left or right edge of
+  the day and hold it there. A faint ‹ › shows at the edges while you carry; the edge lights lantern, and after a moment
+  the day turns back or forward (then about once a second while you keep holding). Let go anywhere on the new day to
+  drop it there, at the time you're pointing at. Never before today (no ‹ on today). Esc cancels the drag and goes
+  back to the day you started on. A chip only turns the day after it has been over the day itself, so pausing on the
+  way in from the tray does nothing.
+- **Keyboard:** ← / → on a block in the schedule move it a day, and the schedule follows it, focus staying on the block.
+  ← stops at today. Esc puts it back (the view follows), Enter keeps it, undo brings the view back as well.
+- **Plan all from now:** new to-dos already landed at now or later (11 am at the earliest). Now plan all also picks up
+  today's unchecked to-dos whose time has passed and plans them again from now on, in the same order as the new ones.
+  Busy time, checked-off to-dos and one still running stay where they are. The status says how many came "from
+  earlier", and one undo puts everything back. The button also shows when only missed to-dos are left.
+- **Not changed:** the week view (it already moves blocks across its days); the → on a block still moves it to the next
+  day without turning the schedule.
