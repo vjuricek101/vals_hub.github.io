@@ -64,11 +64,11 @@ const state = {
   // today's blocks, incl. weekly-repeating ones (repeat: 'weekly' → same weekday, every week from `day` on)
   get schedule() { const k = dayKey(now()); return this.blocks.filter((b) => occursOn(b, k)); },
   courses: [
-    { id: 'cs217', code: 'CS 217', title: 'Hardware Accelerators for Machine Learning', glass: 'frosted', tint: 'lavender', page: 'classes/cs217/html/cs217_coursepage.html' },
-    { id: 'ee180', code: 'EE 180', title: 'Digital Systems Architecture', glass: 'smoked', tint: 'sky', page: 'classes/ee180/html/ee180_coursepage.html' },
+    { id: 'cs217', code: 'CS 217', title: 'Hardware Accelerators for Machine Learning', glass: 'fluted', tint: 'lavender', page: 'classes/cs217/html/cs217_coursepage.html' },
+    { id: 'ee180', code: 'EE 180', title: 'Digital Systems Architecture', glass: 'fluted', tint: 'sky', page: 'classes/ee180/html/ee180_coursepage.html' },
     { id: 'ee292a', code: 'EE 292A', title: 'Digital Design Flow (Stratus → Genus → Innovus)', glass: 'fluted', tint: 'mint', page: 'classes/ee292a/html/ee292a_coursepage.html' },
-    { id: 'ee272', code: 'EE 272', title: 'Design of Accelerators for Deep Learning', glass: 'frosted', tint: 'peach', page: 'classes/ee272/html/ee272_coursepage.html' },
-    { id: 'physics41', code: 'PHYS 41', title: 'Mechanics', glass: 'smoked', tint: 'rose', page: 'classes/physics41/html/ph41_coursepage.html' },
+    { id: 'ee272', code: 'EE 272', title: 'Design of Accelerators for Deep Learning', glass: 'fluted', tint: 'peach', page: 'classes/ee272/html/ee272_coursepage.html' },
+    { id: 'physics41', code: 'PHYS 41', title: 'Mechanics', glass: 'fluted', tint: 'rose', page: 'classes/physics41/html/ph41_coursepage.html' },
     { id: 'ee102a', code: 'EE 102A', title: 'Signals and Systems I', glass: 'fluted', tint: 'lavender', page: 'classes/ee102a/html/ee102a_coursepage.html' },
   ],
   notes: [],      // notes desk fills: { id, course, title, updated, blocks:[{type,text}] }

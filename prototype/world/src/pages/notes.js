@@ -1,100 +1,10 @@
-// Notes desk — glass folders, course notes on paper, table-style formula sheets.
+// Notes desk — fluted-glass class folders, each holding the course page and a table-style formula sheet.
 // PROTOTYPE (throwaway). Owns: notes.js, notes.css, dev/notes.html. Content paraphrased from Val's course pages.
 import { store } from '../store.js';
 import SHEETS from './notes-sheets.js'; // round 9: EE 272, PHYS 41, EE 102A formula sheets
 
 /* ------------------------------------------------------------------ content (sample) */
-const on = (m, day) => new Date(2026, m, day, 21, 30).toISOString();
-
-const NOTES = [
-  /* CS 217 · Hardware Accelerators for ML */
-  { id: 'n-cs-roof', course: 'cs217', short: 'Roofline', title: 'Roofline and the ridge point', updated: on(11, 17), blocks: [
-    { type: 'p', text: 'One <b>min()</b> tells you whether a kernel is starved for data or for math. Arithmetic intensity (AI) is FLOPs divided by the bytes that move to and from DRAM.' },
-    { type: 'flow', items: [{ t: 'FLOPs ÷ bytes', s: 'arithmetic intensity' }, { t: 'BW × AI', s: 'memory roof' }, { t: 'min(peak, BW × AI)', s: 'attainable FLOP/s' }] },
-    { type: 'h', text: 'The ridge' },
-    { type: 'p', text: 'The corner where the slanted roof meets the flat one sits at peak ÷ bandwidth (machine balance). A100 FP16: 312 TF ÷ 1.935 TB/s ≈ 161 FLOP/B. Tensor cores and lower precision push the ridge right, so more kernels end up memory-bound.' },
-    { type: 'therefore', text: 'a kernel can only hit peak if its data reuse (AI) sits to the right of the ridge.' },
-  ] },
-  { id: 'n-cs-gemm', course: 'cs217', short: 'GEMM AI', title: 'Is this GEMM memory- or compute-bound?', updated: on(11, 15), blocks: [
-    { type: 'p', text: 'For Y = WᵀX with W (N×K) and X (K×M): K is the input dim, N the output dim, M is batch × sequence.' },
-    { type: 'bracket', label: 'per GEMM', items: ['FLOPs = 2·M·N·K (2 per MAC)', 'bytes = 2·(MK + KN + MN) in FP16', 'AI = MNK / (MK + KN + MN)'] },
-    { type: 'p', text: 'HW1’s GPT-3 1.3B QKV layer (M = 2048, K = 2048, N = 6144) lands at AI ≈ 878, well right of the A100 ridge. Drop M to 1 (decode) and AI collapses to about 1.' },
-    { type: 'therefore', text: 'token batching (M) is the main lever that moves a layer across the ridge.' },
-  ] },
-  { id: 'n-cs-quant', course: 'cs217', short: 'Quantization', title: 'Quantization: scale and zero-point', updated: on(11, 11), blocks: [
-    { type: 'p', text: 'Two numbers define the whole mapping from reals to N-bit integers: a scale S (step size) and a zero-point Z (which integer means 0).' },
-    { type: 'flow', items: [{ t: 'r', s: 'real value' }, { t: 'q = round(r/S) + Z', s: 'quantize' }, { t: 'r̂ = S(q − Z)', s: 'dequantize' }] },
-    { type: 'p', text: 'Symmetric weights (Z = 0) keep W·X free of cross terms; asymmetric activations add a bias you can precompute. Rescale with an integer multiply and shift (K / 2<sup>s</sup>) instead of a divide.' },
-    { type: 'therefore', text: 'symmetric W, zero-points folded into a precomputed bias, and a wide multiply-and-shift to requantize.' },
-  ] },
-  { id: 'n-cs-sys', course: 'cs217', short: 'Systolic', title: 'Systolic arrays: D² MACs from D ports', updated: on(11, 8), blocks: [
-    { type: 'p', text: 'Data pulses neighbour-to-neighbour instead of going back to SRAM. In a weight-stationary array (TPU v1 is 256×256, 8-bit):' },
-    { type: 'bracket', label: 'weight stationary', items: ['weights stay put in the PEs', 'inputs flow right, staggered 1 cycle per row', 'partial sums flow down and exit the bottom'] },
-    { type: 'p', text: 'So a D×D array does D² MACs per cycle with only D reads and D writes. Utilization is mapping efficiency × activity, and odd or sparse shapes leave PEs idle.' },
-    { type: 'therefore', text: 'O(D²) compute from O(D) SRAM ports is the reuse that makes the array worth building.' },
-  ] },
-  { id: 'n-cs-itl', course: 'cs217', short: 'Decode ITL', title: 'Why decode is a bandwidth problem', updated: on(11, 4), blocks: [
-    { type: 'p', text: 'Prefill is compute-bound. Decode makes one token at a time and has to stream the whole model plus the KV cache through memory for each one.' },
-    { type: 'flow', items: [{ t: 'Model + B·KV$', s: 'bytes per step' }, { t: '÷ memory BW', s: 'HBM' }, { t: 'ITL', s: 'inter-token latency' }] },
-    { type: 'p', text: 'Levers: shrink bytes (quantize, MoE, GQA, FP8 KV) or share them across users by batching. Long contexts make the KV term dominate again.' },
-    { type: 'therefore', text: 'tokens per second comes from fewer bytes per token, not more FLOPs.' },
-  ] },
-
-  /* EE 180 · Digital Systems Architecture */
-  { id: 'n-ee180-cpu', course: 'ee180', short: 'CPU time', title: 'CPU time is a product', updated: on(11, 18), blocks: [
-    { type: 'p', text: 'Run time = instruction count × cycles per instruction × clock period. Each term belongs to a different layer of the stack.' },
-    { type: 'bracket', label: 'who sets it', items: ['IC: ISA and compiler', 'CPI: organization and instruction mix', 'T<sub>clk</sub>: technology and organization'] },
-    { type: 'p', text: 'Same ISA, same IC: A at 10 ns × CPI 2.0 = 20 ns per instruction beats B at 20 ns × 1.2 = 24 ns, by 1.2×. MIPS hides this and can even rise while run time gets worse.' },
-    { type: 'therefore', text: 'only the full product IC × CPI × T<sub>clk</sub> predicts time; never compare one term alone.' },
-  ] },
-  { id: 'n-ee180-amdahl', course: 'ee180', short: 'Amdahl', title: 'Amdahl: make the common case fast', updated: on(11, 16), blocks: [
-    { type: 'p', text: 'Split the run into the part you speed up (fraction f) and the part you don’t. Only the first shrinks.' },
-    { type: 'flow', items: [{ t: '(1 − f)', s: 'untouched' }, { t: '+ f / s', s: 'sped up by s' }, { t: '1 / (…)', s: 'overall speedup' }] },
-    { type: 'p', text: 'Book: 80 s of a 100 s run is multiplies. A 16× faster multiplier buys only 4×, and 5× is impossible because the other 20 s never move.' },
-    { type: 'therefore', text: 'spend effort in proportion to time consumed; a huge speedup on a small fraction is nearly worthless.' },
-  ] },
-  { id: 'n-ee180-pipe', course: 'ee180', short: 'Pipelining', title: 'Pipelining: throughput, not latency', updated: on(11, 13), blocks: [
-    { type: 'flow', items: [{ t: 'IF', s: 'fetch' }, { t: 'ID', s: 'decode' }, { t: 'EX', s: 'execute' }, { t: 'MEM', s: 'memory' }, { t: 'WB', s: 'write back' }] },
-    { type: 'p', text: 'Five stages, up to five instructions in flight. The clock follows the slowest stage: 10/5/10/10/5 ns gives 10 ns, not the ideal 8.' },
-    { type: 'p', text: '1003 instructions: 40,120 ns single-cycle vs 10,070 ns pipelined, about 3.98×. Each individual lw now takes 50 ns instead of 40.' },
-    { type: 'therefore', text: 'ideal speedup equals the stage count; imbalance, register overhead and hazards eat into it.' },
-  ] },
-  { id: 'n-ee180-fwd', course: 'ee180', short: 'Forwarding', title: 'Forwarding and the load-use bubble', updated: on(11, 10), blocks: [
-    { type: 'p', text: 'A 3:1 mux on each ALU input grabs a result before write-back: from EX/MEM at distance 1, from MEM/WB at distance 2. Always check RegWrite = 1 and the register isn’t $0.' },
-    { type: 'h', text: 'Where forwarding fails' },
-    { type: 'p', text: 'A load’s data only exists after MEM, but the next instruction wants it in EX in the same cycle. No wire runs backward in time, so the hazard unit stalls one cycle.' },
-    { type: 'therefore', text: 'forwarding kills ALU-to-ALU hazards for free; loads still cost one bubble unless the compiler schedules around them.' },
-  ] },
-  { id: 'n-ee180-cache', course: 'ee180', short: 'Cache split', title: 'Caches: tag | index | offset', updated: on(11, 6), blocks: [
-    { type: 'p', text: 'A 64 KB direct-mapped cache with 16-byte blocks splits a 32-bit address like this:' },
-    { type: 'bits', segments: [{ label: 'tag', bits: 16, tone: 'lavender' }, { label: 'index', bits: 12, tone: 'sky' }, { label: 'offset', bits: 4, tone: 'mint' }] },
-    { type: 'p', text: 'Offset = log₂(block bytes). Sets = cache bytes ÷ (block × ways), and index = log₂(sets). The tag is whatever is left, and it has to be stored and compared.' },
-    { type: 'therefore', text: 'block size sets the offset, the set count sets the index, and the tag is the remainder.' },
-  ] },
-
-  /* EE 292A · Digital Design Flow */
-  { id: 'n-292-flow', course: 'ee292a', short: 'The flow', title: 'Stratus → Genus → Innovus', updated: on(11, 18), blocks: [
-    { type: 'flow', items: [{ t: 'SystemC', s: 'hl5 model' }, { t: 'Stratus', s: 'HLS → RTL' }, { t: 'Genus', s: 'netlist + SDC' }, { t: 'Innovus', s: 'layout + PPA' }] },
-    { type: 'p', text: 'Stratus decides the architecture (scheduling, pipelining) and is slow, so it runs once. Genus maps RTL onto 45 nm standard cells; Innovus floorplans, places, builds the clock tree and routes, then writes area, timing and power reports.' },
-    { type: 'therefore', text: 'every lab is the same loop: edit design_knobs.tcl → rerun Genus + Innovus → read the PPA reports.' },
-  ] },
-  { id: 'n-292-slack', course: 'ee292a', short: 'Slack', title: 'Slack, and why negative slack is a bug', updated: on(11, 14), blocks: [
-    { type: 'p', text: 'For every timing path, slack = required arrival − actual arrival. Positive is early enough; negative means the data may not settle before the next edge.' },
-    { type: 'bracket', label: 'setup check', items: ['launch: t<sub>clk→q</sub>', 'travel: t<sub>comb</sub> through the logic', 'land: t<sub>setup</sub> before the next edge at T<sub>clk</sub>'] },
-    { type: 'p', text: 'Only the worst path matters. Lab 2 sweeps the period from 20 to 50 ns to find the smallest one where worst slack is still ≥ 0.' },
-    { type: 'therefore', text: 'the fastest legal clock is the smallest period whose worst path still has slack ≥ 0.' },
-  ] },
-  { id: 'n-292-cts', course: 'ee292a', short: 'CTS & skew', title: 'Clock trees and skew', updated: on(11, 9), blocks: [
-    { type: 'p', text: 'Until CTS the clock is ideal: zero delay, same arrival at every flop. A real clock runs through wires and buffers, so edges arrive at slightly different times (skew).' },
-    { type: 'p', text: 'Lab 2 handout: FF1/FF2/FF3 see the edge at 0 / 20 / 50 ps before CTS, and 30 / 32 / 31 ps after. CTS adds about 30 ps everywhere but squeezes the spread to ≤ 2 ps.' },
-    { type: 'therefore', text: 'CTS makes the reports honest but adds buffer area and clock-net power, and it can shift the minimum period.' },
-  ] },
-  { id: 'n-292-effort', course: 'ee292a', short: 'Effort knobs', title: 'Genus effort knobs (Lab 3)', updated: on(11, 5), blocks: [
-    { type: 'bracket', label: 'three stages', items: ['generic: tech-independent clean-up', 'map: picks real library cells', 'opt: resizes and re-buffers the mapped netlist'] },
-    { type: 'p', text: 'Clock fixed at 25 ns, CTS on, Stratus not rerun. Opt effort tends to move slack the most, sometimes by buying bigger cells. More effort always costs runtime and never promises every metric improves.' },
-    { type: 'therefore', text: 'sweep one knob at a time from the medium baseline so each change maps to one stage.' },
-  ] },
-];
+// round 11: a class folder holds just two things: the course page and the formula sheet (the sample notes are gone)
 
 const FORMULAS = {
   cs217: [
@@ -161,21 +71,15 @@ const FORMULAS = {
   ],
 };
 
-if (!store.state.notes?.length) store.state.notes = NOTES;
 store.state.formulas = { ...FORMULAS, ...SHEETS, ...(store.state.formulas || {}) };
 
 /* ------------------------------------------------------------------ helpers */
 const TONES = ['lavender', 'sky', 'mint', 'peach', 'rose'];
-const fmtDate = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-const plain = (html) => html.replace(/<[^>]+>/g, '');
-const firstLine = (n) => plain((n.blocks.find((b) => b.type === 'p') || { text: '' }).text);
-const notesFor = (cid) => store.state.notes.filter((n) => n.course === cid);
 const sheetFor = (cid) => store.state.formulas[cid] || [];
 const courseById = (cid) => store.state.courses.find((c) => c.id === cid);
-const GLASS_NAME = { frosted: 'frosted glass', smoked: 'smoked glass', fluted: 'fluted glass' };
 
-// UI state survives sub switches (and remounts) for the session. ui.note[course] = a note id, or 'page' (the full course page).
-const ui = { course: null, note: {}, lastNote: {}, block: {}, pane: 'list', lastSub: null };
+// UI state survives sub switches (and remounts) for the session. ui.note[course] = 'page' (the course page) or 'sheet'.
+const ui = { course: null, note: {}, block: {}, pane: 'list', lastSub: null };
 
 /* ------------------------------------------------------------------ full course pages (copied by tools/sync-courses.sh) */
 const CONTENT = new URL('../../content/', import.meta.url);
@@ -212,15 +116,13 @@ let pos = loadPos(); // { row|col: { [courseId]: { x, y, z } } } — px offsets 
 
 /* ------------------------------------------------------------------ renderers */
 function folderHTML(c) {
-  const notes = notesFor(c.id);
   const sheets = sheetFor(c.id);
-  const peek = notes.slice(0, 3);
-  const count = 1 + notes.length + (sheets.length ? 1 : 0); // course page + notes + sheet
-  const files = (sheets.length ? `<span class="nt-file nt-file--sheet" style="--i:3"><span class="nt-file__title">formula sheet</span><span class="nt-file__grid"></span></span>` : '')
-    + peek.map((n, i) => `<span class="nt-file nt-file--note" style="--i:${i}"><span class="nt-file__title">${n.short}</span><span class="nt-file__lines"></span></span>`).join('');
+  const count = 1 + (sheets.length ? 1 : 0); // course page + formula sheet
+  const files = `<span class="nt-file nt-file--page" style="--i:0"><span class="nt-file__title">course page</span><span class="nt-file__lines"></span></span>`
+    + (sheets.length ? `<span class="nt-file nt-file--sheet" style="--i:1"><span class="nt-file__title">formula sheet</span><span class="nt-file__grid"></span></span>` : '');
   return `
   <button class="nt-folder" type="button" data-glass="${c.glass}" data-tint="${c.tint}" data-open-course="${c.id}"
-    aria-label="${c.code}, ${c.title}. Course page, ${notes.length} notes${sheets.length ? ' and a formula sheet' : ''}. Open" aria-describedby="nt-drag-hint">
+    aria-label="${c.code}, ${c.title}. Course page${sheets.length ? ' and formula sheet' : ''}. Open" aria-describedby="nt-drag-hint">
     <span class="nt-folder__tilt" aria-hidden="true">
       <span class="nt-folder__back"><span class="nt-folder__tab">${c.code}</span></span>
       <span class="nt-folder__files">${files}</span>
@@ -233,13 +135,12 @@ function folderHTML(c) {
           <span class="nt-folder__code">${c.code}</span>
           <span class="nt-folder__title">${c.title}</span>
           <span class="nt-folder__meta">
-            <span class="nt-folder__count">${count} file${count === 1 ? '' : 's'}</span>
-            <span class="nt-folder__pips">${notes.map(() => '<i></i>').join('')}${sheets.length ? '<i class="sq"></i>' : ''}</span>
+            <span class="nt-folder__count">${sheets.length ? 'course page · formula sheet' : 'course page'}</span>
+            <span class="nt-folder__pips"><i></i>${sheets.length ? '<i class="sq"></i>' : ''}</span>
           </span>
         </span>
       </span>
     </span>
-    <span class="nt-folder__glassname">${GLASS_NAME[c.glass] || ''}</span>
   </button>`;
 }
 
@@ -302,60 +203,23 @@ function tabsHTML(active, view) {
   </div>`;
 }
 
-function blockHTML(b) {
-  switch (b.type) {
-    case 'h': return `<h4 class="nt-b-h">${b.text}</h4>`;
-    case 'p': return `<p class="nt-b-p">${b.text}</p>`;
-    case 'therefore': return thereforeHTML(b.text);
-    case 'flow': return `<div class="nt-b-flow" role="img" aria-label="${plain(b.items.map((i) => i.t).join(' then '))}">${b.items.map((it, i) =>
-      `${i ? '<span class="nt-b-flow__arrow" aria-hidden="true">→</span>' : ''}<span class="nt-b-flow__node"><b>${it.t}</b>${it.s ? `<small>${it.s}</small>` : ''}</span>`).join('')}</div>`;
-    case 'bracket': return `<div class="nt-b-bracket"><span class="nt-b-bracket__label">${b.label}</span><span class="nt-b-bracket__brace" aria-hidden="true"></span><ul>${b.items.map((i) => `<li>${i}</li>`).join('')}</ul></div>`;
-    case 'bits': {
-      const total = b.segments.reduce((s, x) => s + x.bits, 0);
-      return `<div class="nt-b-bits" role="img" aria-label="${b.segments.map((s) => `${s.label} ${s.bits} bits`).join(', ')}">${b.segments.map((s) =>
-        `<span class="nt-b-bits__seg" data-tone="${s.tone}" style="flex:${s.bits}"><b>${s.label}</b><small>${s.bits} bits</small></span>`).join('')}<span class="nt-b-bits__total">${total}-bit address</span></div>`;
-    }
-    default: return '';
-  }
-}
 const thereforeHTML = (t) => `<p class="nt-therefore"><span class="nt-therefore__arrow" aria-hidden="true">↳</span><span><b>therefore</b> ${t}</span></p>`;
 
-function paperHTML(c, n) {
-  if (!n) return `<article class="nt-paper nt-paper--empty"><p>no notes in this folder yet</p></article>`;
-  return `
-  <article class="nt-paper" aria-labelledby="nt-note-title">
-    <header class="nt-paper__head">
-      ${shelfBackHTML()}
-      <span class="nt-chip" data-tone="${c.tint}">${c.code}</span>
-      <span class="nt-paper__date">updated ${fmtDate(n.updated)}</span>
-    </header>
-    <h3 id="nt-note-title" class="nt-paper__title">${n.title}</h3>
-    <div class="nt-paper__body">${n.blocks.map(blockHTML).join('')}</div>
-    <footer class="nt-paper__foot"><button type="button" class="nt-linkbtn" data-note="page">open the full ${c.code} course page →</button></footer>
-  </article>`;
-}
-
 // round 9: the formula sheet is a doc inside the open class (no separate "formulas" tab any more)
-const docFor = (cid) => {
-  const id = ui.note[cid];
-  if (id === 'sheet') return sheetFor(cid).length ? 'sheet' : 'page';
-  return id && id !== 'page' && notesFor(cid).some((n) => n.id === id) ? id : 'page';
-};
-const docKind = (doc) => (doc === 'page' ? 'page' : doc === 'sheet' ? 'sheet' : 'note');
-const deskHTML = (c, doc) => (doc === 'page' ? coursePageHTML(c) : doc === 'sheet' ? sheetHTML(c) : paperHTML(c, notesFor(c.id).find((n) => n.id === doc)));
-// notes ⇄ formulas switch at the top of the desk (only for classes that have a sheet)
+const docFor = (cid) => (ui.note[cid] === 'sheet' && sheetFor(cid).length ? 'sheet' : 'page');
+const docKind = (doc) => (doc === 'sheet' ? 'sheet' : 'page');
+const deskHTML = (c, doc) => (doc === 'sheet' ? sheetHTML(c) : coursePageHTML(c));
+// course page ⇄ formula sheet switch at the top of the desk (only for classes that have a sheet)
 const switchHTML = (c, doc) => (sheetFor(c.id).length ? `
-      <div class="nt-switch" role="group" aria-label="${c.code}: notes or formula sheet">
-        <button type="button" class="nt-switch__btn" data-switch="notes" aria-pressed="${doc !== 'sheet'}">notes</button>
-        <button type="button" class="nt-switch__btn" data-switch="sheet" aria-pressed="${doc === 'sheet'}">formulas</button>
+      <div class="nt-switch" role="group" aria-label="${c.code}: course page or formula sheet">
+        <button type="button" class="nt-switch__btn" data-switch="page" aria-pressed="${doc !== 'sheet'}">course page</button>
+        <button type="button" class="nt-switch__btn" data-switch="sheet" aria-pressed="${doc === 'sheet'}">formula sheet</button>
       </div>` : '');
 
 function notesHTML(fan) {
   const c = courseById(ui.course);
-  const list = notesFor(c.id);
   const doc = docFor(c.id);
   ui.note[c.id] = doc;
-  const sel = list.find((n) => n.id === doc);
   return `
   <section class="nt-view nt-notes" data-pane="${ui.pane}" data-doc="${docKind(doc)}" aria-labelledby="nt-h-notes">
     <h2 id="nt-h-notes" class="nt-sr">notes · ${c.code}</h2>
@@ -370,14 +234,9 @@ function notesHTML(fan) {
         <ul class="nt-filelist ${fan ? 'is-fanning' : ''}" aria-label="${c.code} files">
           <li style="--i:0"><button type="button" class="nt-filecard nt-filecard--page" data-note="page" aria-current="${doc === 'page'}">
             <span class="nt-filecard__title">course page</span>
-            <span class="nt-filecard__date">the whole thing · tabs, concept map, clips</span>
+            <span class="nt-filecard__date">concept map, schedule and every topic</span>
           </button></li>
-          ${list.map((n, i) => `<li style="--i:${i + 1}"><button type="button" class="nt-filecard" data-note="${n.id}" aria-current="${n.id === sel?.id}">
-            <span class="nt-filecard__title">${n.title}</span>
-            <span class="nt-filecard__date">updated ${fmtDate(n.updated)}</span>
-            <span class="nt-filecard__line">${firstLine(n)}</span>
-          </button></li>`).join('')}
-          ${sheetFor(c.id).length ? `<li style="--i:${list.length + 1}"><button type="button" class="nt-filecard nt-filecard--sheet" data-note="sheet" aria-current="${doc === 'sheet'}">
+          ${sheetFor(c.id).length ? `<li style="--i:1"><button type="button" class="nt-filecard nt-filecard--sheet" data-note="sheet" aria-current="${doc === 'sheet'}">
             <span class="nt-filecard__title">formula sheet</span>
             <span class="nt-filecard__date">${sheetFor(c.id).length} topic blocks</span>
           </button></li>` : ''}
@@ -707,7 +566,6 @@ export default {
       stage.querySelector('.nt-filelist')?.classList.remove('is-fanning');
       stage.querySelectorAll('.nt-filecard[data-note]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.note === id)));
       stage.querySelectorAll('.nt-switch__btn').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.switch === 'sheet') === (id === 'sheet'))));
-      if (id !== 'sheet') ui.lastNote[c.id] = id;
       deskOff();
       stage.querySelector('.nt-paperwrap').innerHTML = deskHTML(c, id);
       section.dataset.doc = docKind(id);
@@ -757,7 +615,7 @@ export default {
       }
       if (t.dataset.note) { showDoc(t.dataset.note); return; }
       if (t.dataset.switch) {
-        const want = t.dataset.switch === 'sheet' ? 'sheet' : (ui.lastNote[ui.course] || 'page');
+        const want = t.dataset.switch === 'sheet' ? 'sheet' : 'page';
         if (want !== docFor(ui.course)) showDoc(want, true);
         return;
       }

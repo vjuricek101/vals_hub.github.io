@@ -145,7 +145,7 @@ export default {
         let lseq = 0, syncT = 0, saveT = 0, statusT = 0, lastLid = null, pointerFocus = false, lastRec = null;
         const newLid = () => `l${Date.now().toString(36)}${(++lseq).toString(36)}`;
         const page = h('div', { class: 'pl-pad-page', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Notes',
-          'aria-describedby': 'pl-pad-help', spellcheck: 'true', 'data-heading': '', tabindex: '0' });
+          'aria-describedby': 'pl-pad-help', spellcheck: 'true', tabindex: '0' });
         const statusEl = h('span', { class: 'pl-pad-status-t' });
         const undoBtn = h('button', { class: 'pl-pad-undo', type: 'button', text: 'undo', hidden: true, onclick: undoSync });
         const status = h('p', { class: 'pl-pad-status', hidden: true }, statusEl, undoBtn);
@@ -855,7 +855,7 @@ export default {
 
       render(); renderNext();
       cleanups.push(store.on('tasks', render), store.on('schedule', render));
-      return { sec, render, renderNext, pad, finishEdit: () => editing && finishEdit(true), shown: (o) => { if (!o?.byArrow) pad.focusEnd(); } };   // arrow-key switch: stay on the title so ← → keep working
+      return { sec, render, renderNext, pad, finishEdit: () => editing && finishEdit(true), shown() {}, type: () => pad.focusEnd() };   // round 11: landing on Today leaves focus on the title (← → keep working); typing jumps into the pad
     }
 
     // =====================================================================
@@ -1776,7 +1776,7 @@ export default {
       const delBtn = iconBtn('sp-del-btn', 'trash', 'Delete', () => trashOpen());
       const recoverBtn = h('button', { class: 'sp-link sp-recover', type: 'button', text: 'Recover', hidden: true, onclick: () => recover() });
       const purgeBtn = h('button', { class: 'sp-link sp-purge', type: 'button', text: 'Delete', hidden: true, onclick: () => purgeOpen() });
-      const ed = h('div', { class: 'sp-ed', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note', 'data-heading': '', spellcheck: 'true' });
+      const ed = h('div', { class: 'sp-ed', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note', spellcheck: 'true' });
       const main = h('div', { class: 'sp-main' },
         h('div', { class: 'sp-bar' }, backBtn, h('span', { class: 'sp-bar-gap' }), recoverBtn, purgeBtn, ckBtn, pinBtn, delBtn, iconBtn('sp-new sp-new-2', 'compose', `New Note (${K}N)`, () => newNote())),
         h('div', { class: 'sp-paper' }, dateEl, ed));
@@ -2039,7 +2039,8 @@ export default {
         () => { clearTimeout(listT); flush(); });
       return {
         sec,
-        shown(o) { if (!o?.byArrow && finePointer && openId && !noteById(openId)?.deleted && shell.dataset.pane === 'editor' && ed.getClientRects().length) { ed.focus({ preventScroll: true }); caretEnd(); } },
+        shown() {},   // round 11: landing here leaves focus on the title so ← → keep working; typing jumps into the note (type below)
+        type() { if (finePointer && openId && !noteById(openId)?.deleted && shell.dataset.pane === 'editor' && ed.getClientRects().length) { ed.focus({ preventScroll: true }); caretEnd(); } },
         leave: flush,
         export: () => sc().notes.filter((n) => !n.deleted).map((n) => ({ id: n.id, title: info(n).title, text: noteText(n.html) })),
       };
@@ -2122,6 +2123,15 @@ export default {
       if (S.nav?.station === 'planner') store.actions.setNav('planner', sub, { course: sub === 'schedule' ? views.schedule.course() : null });
     }
     show(SUBS.includes(ctx.sub) ? ctx.sub : 'today');
+    // type-to-write (round 11): on Today or Scratchpad, a letter typed while focus sits on the page itself (its title,
+    // the panel, the nav) moves focus into that view's text first, so the key lands there. Arrows stay free for ← →.
+    const TYPE_FROM = 'body, html, .pl-title, .panel, .panel-body, #nav a';
+    listen(document, 'keydown', (e) => {
+      if (e.defaultPrevented || e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.metaKey || e.altKey || full) return;
+      if (S.nav?.station !== 'planner' || (current !== 'today' && current !== 'scratchpad')) return;
+      if (!e.target?.matches?.(TYPE_FROM) || e.target.isContentEditable) return;
+      views[current]?.type?.();   // focus moves before the key's default action, so the character is typed into the text
+    }, true);
     // build the other views while the browser is idle, one per callback, so the first switch is a class flip
     const prebuild = () => { if (!root.isConnected) return; const next = SUBS.find((s) => !views[s]); if (!next) return; view(next); idle(prebuild); };
     idle(prebuild);

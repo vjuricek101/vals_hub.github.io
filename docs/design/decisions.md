@@ -208,3 +208,9 @@ with a little snow from the blade. Remove "little settings". Remove the door (th
 - **Name:** "val's hub" set in Fraunces (italic light + medium) in starlight with a soft lamp glow and a small lantern star. The cut-out paper letters are gone.
 - **Nav:** one small dark-glass pill with italic "planner" and "notes". The open section shows its sub-pages inside the pill, and the current one gets a short lantern underline. On phones the name and pill share one row, and the sub-pages hang below in their own glass strip.
 - **Hub:** only the next deadline, set as type on the scene bottom-left (no card): a small label, a big countdown with lantern units (1d 1h), the title, then the date. A lantern rule on the left groups it, and a dark falloff in that corner keeps it readable. Sticky notes and "right now" are no longer on the homepage (they're in the planner).
+
+## Round 11 — folders and tab keys (2026-12-20)
+
+- **Folders:** every class folder is fluted glass (Val's favourite); the label paper keeps the class colour. A folder holds only the course page and the formula sheet. The sample notes are gone, and the open-folder switch reads "course page | formula sheet".
+- **Planner keys:** landing on a planner tab (by click or arrow) leaves focus on the tab's title, so ← / → keep stepping. Typing a letter on Today or Scratchpad moves focus into its text first, so you can still start writing straight away.
+- **Production plan:** `docs/handoff-prompt.md`.

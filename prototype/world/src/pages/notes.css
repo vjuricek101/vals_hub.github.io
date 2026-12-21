@@ -89,6 +89,12 @@
   --rim: rgba(226, 248, 238, .5);
   --label-bg: var(--paper-mint);
 }
+/* round 11: every folder is fluted glass; the label paper carries the class's own colour */
+.nt-folder[data-tint="lavender"] { --label-bg: var(--paper-lavender); }
+.nt-folder[data-tint="sky"] { --label-bg: var(--paper-sky); }
+.nt-folder[data-tint="mint"] { --label-bg: var(--paper-mint); }
+.nt-folder[data-tint="peach"] { --label-bg: var(--paper-peach); }
+.nt-folder[data-tint="rose"] { --label-bg: var(--paper-rose); }
 
 .nt-folder__tilt {
   position: absolute; inset: 0; transform-style: preserve-3d;
@@ -121,10 +127,9 @@
   transition-delay: calc(var(--i) * 40ms);
   padding: 9px 11px; text-align: left; overflow: hidden;
 }
-.nt-file--note:nth-of-type(2) { left: 4%;  width: 46%; --fy: -16%; --fr: -4deg; }
-.nt-file--note:nth-of-type(3) { left: 30%; width: 44%; --fy: -24%; --fr: 1.5deg; }
-.nt-file--note:nth-of-type(4) { left: 52%; width: 44%; --fy: -12%; --fr: 5deg; }
-.nt-file--sheet { left: 12%; width: 76%; height: 66%; --fy: -6%; background: linear-gradient(170deg, #FBFBFD, #EEF2F8); }
+/* two files per folder: the course page standing behind, the formula sheet in front of it */
+.nt-file--page { left: 8%; width: 58%; --fy: -22%; --fr: -3deg; }
+.nt-file--sheet { left: 30%; width: 62%; height: 66%; --fy: -6%; --fr: 2deg; background: linear-gradient(170deg, #FBFBFD, #EEF2F8); }
 .nt-file__title { display: block; font: 700 12px/1.15 var(--font-ui); color: var(--nt-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nt-file__lines { display: block; margin-top: 8px; height: 40px; background: repeating-linear-gradient(180deg, rgba(29, 29, 31, .16) 0 2px, transparent 2px 8px); width: 86%; }
 .nt-file__grid {
@@ -194,11 +199,6 @@
 .nt-folder__pips { display: flex; gap: 4px; }
 .nt-folder__pips i { width: 7px; height: 7px; border-radius: 50%; background: #3A3A40; opacity: .55; }
 .nt-folder__pips i.sq { border-radius: 2px; background: var(--nt-accent-ink); opacity: .9; }
-.nt-folder__glassname {
-  position: absolute; left: 50%; top: calc(100% + 12px); transform: translateX(-50%);
-  font: 400 15px/1 var(--font-hand); color: var(--cream); white-space: nowrap; letter-spacing: .02em;
-  text-shadow: 0 1px 3px rgba(6, 10, 24, .9);
-}
 
 /* hover / focus: flap breathes open, files lift, glint sweeps */
 .nt-folder:hover .nt-folder__flap, .nt-folder:focus-visible .nt-folder__flap { transform: translateZ(36px) rotateX(-42deg); }
