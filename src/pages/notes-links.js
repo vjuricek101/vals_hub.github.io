@@ -63,7 +63,6 @@ function listHTML(cid, editing) {
     <button type="button" class="nt-links__blank" data-links="open">
       <span class="nt-links__blank-plus" aria-hidden="true">+</span>
       <span class="nt-links__blank-title">add your first link</span>
-      <span class="nt-links__blank-hint">paste one or a whole pile: they’re tidied up for you</span>
     </button>`;
   return `<ul class="nt-links__list" aria-label="Links">${items.map((l) => (l.id === editing ? editHTML(l) : itemHTML(l))).join('')}</ul>`;
 }
@@ -75,25 +74,22 @@ export function linksDocHTML(c, backHTML = '') {
     <header class="nt-sheet__head">
       ${backHTML}
       <div>
-        <p class="nt-sheet__kicker">${c.code} · links</p>
-        <h3 id="nt-links-title" class="nt-sheet__title">useful links</h3>
+        <h3 id="nt-links-title" class="nt-sheet__title">links</h3>
       </div>
       <button type="button" class="nt-links__add" data-links="open" aria-expanded="false" aria-controls="nt-links-form">${PLUS} add links</button>
     </header>
     <form class="nt-links__form" id="nt-links-form" data-links-form="add" hidden>
       <label class="nt-sr" for="nt-links-paste">Paste links for ${c.code}</label>
       <textarea id="nt-links-paste" class="nt-links__paste" rows="3" spellcheck="false" autocomplete="off"
-        placeholder="Paste a link, or several (one per line). Words next to a link become its title; a line under it, its note."></textarea>
+        placeholder="paste links"></textarea>
       <p class="nt-links__err" role="alert" hidden></p>
       <div class="nt-links__row">
         <button type="submit" class="nt-links__btn nt-links__btn--go">add</button>
         <button type="button" class="nt-links__btn" data-links="close">cancel</button>
-        <span class="nt-links__keys"><kbd>enter</kbd> adds · <kbd>shift</kbd> + <kbd>enter</kbd> new line</span>
       </div>
     </form>
     <div class="nt-links__body">${listHTML(c.id, null)}</div>
     <p class="nt-links__status" aria-live="polite"></p>
-    <footer class="nt-paper__foot">Saved on this device. Signed in from the planner, it syncs to your account too.</footer>
   </article>`;
 }
 

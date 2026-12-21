@@ -72,6 +72,7 @@ a { color: inherit; }
 .nav-subs::before { content: ""; width: 1px; height: 18px; margin-right: 6px; background: color-mix(in srgb, var(--frost) 25%, transparent); }
 .nav-group.is-active .nav-subs { display: flex; }
 .nav-subs a { padding: 8px 9px; font: 600 14px/1 var(--font-ui); color: var(--frost); }
+.nav-subs a.is-code { text-transform: none; letter-spacing: .02em; }   /* the open class's code keeps its capitals (EE 292A) */
 .nav-top a:hover { color: var(--lantern); }
 .nav-top a[aria-current="page"] { color: var(--starlight); }
 .nav-top a[aria-current="page"]::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 16px; height: 2px; margin-left: -8px; border-radius: 2px; background: var(--lantern); }

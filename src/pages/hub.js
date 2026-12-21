@@ -52,7 +52,7 @@ export default {
       else wakeIn = toNext === Infinity ? 60000 : toNext <= 61000 ? tick(toNext, 1000) : tick(toNext, 60000);
       let html;
       if (!all.length) {
-        html = `<a class="due due--empty" href="#planner/calendar"><span class="due-k">next deadline</span><span class="due-cd due-cd--word"><b>none yet</b></span><span class="due-v">add your first deadline →</span></a>`;
+        html = `<a class="due due--empty" href="#planner/calendar"><span class="due-k">next deadline</span><span class="due-cd due-cd--word"><b>none yet</b></span></a>`;
       } else if (!pick) {
         html = `<a class="due due--none" href="#planner/calendar"><span class="due-k">next deadline</span><span class="due-cd due-cd--word"><b>none</b></span><span class="due-v">nothing due, enjoy it</span></a>`;
       } else {

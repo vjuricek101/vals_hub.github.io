@@ -234,3 +234,14 @@ with a little snow from the blade. Remove "little settings". Remove the door (th
 - **Window:** the raindrops were sub-pixel clear holes that read as dark specks; they are now bigger beads with their own light (a bright crescent where they bend the room and city light, a warm glint from the lamp). The moon was a blurry sun: dimmer now so its craters read through the fog, and raised a little so it clears the transom from the hub.
 - The room stills (`public/room-still*.jpg`) were re-shot with the new look.
 
+
+## Round 15 — after go-live (2026-12-21)
+
+- **Course pages online:** signed-in Val reads them from a private Supabase Storage copy (`src/sync/course-pages.js`); everyone else sees "this page is private".
+- **Inside a class folder:** the folder card and class tabs on the left are gone; the page takes the whole width, and the course page · formula sheet · links switch at the top is the way between files. Back to other classes is "← classes".
+- **Tidy button removed.** Dragged folders now keep their places for the tab only (session storage), so a reload puts them back in a row.
+- **Arrow keys:** ← / → step through tabs (a folder's files, the planner's tabs). ← on the first tab goes up a level: folder → classes → hub, planner → hub. → stops at the last tab; nothing wraps any more.
+- **Schedule:** ‹ › step through days (today onwards) with a "today" button back. "plan all" puts every open to-do on the shown day in a recommended order: anything due within a day first, then ! priority, then soonest due, then the rest; whatever doesn't fit spills to the next days, and one undo takes them all off.
+- **Calendar:** a two-finger sideways swipe on a trackpad moves a week (or a month in month view), one step per swipe. The schedule's day swipes the same way.
+- **No how-to text:** the site is Val's alone, so the explanatory lines are gone ("saved on this device…", the paste hints, the sync blurb, the placeholder instructions). Screen-reader hints stay. The "val's planner" label above the planner is gone too.
+- **Classes and notes, final clean-up:** inside a class, one bar on the dark room holds everything: ← classes · the class code and name · the course page / formula sheet / links switch · new tab and expand (course page only). The pages no longer repeat the back button or the class name, and the course page has no bar of its own until it's full screen. The nav's second notes tab reads the open class's code (EE 180) instead of "notes". Folder titles get two lines on the shelf. On phones the bar is two rows (back, code and an icon-only expand; then the switch); between phone and desktop, new tab and expand are icons.

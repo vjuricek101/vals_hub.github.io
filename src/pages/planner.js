@@ -103,7 +103,7 @@ export default {
     const taskOf = (tid) => S.tasks.find((t) => t.id === tid);
 
     const root = h('div', { class: 'pl', 'data-sub': ctx.sub || 'today' });
-    const eyebrow = h('div', { class: 'pl-eyebrow' }, h('span', { text: "val's planner" }));
+    const eyebrow = h('div', { class: 'pl-eyebrow' });   // holds the sync chip (no "val's planner" label any more)
     root.append(eyebrow);
     const live = h('p', { class: 'pl-sr', 'aria-live': 'polite' });
     root.append(live);
@@ -894,11 +894,17 @@ export default {
     function trayItems() {
       const all = blocks(), t = now(), wk = +t + 7 * 864e5;
       const tasks = S.tasks.filter((x) => !x.done && !all.some((b) => b.taskId === x.id))
-        .map((x) => ({ key: `t:${x.id}`, taskId: x.id, label: x.text, tint: x.color || 'butter', est: x.est || 30, meta: x.due || '', priority: !!x.priority }));
+        .map((x) => ({ key: `t:${x.id}`, taskId: x.id, label: x.text, tint: x.color || 'butter', est: x.est || 30, meta: x.due || '', priority: !!x.priority, dueAt: x.dueAt ? +new Date(x.dueAt) : null }));
       const dls = S.deadlines.map((d) => ({ d, at: new Date(d.due) })).filter(({ d, at }) => at >= t && at <= wk && !all.some((b) => b.deadlineId === d.id && !b.done))
         .sort((a, b) => a.at - b.at)
-        .map(({ d, at }) => ({ key: `d:${d.id}`, deadlineId: d.id, label: d.title, tint: tintOf(d.course), est: EST[d.kind] || 60, meta: countdown(at, t).text, course: d.course }));
+        .map(({ d, at }) => ({ key: `d:${d.id}`, deadlineId: d.id, label: d.title, tint: tintOf(d.course), est: EST[d.kind] || 60, meta: countdown(at, t).text, course: d.course, dueAt: +at }));
       return [...tasks.sort((a, b) => b.priority - a.priority), ...dls];
+    }
+    // "plan all": anything due within a day first, then ! priority, then soonest due, then the rest (tray order for ties)
+    function recommendedOrder(items) {
+      const t = +now(), due = (it) => (Number.isFinite(it.dueAt) ? it.dueAt : Infinity);
+      const rank = (it) => (due(it) - t <= 864e5 ? 0 : it.priority ? 1 : 2);
+      return [...items].sort((a, b) => rank(a) - rank(b) || due(a) - due(b));
     }
     const blockFromItem = (it, day, start) => ({ kind: 'task', label: it.label, day, start, end: Math.min(DAY_END, start + it.est),
       taskId: it.taskId, deadlineId: it.deadlineId, course: it.course || (it.taskId ? taskOf(it.taskId)?.course : null) || undefined });
@@ -909,11 +915,29 @@ export default {
     // move, Shift+↑↓ length, Delete removes, Enter keeps, Esc puts back; on the grid itself arrows pick a slot and
     // Enter opens the picker. Every committed change is ONE store action → 'schedule'.
     // =====================================================================
+    // Two-finger sideways swipe on a trackpad (a sideways wheel), like a calendar app: one step per swipe, whatever its
+    // momentum. Swiping left (content moving left) is "next". preventDefault keeps the browser's own swipe-back away.
+    function onSwipe(target, step) {
+      let acc = 0, locked = false, idle = 0;
+      const onWheel = (e) => {
+        if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+        e.preventDefault();
+        clearTimeout(idle); idle = setTimeout(() => { acc = 0; locked = false; }, 220);   // the gesture (and its momentum) has ended
+        if (locked) return;
+        acc += e.deltaX * (e.deltaMode === 1 ? 16 : 1);
+        if (Math.abs(acc) >= 60) { locked = true; step(acc > 0 ? 1 : -1); acc = 0; }
+      };
+      target.addEventListener('wheel', onWheel, { passive: false });
+      cleanups.push(() => { target.removeEventListener('wheel', onWheel); clearTimeout(idle); });
+    }
+
     let gridSeq = 0;
-    function timeGrid({ fixedDay = false, theme = 'paper', label = 'Plan', dropZone = null } = {}) {
+    function timeGrid({ fixedDay = false, theme = 'paper', label = 'Plan', dropZone = null, onDay = null } = {}) {
       const uid = ++gridSeq;
       let anchor = todayKey(), focusDay = anchor;
       let cols = fixedDay ? 1 : 7;
+      let dayOff = 0;   // the schedule's day: today + dayOff (never in the past)
+      const shownDay = () => addDays(todayKey(), dayOff);
       let drag = null, kb = null, undo = null, picker = null, labelEdit = null, cursor = null;
       let rendering = false, pending = false, scrolledOnce = false, statusTimer = 0, scrollRaf = 0;
       const els = new Map();   // `${id}@${day}` → element (reused so focus + transitions survive re-renders)
@@ -941,7 +965,7 @@ export default {
       // ---------- days ----------
       const windowDays = () => Array.from({ length: 7 }, (_, i) => addDays(anchor, i));
       const visibleDays = () => {
-        if (fixedDay) return [todayKey()];
+        if (fixedDay) return [shownDay()];
         const all = windowDays();
         if (cols === 7) return all;
         const i = Math.max(0, all.indexOf(focusDay)), a = clamp(i - 1, 0, 7 - cols);
@@ -1116,6 +1140,7 @@ export default {
         if (u.type === 'move') { const b = blockById(u.id); if (!b) return; ensureVisible(u.view || u.from.day); store.actions.moveBlock(u.id, u.from); if (kb?.id === u.id) kb.base = u.from; announce(`${blockLabel(b)} back to ${where(u.from)}`); }
         else if (u.type === 'add') { const b = store.actions.removeBlock(u.id); if (b) announce(`${blockLabel(b)} removed`); }
         else if (u.type === 'skip') { const b = blockById(u.id); if (!b) return; store.actions.updateBlock(u.id, { skip: (b.skip || []).filter((k) => k !== u.day) }); ensureVisible(u.day); announce(`${blockLabel(b)} restored on ${dayLong(u.day)}`); }
+        else if (u.type === 'many') { u.ids.forEach((id) => store.actions.removeBlock(id)); announce(`${u.ids.length} to-do${u.ids.length === 1 ? '' : 's'} taken off the plan`); }
         else if (u.type === 'del') { store.actions.addBlock({ ...u.block }); ensureVisible(dayOf(u.block)); announce(`${blockLabel(u.block)} restored`); }
         setStatus('undone', null);
       }
@@ -1544,19 +1569,53 @@ export default {
         if (!scrolledOnce) scrolledOnce = scrollToNow();
       }) : null;
       if (ro) { ro.observe(el); cleanups.push(() => ro.disconnect()); }
+      onSwipe(el, (d) => {
+        if (drag) return;
+        if (fixedDay) { api.setDay(dayOff + d); return; }
+        if (cols === 7) { shiftWeek(d); return; }
+        ensureVisible(addDays(focusDay, d * cols)); render();
+      });
       cleanups.push(store.on('schedule', render), store.on('tasks', render), () => { endDrag(); clearTimeout(statusTimer); });
       render();
-      return {
+      const api = {
         el, render, dragIn,
-        placeNext(item) {   // tray chip click / Enter: the next free stretch from now
-          const slot = nextFree(item.est);
+        placeNext(item) {   // tray chip click / Enter: the next free stretch from now (or from the shown day)
+          const slot = nextFree(item.est, fixedDay ? shownDay() : todayKey());
           if (!slot) { setStatus('no free time this week', null); announce('No free time in the next seven days.'); return null; }
           const b = addBlock(blockFromItem(item, slot.day, slot.start), 'scheduled');
           const n = elFor(b.id); if (n) keepInView(n);
           return b;
         },
         shown() { if (!scrolledOnce) scrolledOnce = scrollToNow(); },
+        // every item, in order, into the next free stretches from the shown day; one undo takes them all back off
+        placeAll(items) {
+          const from = fixedDay ? shownDay() : todayKey(), ids = [];
+          let left = 0;
+          for (const it of items) {
+            const slot = nextFree(it.est, from);
+            if (!slot) { left++; continue; }
+            ids.push(store.actions.addBlock(blockFromItem(it, slot.day, slot.start)).id);
+          }
+          if (!ids.length) { setStatus('no free time this week', null); announce('No free time in the next seven days.'); return 0; }
+          const later = ids.filter((id) => dayOf(blockById(id) || {}) !== from).length;
+          const n = ids.length, msg = `planned ${n} to-do${n === 1 ? '' : 's'}${later ? ` · ${later} on later days` : ''}${left ? ` · ${left} didn’t fit` : ''}`;
+          setStatus(msg, { type: 'many', ids });
+          announce(`${msg}. Undo takes them back off.`);
+          const first = elFor(ids[0]); if (first) keepInView(first);
+          return n;
+        },
+        day: shownDay,
+        dayOffset: () => dayOff,
+        setDay(off) {   // schedule only: 0 = today, 1 = tomorrow…
+          off = Math.max(0, Math.round(off));
+          if (off === dayOff) return false;
+          dayOff = off; cursor = null; closePicker(false); render();
+          if (dayOff) scroller.scrollTop = 0; else scrollToNow();
+          onDay?.(dayOff);
+          return true;
+        },
       };
+      return api;
     }
 
     // =====================================================================
@@ -1655,6 +1714,7 @@ export default {
         if (v === 'week') week.shown();
       }
       const deadlines = () => S.deadlines.map((d) => ({ ...d, at: new Date(d.due) })).sort((a, b) => a.at - b.at);
+      onSwipe(monthPaper, (d) => shift(d));
       function shift(dm) { vm += dm; if (vm < 0) { vm = 11; vy--; } if (vm > 11) { vm = 0; vy++; } renderGrid(); }
 
       function renderGrid() {
@@ -1741,17 +1801,23 @@ export default {
       const focusRow = h('div', { class: 'pl-focus' }, focusBtn, stopBtn, focusState);
       const trayList = h('ul', { class: 'pl-tray-list', 'aria-labelledby': 'pl-tray-h' });
       const trayEmpty = h('p', { class: 'pl-tray-empty', text: 'none' });
+      const planAll = h('button', { class: 'pl-btn pl-btn-gold pl-plan-all', type: 'button', text: 'plan all',
+        title: 'Put every to-do on the day: due soonest and ! first',
+        onclick: () => { const n = day.placeAll(recommendedOrder(trayItems())); if (n) day.el.querySelector('.pl-tg-undo')?.focus({ preventScroll: true }); } });
       const tray = h('aside', { class: 'pl-tray', 'aria-labelledby': 'pl-tray-h' },
-        h('h3', { class: 'pl-tray-h', id: 'pl-tray-h', text: 'to do' }),
+        h('div', { class: 'pl-tray-top' }, h('h3', { class: 'pl-tray-h', id: 'pl-tray-h', text: 'to do' }), planAll),
         h('p', { class: 'pl-sr', id: 'pl-tray-help', text: 'Enter puts it in the next free slot. Drag it onto the day to choose a time. Drag a scheduled to-do back here to unschedule it.' }),
         trayList, trayEmpty);
-      const day = timeGrid({ fixedDay: true, theme: 'wood', label: 'Today', dropZone: () => tray });
-      const dateLabel = () => { const t = now(); return `${DOW[t.getDay()]} · ${MON[t.getMonth()]} ${t.getDate()}`; };
-      const dateH = h('h3', { class: 'pl-h3', text: dateLabel() });
+      const day = timeGrid({ fixedDay: true, theme: 'wood', label: 'Day', dropZone: () => tray, onDay: () => { renderStatus(); renderTray(); } });
+      const dateLabel = () => { const off = day.dayOffset(), t = keyDate(day.day()); return `${off === 0 ? 'today' : off === 1 ? 'tomorrow' : DOW[t.getDay()]} · ${MON[t.getMonth()]} ${t.getDate()}`; };
+      const dateH = h('h3', { class: 'pl-h3', 'aria-live': 'polite', text: dateLabel() });
+      const prevDay = h('button', { class: 'pl-btn pl-btn-ghost pl-day-nav', type: 'button', 'aria-label': 'Previous day', title: 'Previous day', text: '‹', onclick: () => day.setDay(day.dayOffset() - 1) });
+      const nextDay = h('button', { class: 'pl-btn pl-btn-ghost pl-day-nav', type: 'button', 'aria-label': 'Next day', title: 'Next day', text: '›', onclick: () => day.setDay(day.dayOffset() + 1) });
+      const backToday = h('button', { class: 'pl-btn pl-btn-ink pl-day-nav', type: 'button', text: 'today', onclick: () => day.setDay(0) });
       const sec = h('section', { class: 'pl-view pl-sched', 'data-sub': 'schedule', 'aria-label': 'Schedule' },
         viewHead('schedule'),
         h('div', { class: 'pl-sched-cols' },
-          h('div', { class: 'pl-wood pl-day-panel' }, h('div', { class: 'pl-sched-top' }, dateH, status), focusRow, day.el),
+          h('div', { class: 'pl-wood pl-day-panel' }, h('div', { class: 'pl-sched-top' }, h('div', { class: 'pl-sched-date' }, prevDay, dateH, nextDay, backToday), status), focusRow, day.el),
           tray));
 
       const sorted = () => [...S.schedule].sort((a, b) => a.start - b.start);
@@ -1765,9 +1831,15 @@ export default {
         else focusState.textContent = '';
       }
       function renderStatus() {
-        const m = nowMin(), items = sorted();
+        const m = nowMin(), items = sorted(), off = day.dayOffset();
         const cur = items.find((b) => m >= b.start && m < b.end), nxt = items.find((b) => b.start > m);
-        dateH.textContent = dateLabel();
+        const label = dateLabel(); if (dateH.textContent !== label) dateH.textContent = label;
+        prevDay.disabled = off === 0; backToday.hidden = off === 0; focusRow.hidden = off !== 0;
+        if (off !== 0) {   // a later day: how full it is, not "now"
+          const n = blocksOn(day.day()).filter((b) => b.kind !== 'blocked').length, txt = n ? `${n} planned` : 'nothing planned yet';
+          if (status.textContent !== txt) status.textContent = txt;
+          return;
+        }
         const txt = cur ? `now · ${blockLabel(cur)} · until ${fmtClock(cur.end)}` : nxt ? `free until ${fmtClock(nxt.start)}` : 'free';
         if (status.textContent !== txt) status.textContent = txt;
         renderFocus();
@@ -1794,6 +1866,8 @@ export default {
           return h('li', {}, chip);
         }));
         trayEmpty.hidden = items.length > 0;
+        planAll.hidden = items.length === 0;
+        planAll.setAttribute('aria-label', `Plan all ${items.length} to-do${items.length === 1 ? '' : 's'} on ${day.dayOffset() ? dateLabel().split(' · ')[0] : 'today'}, due soonest and priority first`);
       }
       renderStatus(); renderTray();
       cleanups.push(store.on('schedule', () => { renderStatus(); renderTray(); }), store.on('tasks', renderTray), store.on('focus', renderFocus));

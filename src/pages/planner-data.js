@@ -80,7 +80,6 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
     const input = el('input', { class: 'pl-data-in', type: 'email', autocomplete: 'email', placeholder: 'email', 'aria-label': 'Email', required: true, value: email, oninput: () => { email = input.value; } });
     return el('form', { class: 'pl-data-sec', onsubmit: (e) => { e.preventDefault(); email = input.value.trim(); if (!email) return; run(async () => { await sync.sendCode(email); step = 'code'; say('Check your email for the code.'); }); } },
       el('h3', { class: 'pl-data-h', text: 'sync' }),
-      el('p', { class: 'pl-data-p pl-data-dim', text: 'the same planner on your phone and laptop' }),
       el('div', { class: 'pl-data-row' }, input, el('button', { class: 'pl-btn pl-btn-gold', type: 'submit', text: 'send code', disabled: busy || !sync })));
   }
 
@@ -89,7 +88,6 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
     if (!import.meta.env.DEV || !st.email) return null;
     return el('section', { class: 'pl-data-sec' },
       el('h3', { class: 'pl-data-h', text: 'course pages' }),
-      el('p', { class: 'pl-data-p pl-data-dim', text: 'copy them to your account so the live site shows them when you’re signed in. Run npm run sync first.' }),
       el('div', { class: 'pl-data-row' },
         el('button', { class: 'pl-btn', type: 'button', text: 'upload course pages', disabled: busy, onclick: () => run(async () => {
           upload = 'starting…'; paint();

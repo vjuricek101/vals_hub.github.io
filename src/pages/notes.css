@@ -28,15 +28,6 @@
 /* heading on the dark room: always on a little smoked plate so the 3D scene behind never kills contrast */
 .nt-head { align-self: flex-start; padding: 10px 16px 12px; border-radius: 14px; background: color-mix(in srgb, var(--night-head) 55%, transparent); box-shadow: var(--edge-light); margin-bottom: clamp(20px, 4vh, 48px); }
 .nt-head__title { margin: 0; font: 400 clamp(30px, 4vw, 44px)/1 var(--font-display); color: var(--starlight); letter-spacing: -.01em; }
-.nt-head--row { display: flex; align-items: center; gap: 18px; padding-right: 10px; }
-.nt-tidy {
-  display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 16px 0 13px; cursor: pointer;
-  border: 1px solid color-mix(in srgb, var(--frost) 30%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--frost) 8%, transparent);
-  font: 600 14px/1 var(--font-ui); color: var(--frost); letter-spacing: .02em;
-  transition: border-color var(--dur-base), color var(--dur-base), background-color var(--dur-base);
-}
-.nt-tidy:hover { border-color: var(--lantern); color: var(--starlight); background: color-mix(in srgb, var(--lantern) 10%, transparent); }
-.nt-tidy svg { opacity: .8; }
 
 /* =============================================================== CLASSES · glass folders */
 .nt-shelf {
@@ -64,7 +55,6 @@
 .nt-folder.is-dragging { cursor: grabbing; }
 .nt-folder.is-dragging .nt-folder__tilt { transform: rotateX(calc(var(--py) * -9deg + 6deg)) rotateY(calc(var(--px) * 11deg)) translateZ(26px) scale(1.035); transition-duration: var(--dur-fast); }
 .nt-folder.is-dragging .nt-folder__back { box-shadow: var(--edge-light), inset -10px -14px 30px color-mix(in srgb, var(--lantern) 10%, transparent), 18px 30px 46px color-mix(in srgb, var(--backdrop) 50%, transparent); }
-.nt.is-tidying .nt-folder { transition: translate var(--dur-gentle) var(--spring); }
 .nt-folder[data-glass="smoked"] {
   --glass-bg: linear-gradient(160deg, color-mix(in srgb, var(--glass-smoke-hi) 50%, transparent), color-mix(in srgb, var(--glass-smoke) 62%, transparent));
   --glass-blur: 4px;
@@ -185,7 +175,7 @@
   display: grid; gap: 3px;
 }
 .nt-folder__code { font: 500 21px/1 var(--font-display); letter-spacing: -.01em; }
-.nt-folder__title { font-size: 13px; line-height: 1.25; color: var(--paper-ink-2); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.nt-folder__title { font-size: 13px; line-height: 1.25; color: var(--paper-ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .nt-folder__meta { display: flex; justify-content: space-between; align-items: center; margin-top: 3px; }
 .nt-folder__count { font-size: 13px; font-weight: 600; color: var(--paper-ink-2); }
 .nt-folder__pips { display: flex; gap: 4px; }
@@ -202,75 +192,18 @@
 .nt-folder:focus-visible .nt-folder__back { outline: 2px solid var(--lantern); outline-offset: 4px; }
 
 /* =============================================================== NOTES · open folder + paper */
-.nt-notes { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: clamp(20px, 3vw, 44px); align-items: start; }
-
-/* folder tabs = course switcher (shared with formulas) */
-.nt-tabs { display: flex; flex-wrap: wrap; gap: 4px 6px; padding-left: 10px; position: relative; z-index: 1; } /* six classes wrap onto two rows in the rail */
-.nt-tab {
-  border: 1px solid color-mix(in srgb, var(--frost) 30%, transparent); border-bottom: 0; border-radius: 12px 14px 0 0;
-  padding: 9px 16px 8px; min-height: 44px; cursor: pointer;
-  background: color-mix(in srgb, var(--night-tab) 70%, transparent); color: var(--frost);
-  font-weight: 600; font-size: 14px; letter-spacing: .04em;
-  box-shadow: var(--edge-light);
-  transform: translateY(4px);
-  transition: transform var(--dur-base) var(--spring), background-color var(--dur-base);
-}
-.nt-tab:hover { transform: translateY(1px); }
-.nt-tab[aria-selected="true"] { transform: none; color: var(--nt-ink); border-color: color-mix(in srgb, var(--white) 60%, transparent); }
-.nt-tab[data-tint="lavender"][aria-selected="true"] { background: var(--paper-lavender); }
-.nt-tab[data-tint="sky"][aria-selected="true"] { background: var(--paper-sky); }
-.nt-tab[data-tint="mint"][aria-selected="true"] { background: var(--paper-mint); }
-.nt-tab[data-tint="peach"][aria-selected="true"] { background: var(--paper-peach); }
-.nt-tab[data-tint="rose"][aria-selected="true"] { background: var(--paper-rose); }
+.nt-notes { display: flex; flex-direction: column; align-items: stretch; }
 
 /* round 9: notes ⇄ formulas, at the top of an open class's desk */
-.nt-switch { display: inline-flex; gap: 2px; margin: 0 0 12px; padding: 3px; border-radius: 999px;
+.nt-switch { display: inline-flex; flex: none; gap: 2px; margin: 0; padding: 3px; border-radius: 999px;
   background: color-mix(in srgb, var(--night-1) 50%, transparent); border: 1px solid color-mix(in srgb, var(--starlight) 18%, transparent); box-shadow: var(--edge-light); }
 .nt-switch__btn { min-height: 36px; padding: 6px 16px; border: 0; border-radius: 999px; background: none; cursor: pointer;
   font: 600 14px/1 var(--font-ui); color: var(--frost); transition: background-color var(--dur-base) var(--ease), color var(--dur-base) var(--ease); }
 .nt-switch__btn:hover { color: var(--starlight); background: color-mix(in srgb, var(--starlight) 8%, transparent); }
 .nt-switch__btn[aria-pressed="true"] { background: var(--paper); color: var(--nt-ink); }
 .nt-switch__btn:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
-.nt-notes[data-doc="sheet"] .nt-sheet { max-width: none; }
+.nt-notes[data-doc="sheet"] .nt-sheet, .nt-notes[data-doc="links"] .nt-sheet { max-width: none; }   /* every file is as wide as the class bar */
 
-.nt-openfolder {
-  --of-bg: linear-gradient(170deg, color-mix(in srgb, var(--glass-lilac-tint) 30%, transparent), color-mix(in srgb, var(--glass-lilac-open) 50%, transparent));
-  position: relative; border-radius: 4px 18px 18px 18px; padding: 16px 14px 18px;
-  background: var(--of-bg);
-  -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2);
-  border: 1px solid color-mix(in srgb, var(--glass-lilac-rim) 40%, transparent);
-  box-shadow: inset 1.5px 1.5px 0 color-mix(in srgb, var(--glow-glass) 50%, transparent), inset -1px -1px 0 color-mix(in srgb, var(--lantern) 25%, transparent), var(--shadow-3);
-}
-.nt-openfolder[data-glass="smoked"] { --of-bg: linear-gradient(170deg, color-mix(in srgb, var(--glass-smoke-open) 62%, transparent), color-mix(in srgb, var(--glass-smoke-open-2) 74%, transparent)); border-color: color-mix(in srgb, var(--frost) 30%, transparent); }
-.nt-openfolder[data-glass="fluted"] {
-  --of-bg: repeating-linear-gradient(90deg, color-mix(in srgb, var(--white) 10%, transparent) 0 1px, transparent 2px 9px, color-mix(in srgb, var(--glass-mint-open) 10%, transparent) 10px 12px), linear-gradient(170deg, color-mix(in srgb, var(--glass-mint-tint) 26%, transparent), color-mix(in srgb, var(--glass-mint-open-2) 55%, transparent));
-}
-.nt-openfolder__head { display: grid; gap: 2px; padding: 2px 6px 12px; }
-.nt-openfolder__code { font: 500 26px/1 var(--font-display); color: var(--starlight); text-shadow: 0 1px 3px color-mix(in srgb, var(--night-0) 70%, transparent); }
-.nt-openfolder__title { font-size: 14px; color: var(--frost); text-shadow: 0 1px 2px color-mix(in srgb, var(--night-0) 80%, transparent); }
-
-.nt-filelist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.nt-filecard {
-  display: grid; gap: 3px; width: 100%; text-align: left; cursor: pointer;
-  border: 0; border-radius: 8px; padding: 11px 14px 12px 16px;
-  background: linear-gradient(172deg, var(--paper), var(--paper-filecard));
-  color: var(--nt-ink) !important;
-  box-shadow: inset 1px 1px 0 var(--white), var(--shadow-1);
-  position: relative;
-  transition: transform var(--dur-slow) var(--spring), box-shadow var(--dur-slow);
-}
-.nt-filecard::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 0 3px 3px 0; background: transparent; transition: background-color var(--dur-base); }
-.nt-filecard:hover { transform: translate(-2px, -2px); box-shadow: inset 1px 1px 0 var(--white), var(--shadow-2); }
-.nt-filecard[aria-current="true"] { transform: translateX(8px); box-shadow: inset 1px 1px 0 var(--white), var(--shadow-2), 0 0 0 1px color-mix(in srgb, var(--paper-accent) 35%, transparent); }
-.nt-filecard[aria-current="true"]::before { background: var(--nt-accent); }
-.nt-filecard__title { font-weight: 700; font-size: 15px; line-height: 1.25; }
-.nt-filecard__date { font-size: 13px; color: var(--nt-muted); }
-
-.nt-filecard--sheet { background: linear-gradient(172deg, var(--paper), var(--paper-filecard-sheet)); }
-.nt-filecard--sheet .nt-filecard__title::after { content: " →"; color: var(--nt-accent-ink); }
-
-/* files fan out of the folder into the list */
-.nt-filelist.is-fanning li { animation: nt-fan var(--dur-gentle) var(--spring) both; animation-delay: calc(var(--i) * 55ms + 60ms); }
 @keyframes nt-fan {
   from { opacity: 0; transform: translate(-18px, calc(var(--i) * -46px - 20px)) rotate(calc(var(--i) * -3deg - 4deg)) scale(.9); }
   60% { opacity: 1; }
@@ -278,17 +211,36 @@
 }
 
 .nt-desk { min-width: 0; position: relative; }
-.nt-back { display: none; }
+/* the open class: back to the shelf · its name · the file switch, on the dark room above the page */
+.nt-deskbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px 14px; margin: 0 0 14px; }   /* one row: the class title shortens first */
+.nt-deskbar__name { flex: 0 1 auto; margin-right: auto !important; min-width: 0; display: flex; align-items: baseline; gap: 12px; margin: 0; padding: 6px 14px 8px; border-radius: 12px;
+  background: color-mix(in srgb, var(--night-head) 55%, transparent); box-shadow: var(--edge-light); }
+.nt-deskbar__code { flex: none; font: 400 clamp(24px, 2.4vw, 30px)/1 var(--font-display); color: var(--starlight); letter-spacing: -.01em; }
+.nt-deskbar__title { min-width: 0; font-size: 14px; color: var(--frost); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-deskbar .nt-shelfback--room { background: color-mix(in srgb, var(--night-veil) 70%, transparent); border-color: color-mix(in srgb, var(--frost) 35%, transparent); color: var(--frost) !important; }
+.nt-deskbar .nt-shelfback--room span { color: var(--lantern); }
+.nt-deskbar .nt-shelfback--room:hover { background: color-mix(in srgb, var(--night-veil) 85%, transparent); border-color: var(--lantern); }
+.nt-deskbar .nt-shelfback--room:focus-visible { outline-color: var(--lantern); }
+/* inline, the course page has no bar of its own (the class bar above names it and holds new tab / expand);
+   full screen, its bar comes back with the back button, the name and close */
+.nt-cp:not([open]) .nt-cp__bar { display: none; }
+.nt-deskbar__tools { display: flex; gap: 8px; }
+.nt-notes:not([data-doc="page"]) .nt-deskbar__tools { display: none; }
+.nt-deskbar .nt-deskbtn {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 15px; cursor: pointer; white-space: nowrap; text-decoration: none;
+  border: 1px solid color-mix(in srgb, var(--frost) 35%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--night-veil) 70%, transparent); color: var(--frost) !important; font: 600 14px/1 var(--font-ui);
+  transition: border-color var(--dur-fast), background-color var(--dur-fast);
+}
+.nt-deskbtn:hover { border-color: var(--lantern); background: color-mix(in srgb, var(--night-veil) 85%, transparent); }
+.nt-deskbtn:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
+.nt-deskbtn[hidden] { display: none; }
 .nt-paperwrap { display: flex; justify-content: center; }
-
-/* the course-page card leads the folder */
-.nt-filecard--page { background: linear-gradient(172deg, var(--paper), var(--paper-filecard-page)); }
-.nt-filecard--page .nt-filecard__title { font: 500 18px/1.15 var(--font-display); }
 
 /* =============================================================== COURSE PAGE · the real page, same-origin iframe */
 /* page mode: the desk fills the panel's height (flex all the way down; no fixed heights) */
 .nt-notes[data-doc="page"] { align-items: stretch; }
-.nt-notes[data-doc="page"] .nt-desk { display: flex; flex-direction: column; }
+.nt-notes[data-doc="page"] .nt-desk { flex: 1; display: flex; flex-direction: column; }
 .nt-notes[data-doc="page"] .nt-paperwrap { flex: 1; min-height: 0; }
 
 .nt-cp {
@@ -316,8 +268,6 @@
 .nt-cp__btn--go:hover { background: var(--paper-accent-deep); border-color: var(--paper-accent-deep); }
 .nt-cp__btn kbd { font: 600 11px/1 var(--font-ui); padding: 3px 5px; border-radius: 4px; background: color-mix(in srgb, var(--paper) 20%, transparent); letter-spacing: .04em; }
 .nt-cp:not([open]) [data-cp="close"], .nt-cp[open] [data-cp="expand"] { display: none; }
-.nt-cp[data-missing] [data-cp], .nt-cp[data-missing] .nt-cp__btn--ghost { display: none; }
-.nt-cp__btn--ghost[hidden] { display: none; }   /* shown once the page has loaded (it opens the same copy) */
 .nt-cp__body { flex: 1; position: relative; min-height: 0; background: var(--paper); }
 .nt-cp__frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: var(--paper); }
 .nt-cp__wait { margin: 0; padding: 28px; font-size: 14px; color: var(--nt-muted); }
@@ -340,11 +290,6 @@
 .nt-shelfback:focus-visible { outline: 2px solid var(--nt-accent-ink); outline-offset: 2px; }
 
 .nt-sheet__head > div { flex: 1; min-width: 200px; }
-/* the folder list on the dark room: a dark twin, shown only where the list stands alone (phone panes) */
-.nt-shelfback--room { display: none; background: color-mix(in srgb, var(--night-veil) 70%, transparent); border-color: color-mix(in srgb, var(--frost) 35%, transparent); color: var(--frost) !important; margin-bottom: 14px; }
-.nt-shelfback--room span { color: var(--lantern); }
-.nt-shelfback--room:hover { background: color-mix(in srgb, var(--night-veil) 85%, transparent); border-color: var(--lantern); }
-.nt-shelfback--room:focus-visible { outline-color: var(--lantern); }
 
 /* light surfaces get an accent focus ring (gold has no contrast on paper) */
 .nt-cp :focus-visible, .nt-sheet :focus-visible { outline-color: var(--nt-accent-ink); }
@@ -435,12 +380,6 @@
 .nt-trap b { text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px; margin-right: 4px; }
 .nt-fblock > .nt-therefore { margin: 10px 16px 14px 38px !important; }
 
-/* =============================================================== responsive (container = panel width) */
-/* medium panels (the room's notes panel is ≤ 880px): the open folder becomes a strip of files above the desk,
-   so the course page and the paper get the panel's full width */
-/* =============================================================== LINKS · Val's own links, filed in each class folder */
-.nt-filecard--links { background: linear-gradient(172deg, var(--paper), var(--paper-filecard)); }
-.nt-filecard--links .nt-filecard__title::after { content: " →"; color: var(--nt-accent-ink); }
 .nt-links { --tone: var(--paper-lavender); }   /* the class's own pastel, on each link's badge */
 .nt-links[data-tone="sky"] { --tone: var(--paper-sky); }
 .nt-links[data-tone="mint"] { --tone: var(--paper-mint); }
@@ -471,7 +410,6 @@
 .nt-links__paste::placeholder, .nt-links__field input::placeholder { color: var(--paper-muted); opacity: .85; }
 .nt-links__paste:focus, .nt-links__field input:focus { outline: none; border-color: var(--nt-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--paper-accent) 18%, transparent); }
 .nt-links__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; }
-.nt-links__keys { margin-left: auto; font-size: 12.5px; color: var(--nt-muted); }
 .nt-links kbd { font: 600 11.5px/1 var(--font-mono); color: var(--nt-ink); background: var(--white); border: 1px solid var(--paper-rule); border-bottom-width: 2px; padding: 2px 5px; border-radius: 4px; }
 .nt-links__err { margin: 8px 2px 0; font-size: 13.5px; font-weight: 600; color: var(--nt-warn); }
 
@@ -490,7 +428,6 @@
 }
 .nt-links__blank:hover .nt-links__blank-plus { transform: scale(1.06) rotate(90deg); }
 .nt-links__blank-title { font: 500 21px/1.2 var(--font-display); color: var(--nt-ink); }
-.nt-links__blank-hint { font-size: 14px; }
 
 /* the list: one row per link */
 .nt-links__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 8px 14px; }
@@ -526,18 +463,7 @@
 
 @container nt (min-width: 761px) and (max-width: 1099px) {
   .nt-notes { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
-  .nt-openfolder { display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 14px; }
-  .nt-openfolder__head { flex: none; max-width: 150px; padding: 0 4px; }
-  .nt-openfolder__title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; }
-  .nt-filelist { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; scrollbar-width: thin; }
-  .nt-filelist li { flex: none; }
-  .nt-filecard { width: auto; max-width: 210px; min-height: 52px; padding: 8px 14px 8px 16px; align-content: center; }
-  .nt-filecard__title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .nt-filecard--page .nt-filecard__title { font-size: 16px; }
-  .nt-filecard__date { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .nt-filecard--page .nt-filecard__date { display: none; }
-  .nt-filecard[aria-current="true"] { transform: translateY(-3px); }
-  .nt-filecard:hover { transform: translateY(-2px); }
+
   .nt-desk { flex: 1; display: flex; flex-direction: column; }
   .nt-paperwrap { flex: 1; align-items: flex-start; }
   .nt-notes[data-doc="page"] .nt-paperwrap { align-items: stretch; }
@@ -549,19 +475,12 @@
 @container nt (max-width: 760px) {
   @keyframes nt-block-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   .nt-notes { grid-template-columns: 1fr; }
-  .nt-notes[data-pane="list"] .nt-desk { display: none; }
-  .nt-notes[data-pane="paper"] .nt-rail { display: none; }
-  .nt-shelfback--room { display: inline-flex; }
-  .nt-back {
-    display: inline-flex; align-self: flex-start; align-items: center; min-height: 44px; margin-bottom: 14px; padding: 8px 16px; cursor: pointer;
-    border: 1px solid color-mix(in srgb, var(--frost) 35%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--night-veil) 70%, transparent); color: var(--frost); font-size: 14px; font-weight: 600;
-  }
-  .nt-notes[data-doc="page"][data-pane="paper"] { display: flex; flex-direction: column; }
+  .nt-notes[data-doc="page"] { display: flex; flex-direction: column; }
   .nt-notes[data-doc="page"] .nt-desk { flex: 1; }
   .nt-cp { min-height: 420px; }
   .nt-cp__bar { padding-left: 10px; gap: 6px; }
   .nt-cp__btn { padding: 0 12px; }
-  .nt-cp__btn--ghost { display: none; } /* no "new tab" on phones: expand is the way to read it */
+  .nt-deskbtn--tab { display: none !important; } /* no "new tab" on phones: expand is the way to read it */
   .nt-therefore { margin-left: 12px !important; }
 
   /* formula tables: each row becomes a card of labeled cells (all four columns stay readable) */
@@ -588,15 +507,25 @@
   .nt-shelf { grid-template-columns: max-content; gap: 54px; padding-top: 18px; }
   .nt-folder { width: min(300px, 82cqw); }
   .nt-head { margin-bottom: 26px; }
-  .nt-head--row { align-self: stretch; justify-content: space-between; }
   .nt-shelf { min-height: 0; }
   .nt-cp__title { display: none; }
   .nt-cp__bar .nt-chip { margin-right: auto; }
-  .nt-tab { padding: 9px 12px 8px; font-size: 13.5px; }
 }
 
 @media (pointer: coarse) { .nt-pager__btn { min-height: 44px; } }
-@container nt (max-width: 560px) { .nt-links__keys { display: none; } .nt-links .nt-sheet__head > div { min-width: 0; flex-basis: calc(100% - 150px); } }
+@container nt (max-width: 900px) {
+  .nt-deskbar .nt-deskbtn { padding: 0; width: 44px; justify-content: center; font-size: 0; }   /* icon only (its aria-label names it) */
+  .nt-deskbar .nt-deskbtn svg { width: 18px; height: 18px; }
+  .nt-deskbar .nt-deskbtn--tab span { font-size: 17px; }
+}
+@container nt (max-width: 560px) {
+  .nt-deskbar { gap: 10px; flex-wrap: wrap; }
+  .nt-deskbar__title { display: none; }
+  .nt-deskbar__tools { order: 2; }
+  .nt-switch { order: 3; flex: 1 1 100%; }
+  .nt-switch__btn { flex: 1; padding-inline: 6px; white-space: nowrap; font-size: 13.5px; }
+}
+@container nt (max-width: 560px) { .nt-links .nt-sheet__head > div { min-width: 0; flex-basis: calc(100% - 150px); } }
 
 /* reduced motion: no tilt, no glint, no fan; hover still shows a static open state */
 .nt[data-reduced="true"] .nt-folder__tilt { transform: rotateX(4deg); transition: none; }
