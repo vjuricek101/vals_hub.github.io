@@ -182,7 +182,7 @@ function park(old) {
   parked.set(old.station, old);
 }
 
-// round 8: the planner window can be dragged by its grip (pointer or arrow keys); double-click / Home re-centres.
+// round 8: the planner window's offset (round 21: set only by growing it from a bottom corner; the grip is gone).
 // The offset rides on the CSS `translate` property, so it composes with the FLIP transform. Remembered per station.
 const POS_KEY = 'valhub.panelpos.v1';
 let panelPos = {};
@@ -200,33 +200,13 @@ function setPos(el, station, x, y) {
 }
 // round 18b: a window pulled up past its usual top (72px) sits over the name and nav until it's moved or shrunk back
 const overNav = (el, station) => document.documentElement.classList.toggle('panel-over', el.offsetTop + (panelPos[station]?.y || 0) < TOP);
+// round 21: no grip any more (Val: "remove the arrows and draggy button at the top"). The window keeps the place its
+// bottom corners give it when grown; an ungrown window, or one dragged off-centre by the old grip, sits centred again.
 function addGrip(el, station) {
-  const g = document.createElement('button');
-  g.type = 'button'; g.className = 'panel-grip';
-  g.setAttribute('aria-label', 'Move window: drag, or use the arrow keys. Home re-centres it.');
-  g.title = 'drag to move · double-click to re-centre';
-  el.appendChild(g);
   const p = panelPos[station] || { x: 0, y: 0 };
-  el.style.setProperty('--dx', `${p.x}px`); el.style.setProperty('--dy', `${p.y}px`);
-  let drag = null;
-  g.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    const cur = panelPos[station] || { x: 0, y: 0 };
-    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, px: cur.x, py: cur.y };
-    g.setPointerCapture(e.pointerId); el.classList.add('is-dragging'); e.preventDefault();
-  });
-  g.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) setPos(el, station, drag.px + e.clientX - drag.x0, drag.py + e.clientY - drag.y0); });
-  const end = (e) => { if (!drag || e.pointerId !== drag.id) return; drag = null; el.classList.remove('is-dragging'); savePos(); };
-  g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
-  g.addEventListener('dblclick', () => { setPos(el, station, 0, 0); savePos(); });
-  g.addEventListener('keydown', (e) => {
-    const step = e.shiftKey ? 96 : 24, cur = panelPos[station] || { x: 0, y: 0 };
-    const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-    if (d) setPos(el, station, cur.x + d[0], cur.y + d[1]);
-    else if (e.key === 'Home') setPos(el, station, 0, 0);
-    else return;
-    e.preventDefault(); savePos();
-  });
+  if (!p.w && !p.h && (p.x || p.y)) { panelPos[station] = { ...p, x: 0, y: 0 }; savePos(); }
+  const q = panelPos[station] || { x: 0, y: 0 };
+  el.style.setProperty('--dx', `${q.x || 0}px`); el.style.setProperty('--dy', `${q.y || 0}px`);
   addCorners(el, station);
 }
 
@@ -281,12 +261,12 @@ function fitPanel(el, station) {
   return true;
 }
 // smallest: keeps the window's middle where it was, but never above its usual top, so the name and nav come back
-function smallest(el, station) { const p = cur(station); setSize(el, station, { ...p, w: 0, h: 0 }); setPos(el, station, p.x + p.w / 2, Math.max(0, p.y + p.h / 2)); savePos(); }
+function smallest(el, station) { const p = cur(station); setSize(el, station, { ...p, w: 0, h: 0 }); setPos(el, station, 0, 0); savePos(); }   // round 21: smallest = centred (no grip to move it)
 function addCorners(el, station) {
   const p = cur(station);
   el.style.setProperty('--gw', `${p.w}px`); el.style.setProperty('--gh', `${p.h}px`);
   requestAnimationFrame(() => fitPanel(el, station));   // once it's on the page (a size saved on a bigger screen)
-  for (const edges of ['tl', 'tr', 'bl', 'br']) {
+  for (const edges of ['bl', 'br']) {   // round 21: the top corners are gone; the bottom two still grow it diagonally
     const kb = edges === 'br';
     const c = document.createElement(kb ? 'button' : 'span');
     c.className = 'panel-size'; c.dataset.edges = edges;

@@ -67,7 +67,7 @@ are BEM (`.nt-cp__btn--go`). Keep each page's own convention when adding to it.
 | Swatch `.pl-swatch` | planner.css ~268 | one per note colour | `aria-pressed` | |
 | Day grid `.pl-tg-*` | planner.css | — | `.pl-tg-flip.is-armed/.is-turning` day-turn edges | Blocks placed by `--p` |
 | Toast / status / undo `.pl-toast`, `.pl-tb` | planner.css | — | | Status text replaces instructions (no instructional copy) |
-| Panel `.panel`, grip, corners `.panel-size` | world.css | per station | `.is-in`, `.is-out`, `panel-over` on `<html>` | Corners hidden on phone |
+| Panel `.panel`, bottom corners `.panel-size` | world.css | per station | `.is-in`, `.is-out`, `panel-over` on `<html>` | Corners hidden on phone |
 | Folder `.nt-folder` | notes.css | glass colour per class | open/closed, back button | |
 | Desk button `.nt-deskbtn`, pager `.nt-pager__btn` | notes.css ~251 | — | `[hidden]` | |
 | Full-screen dialog `dialog.pl-full` | planner.css | — | sets `--grow-h: 0px` | Native `<dialog>`, Escape closes |
@@ -100,7 +100,7 @@ layout doesn't move, rather than greying it out.
 | Inside a component | 1–10 | Day grid layers, note stacking 2–4 |
 | Pond | 5 · ripple rings 12 | |
 | Panels | 10 (21 when a resized planner covers the nav) | `.panels` |
-| Chrome | 20 | Nav, grip, corners, full-screen bar |
+| Chrome | 20 | Nav, corners, full-screen bar |
 | Data dialog | 30 | `.pl-data` |
 | Note editing / dragging / crumpling | 40 / 50 / 60 | Only while active |
 | Toast | 70 | |

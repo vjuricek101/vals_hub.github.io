@@ -417,3 +417,10 @@ Val: "remove the formula sheet tabs you added. I only want it for pages that act
 Only EE 102A and PHYS 41 have formula sheets in the classes folder, so only those two folders show the sheet (the
 "formula sheet" switch, the folder's second file, the label). The drafted sheets for CS 217, EE 180, EE 292A and
 EE 272 are gone. Sheets are never saved to the browser, so nothing old can bring them back.
+
+## Round 21: no grip or top corners on the planner (2026-12-21)
+
+Val: "remove the arrows and draggy button at the top of all the planner tab/subtabs." The grip (the bar at the top
+centre that moved the window) and the two top corner brackets are gone on every planner tab. The two bottom corners
+stay, so the window still grows diagonally (the bottom-right one is the keyboard path: arrows grow or shrink, Home
+makes it the smallest). A window moved off-centre by the old grip comes back centred; the smallest size is centred.
