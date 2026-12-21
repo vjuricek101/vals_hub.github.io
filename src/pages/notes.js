@@ -196,7 +196,8 @@ const copyMissingHTML = (c, down) => {
   </div>` : `
   <div class="nt-cp__empty">
     <p class="nt-cp__empty-title">The ${c.code} course page lives on Val’s laptop.</p>
-    <p>It isn’t published here. The formula sheet is right next to it, in the tab above.</p>
+    <p>It isn’t published here.${sheetFor(c.id).length ? ' The formula sheet is.' : ''}</p>
+    ${sheetFor(c.id).length ? '<button type="button" class="nt-linkbtn nt-cp__empty-go" data-switch="sheet">open the formula sheet →</button>' : ''}
   </div>`;
   return down ? `
   <div class="nt-cp__empty">
@@ -310,7 +311,7 @@ function sheetHTML(c) {
       </nav>
     </header>
     <div class="nt-sheet__blocks">${shown.map(([b, i]) => formulaBlockHTML(b, i)).join('')}</div>
-    <footer class="nt-paper__foot"><button type="button" class="nt-linkbtn" data-note="page">open the full ${c.code} course page →</button></footer>
+    <footer class="nt-paper__foot"><button type="button" class="nt-linkbtn" data-note="page">${import.meta.env.DEV ? `open the full ${c.code} course page` : `${c.code} course page`} →</button></footer>
   </article>`;
 }
 
@@ -554,6 +555,7 @@ export default {
         const f = document.createElement('iframe');
         f.className = 'nt-cp__frame';
         f.title = `${c.code} course page`;
+        f.loading = 'lazy';   // built with the course-page doc; loads once it's on screen (narrow screens show the file list first)
         f.src = pageUrl(c.id);
         f.addEventListener('load', () => {
           try { frameWin = f.contentWindow; frameWin.addEventListener('keydown', onFrameKey); } catch { frameWin = null; }
@@ -574,6 +576,7 @@ export default {
     }
 
     function showDoc(id, keepFocus = false) {
+      const fromPaper = stage.querySelector('.nt-paperwrap')?.contains(document.activeElement);   // a button inside the old doc
       const c = courseById(ui.course);
       ui.note[c.id] = id;
       ui.pane = 'paper';
@@ -588,6 +591,7 @@ export default {
       wireCoursePage();
       if (stage.querySelector('.nt-rail').offsetParent === null) root.scrollTop = 0; // phone: list hid, paper took its place
       const back = stage.querySelector('.nt-back');
+      if (fromPaper) { stage.querySelector(`.nt-switch__btn[data-switch="${id === 'sheet' ? 'sheet' : 'page'}"]`)?.focus({ preventScroll: true }); return; }   // its button is gone: land on the switch
       if (keepFocus) return;
       if (getComputedStyle(back).display !== 'none') back.focus({ preventScroll: true });
     }

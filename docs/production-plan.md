@@ -49,9 +49,9 @@ The prototype is kept as the local tag `prototype-final` (pushed only with Val's
 - [x] Deadlines are real data: add from the calendar's "hard deadlines" card (the class is picked from the title), remove from a selected deadline.
 
 ### 3. Content pipeline
-- [ ] `sync-courses.sh` writes to `content/` and runs as `npm run sync` (manual, by design: the pages stay local).
-- [ ] Online placeholder card. Lazy-load the course-page iframe (`loading="lazy"`, mounted on open).
-- [ ] Study-page rules hold: light mode, concept map, one section at a time, "therefore" on its own indented line.
+- [x] `sync-courses.sh` writes to `content/` and runs as `npm run sync` (manual, by design: the pages stay local). All six classes copy.
+- [x] Online placeholder card with a button to the formula sheet; no request for `content/` online. The course-page iframe is built with its doc and `loading="lazy"`, so it loads only once it is on screen.
+- [x] Study-page rules hold: the formula sheets are light, table-style (Formula / Rule · Intuition · Application · Example / Check), one block at a time, with the indented ↳ therefore. The six synced course pages are light (#FBFBFD) with concept maps; they are edited in `classes/`, not here.
 
 ### 4. UI polish
 - [ ] Hub: name ↔ pill baseline, scrim over bright areas, deadline link hover and focus.
