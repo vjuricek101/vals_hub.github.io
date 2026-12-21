@@ -340,3 +340,19 @@ Val: "Have the letter p take me to planner when I'm on the hub screen and n take
   typing, or with a dialog open, and the letters do nothing on other pages.
 - No hint on screen (no instructional text); the nav's planner and notes buttons carry `aria-keyshortcuts` on the hub
   only, so screen readers announce them.
+
+## Round 18e: tulle that reads as tulle (2026-12-21)
+
+Val: "Make the tulle more realistically textured." Before, the net was coarse enough to see as a grid, so the panels
+looked like a window screen.
+- **Net:** a fine bobbinet (hexagonal, a touch tall, threads about a third of the cloth, small knots where they cross,
+  each thread's width wandering a little). From across the room it's finer than a pixel and reads as a soft haze, as
+  real tulle does.
+- **Folds:** the net thickens where a pleat turns edge-on (you look through more of it there) and the backlit threads
+  glow a little more, so the drape shows as soft denser bands with clear cloth between.
+- **Drape:** a map over each whole panel (not tiled) adds long soft streaks down the length and faint crushed creases,
+  plus a doubled hem at the bottom and sides and a heading tape at the rod.
+- **Pleats:** they bunch unevenly, vary in depth and lean a little down the drop instead of fanning out evenly.
+- Path tracing keeps its plain sheer stand-in. Building the two textures costs about 70 ms at start-up.
+- **Still to do:** the room stills (`public/room-still*.jpg`, shown while the 3D loads) still show the old tulle;
+  re-shoot them with the rest of that to-do.

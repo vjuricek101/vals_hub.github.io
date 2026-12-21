@@ -280,16 +280,61 @@ export function rugShapeTexture({ base = '#fbe7b5', size = 512 } = {}) {
   });
   const t = tex(c); return t;
 }
-/** Tulle: a fine hexagonal net (alpha) with slubs, plus a faint vertical selvedge rhythm. */
-export function tulleTexture(size = 256, repeat = [9, 9]) {
+/** Tulle (round 18e): bobbinet, a fine hexagonal net, as an alpha map. Threads are thin (about a third of the cloth),
+ *  the holes are open, the hexes run a touch tall like real bobbinet, and the threads thicken a little where they
+ *  cross (knots). Each thread's width wanders a bit (hash per cell, periodic, so the tile is seamless). Seen across
+ *  the room the net is finer than a pixel and melts into a ~30% haze through the mipmaps: the visible character comes
+ *  from the folds and the drape map (makeTulle), as with real tulle. Exact edge distance: nearest lattice point and
+ *  the bisector to each neighbour (a Voronoi of the hex lattice). */
+export function tulleTexture(size = 256, repeat = [30, 32]) {   // 8 × 16 cells a tile, 32 px a cell: cheap to draw, same net
+  const N = 8, M = 16, SY = .95;                                        // N columns × M rows per tile (M even), row pitch
+  const cell = (i, j) => hash(((i % N) + N) % N, ((j % M) + M) % M);
   const c = paint(size, size, (u, v) => {
-    const s = 10, x = u * s, y = v * s * 1.1547;                         // hex grid
-    const r = y - Math.floor(y), row = Math.floor(y), xo = x + (row % 2 ? .5 : 0), cx = xo - Math.floor(xo);
-    const thread = Math.max(Math.max(0, 1 - Math.abs(cx - .5) * 10), Math.max(0, 1 - Math.min(r, 1 - r) * 12));
-    const k = Math.min(1, .34 + thread * .8 + (fbm(u * 40, v * 3, 2) - .5) * .25);
-    return [255 * k, 255 * k, 255 * k, 255];
+    const x = u * N, y = v * M;
+    const j0 = Math.floor(y);
+    let best = Infinity, bi = 0, bj = 0, bx = 0, by = 0;
+    const pts = [];
+    for (let j = j0 - 1; j <= j0 + 2; j++) {
+      const off = (j & 1) ? .5 : 0, i0 = Math.floor(x - off);
+      for (let i = i0 - 1; i <= i0 + 2; i++) {
+        const px = i + off, py = j, dx = x - px, dy = (y - py) * SY, d = dx * dx + dy * dy;
+        pts.push([px, py, i, j]);
+        if (d < best) { best = d; bi = i; bj = j; bx = px; by = py; }
+      }
+    }
+    let edge = Infinity, second = Infinity;                               // distance to the nearest and next cell wall
+    for (const [px, py] of pts) {
+      if (px === bx && py === by) continue;
+      const nx = px - bx, ny = (py - by) * SY, L = Math.hypot(nx, ny);
+      const mx = (bx + px) / 2, my = (by + py) / 2;
+      const dd = -((x - mx) * nx + (y - my) * SY * ny) / L;               // inside the cell: positive
+      if (dd < edge) { second = edge; edge = dd; } else if (dd < second) second = dd;
+    }
+    const w = .075 * (.8 + .45 * cell(bi, bj));                            // thread half-width, wandering per cell
+    const thread = 1 - Math.min(1, Math.max(0, (edge - w) / .035));       // soft 1-texel edge
+    const knot = 1 - Math.min(1, Math.max(0, (second - w * 1.7) / .05));  // where two walls meet: a little knot
+    const k = Math.min(1, Math.max(thread * (.82 + .18 * (1 - edge / Math.max(w, 1e-3))), knot * .95));
+    const g = Math.round(255 * k);
+    return [g, g, g, 255];
   });
   return tex(c, { srgb: false, repeat });
+}
+/** Tulle drape (round 18e), one per panel across its whole width and drop (not tiled): r = how dense the net looks
+ *  there (.5 = as woven): long soft streaks down the length where the cloth hung folded on the bolt, and faint crushed
+ *  creases; g = the doubled bits: a narrow hem at the bottom and both sides and a heading tape at the rod, each with a
+ *  stitch line just inside. */
+export function tulleDrapeTexture(w = 192, h = 384) {
+  const c = paint(w, h, (u, v) => {
+    const t = 1 - v;                                                      // canvas y runs down: t = 0 at the hem
+    const streak = fbm(u * 46 + fbm(u * 6, t * 2, 2) * 1.5, t * 1.6, 3);   // long, slightly wavering vertical streaks
+    const crease = Math.abs(fbm(u * 18 + 7, t * 9 + fbm(u * 9, t * 4, 2) * 2, 3) - .5) * 2;   // crushed creases
+    const r = .5 + (streak - .5) * .55 + (.18 - crease) * .35;
+    const band = (d, wd) => (d < wd ? 1 : 0) + Math.max(0, 1 - Math.abs(d - wd - .004) / .0025) * .6;   // hem + stitch
+    const g = Math.min(1, Math.max(band(t, .028), band(u, .014), band(1 - u, .014), band(1 - t, .035)));
+    return [Math.round(255 * Math.min(1, Math.max(0, r))), Math.round(255 * g), 0, 255];
+  });
+  const t = tex(c, { srgb: false }); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
 }
 /** Boucle: little loops as a tangent-space normal map (from a lumpy height field). */
 export function boucleNormalTexture(size = 256, repeat = [3, 3]) {

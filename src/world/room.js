@@ -340,20 +340,34 @@ function makeHangingCalendar({ walnut, brass, map, w, h }) {
 function makeTulle({ reduced, motion }) {
   const group = new THREE.Group(); group.name = 'tulle';
   const VT = .44;                                                        // tie height as a fraction of the drop (from the hem)
-  const uni = { uTime: { value: 0 }, uSway: { value: reduced ? 0 : 1 } };
+  const uni = { uTime: { value: 0 }, uSway: { value: reduced ? 0 : 1 }, uDrape: { value: T.tulleDrapeTexture() } };
+  // round 18e: a fine bobbinet (alphaMap, ~30% thread) instead of a visible grid. What makes it read as tulle: it
+  // thickens where a pleat turns edge-on (you look through more net there) and glows a little more there, it carries
+  // long soft streaks and creases from the drape map, and its hems and heading are doubled.
   const mat = new THREE.MeshStandardMaterial({
-    color: TOK.starlight, alphaMap: T.tulleTexture(), transparent: true, opacity: .72, side: THREE.DoubleSide, depthWrite: false,
+    color: TOK.starlight, alphaMap: T.tulleTexture(), transparent: true, opacity: .78, side: THREE.DoubleSide, depthWrite: false,
     roughness: .85, emissive: new THREE.Color(TOK.cream), emissiveIntensity: .12,   // backlit: some of the window's light comes through
   });
   Object.assign(mat.userData, { ptNoAlpha: true, ptOpacity: .32, ptEmissive: .5 });   // tracer: plain sheer (stochastic opacity), no net texture
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = uni.uTime; sh.uniforms.uSway = uni.uSway;
-    sh.vertexShader = 'uniform float uTime; uniform float uSway;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+    sh.uniforms.uTime = uni.uTime; sh.uniforms.uSway = uni.uSway; sh.uniforms.uDrape = uni.uDrape;
+    sh.vertexShader = 'uniform float uTime; uniform float uSway; varying vec2 vTUv;\n' + sh.vertexShader.replace('#include <begin_vertex>', `
+      vTUv = uv;
       vec3 transformed = vec3(position);
       float below = clamp((${VT.toFixed(2)} - uv.y) / ${VT.toFixed(2)}, 0.0, 1.0);   // 0 at the tie, 1 at the hem
       float hang = below * below + 0.12 * clamp((uv.y - ${VT.toFixed(2)}) * 4.0, 0.0, 1.0) * (1.0 - uv.y);
       transformed.z += uSway * sin(uTime * 0.55 + position.x * 2.6 + position.y * 1.3) * 0.028 * hang;
       transformed.x += uSway * sin(uTime * 0.4 + position.y * 1.9) * 0.014 * hang;`);
+    sh.fragmentShader = 'uniform sampler2D uDrape; varying vec2 vTUv;\n' + sh.fragmentShader
+      .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
+      vec2 tDr = texture2D(uDrape, vTUv).rg;                                   // r: denser / thinner streaks, g: hems
+      float tFace = abs(dot(normalize(vNormal), normalize(vViewPosition)));      // 1 face-on, 0 edge-on (either side)
+      float tGraze = pow(1.0 - tFace, 1.6);
+      float tNet = diffuseColor.a * (0.55 + 0.9 * tDr.r);                       // the net, thicker or thinner in streaks
+      tNet = tNet + (1.0 - tNet) * tDr.g * 0.45;                                // doubled hem / heading
+      diffuseColor.a = mix(tNet, max(tNet, opacity * 0.92), tGraze);           // a pleat's flank: more net in the way`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance *= 0.7 + 1.4 * tGraze + 0.5 * tDr.g;              // backlit threads glow most where they pile up`);
   };
   // tie-backs: a thin ivory satin ribbon (cream → starlight sheen), quiet against the tulle
   const ribbon = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(TOK.cream).lerp(new THREE.Color(TOK.starlight), .5).multiplyScalar(.92), roughness: .32, sheen: .6, sheenColor: new THREE.Color(TOK.starlight), sheenRoughness: .3, side: THREE.DoubleSide });
@@ -373,7 +387,10 @@ function makeTulle({ reduced, motion }) {
         const wv = width(v), squeeze = 1 - wv / w;                       // 0 where the fabric is open, → 1 at the waist
         const x = outer + side * s * wv;
         const tie = Math.exp(-(((v - VT) / .07) ** 2));
-        const fold = Math.sin(s * PLEATS * Math.PI * 2 + Math.sin(s * 5) * .8) * (.012 + .045 * squeeze) + Math.sin(s * 5.3 + 1.7) * .012;
+        // round 18e: pleats bunch unevenly (phase wanders), vary in depth, and lean a little down the drop, as real tulle does
+        const seed = side > 0 ? 0 : 17, wander = (T.fbm(s * 7 + seed, v * 1.4, 2) - .5) * 3.2 + Math.sin(v * 3.1 + s * 4) * .3;
+        const depth = .55 + .9 * T.fbm(s * 11 + seed + 5, v * .8, 2);
+        const fold = Math.sin(s * PLEATS * Math.PI * 2 + Math.sin(s * 5) * .8 + wander) * (.012 + .045 * squeeze) * depth + Math.sin(s * 5.3 + 1.7) * .012;
         const puff = tie * .03 * Math.sin(Math.PI * s);                   // the gather bulges a little in front of the tie
         const sag = (v > VT ? 1 : 0) * Math.sin(Math.PI * Math.min(1, (v - VT) / (1 - VT))) * .03 * s;   // the swept edge droops a touch
         p.setXYZ(i, x - cxp, (v - .5) * h - sag, fold + puff + .02 * squeeze);
