@@ -27,8 +27,8 @@ const params = new URLSearchParams(location.search);
 const NAV = {
   pond: { label: 'Pond', subs: [] },
   hub: { label: 'Hub', subs: [] },
-  planner: { label: 'Planner', subs: ['scratchpad', 'today', 'schedule', 'calendar'], home: 'today', arrows: true, subLabels: { today: 'Today', calendar: 'Calendar', schedule: 'Schedule', scratchpad: 'Scratchpad' } },
-  notes: { label: 'Notes', subs: ['classes', 'notes'], subLabels: { classes: 'Classes', notes: 'Notes' } },
+  planner: { label: 'Planner', subs: ['scratchpad', 'today', 'schedule', 'calendar'], home: 'today', main: 'scratchpad', navSubs: ['today', 'schedule', 'calendar'], arrows: true, subLabels: { today: 'Today', calendar: 'Calendar', schedule: 'Schedule', scratchpad: 'Scratchpad' } },
+  notes: { label: 'Notes', subs: ['classes', 'notes'], main: 'classes', navSubs: [], subLabels: { classes: 'Classes', notes: 'Notes' } },
 };
 const LIGHT = { key: 'moonlight, upper-left (cool)', fill: 'lamp + candle, lower-right (warm)', rim: 'fairy lights' };
 
@@ -135,24 +135,20 @@ setTimeout(() => { loadPage('planner'); loadPage('notes'); }, 400);
 const navEl = document.getElementById('nav');
 function buildNav() {
   const groups = ['planner', 'notes'].map((id) => {   // no pond tab: the room's window is the way back out to the pond
-    const n = NAV[id], first = n.home || n.subs[0];
-    const subs = n.subs.length ? `<ul class="nav-subs">${n.subs.map((s) => `<li><a href="#${id}/${s}" data-station="${id}" data-sub="${s}">${n.subLabels[s]}</a></li>`).join('')}</ul>` : '';
+    // `main`: where the station's own button goes (planner → the scratchpad, notes → the shelf); `navSubs`: the tabs
+    // shown beside it (the scratchpad and an open class have no tab of their own)
+    const n = NAV[id], first = n.main || n.home || n.subs[0], shown = n.navSubs || n.subs;
+    const subs = shown.length ? `<ul class="nav-subs">${shown.map((s) => `<li><a href="#${id}/${s}" data-station="${id}" data-sub="${s}">${n.subLabels[s]}</a></li>`).join('')}</ul>` : '';
     return `<li class="nav-group" data-group="${id}"><a class="nav-main" href="#${id}${first ? '/' + first : ''}" data-station="${id}">${n.label}</a>${subs}</li>`;
   }).join('');
   navEl.innerHTML = `<ul class="nav-top">${groups}</ul>`;
 }
 buildNav();
-// the notes station's second tab is the open class: it reads "EE 180" rather than "notes" once a class has been opened
-store.on('nav', (n) => {
-  const code = n?.station === 'notes' && n.course ? store.state.courses.find((c) => c.id === n.course)?.code : null;
-  const a = code && navEl.querySelector('a[data-station="notes"][data-sub="notes"]');
-  if (a && a.textContent !== code) { a.textContent = code; a.classList.add('is-code'); }
-});
 function markNav(station, sub) {
   for (const g of navEl.querySelectorAll('.nav-group')) g.classList.toggle('is-active', g.dataset.group === station);
   for (const a of document.querySelectorAll('.chrome a')) {
     const hit = a.dataset.sub ? (a.dataset.station === station && a.dataset.sub === sub)
-      : a.classList.contains('nav-main') ? (a.dataset.station === station && !NAV[station].subs.length)
+      : a.classList.contains('nav-main') ? (a.dataset.station === station && (!NAV[station].subs.length || NAV[station].navSubs?.length === 0 || (!!NAV[station].main && NAV[station].main === sub)))
       : a.classList.contains('wordmark') && station === 'hub';
     if (hit) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
@@ -300,7 +296,7 @@ async function route() {
       requestAnimationFrame(() => {
         if (cur !== current) return;
         // ← / → switch: stay where you can keep stepping (the nav tab, or the view's title, not its text editor)
-        if (byArrow === 'nav') { navEl.querySelector(`a[data-station="${station}"][data-sub="${sub}"]`)?.focus(); return; }
+        if (byArrow === 'nav') { (navEl.querySelector(`a[data-station="${station}"][data-sub="${sub}"]`) || navEl.querySelector(`a.nav-main[data-station="${station}"]`))?.focus(); return; }
         if (byArrow === 'page') {   // the view's title (it may still be fading in, so try once more a beat later)
           const toTitle = () => { const t = [...cur.el.querySelectorAll('.pl-title')].find((n) => !n.closest('[inert], [aria-hidden="true"]')); t?.focus({ preventScroll: true }); return !!t && document.activeElement === t; };
           if (!toTitle()) setTimeout(() => { if (cur === current && current.sub === sub && (document.activeElement === document.body || !document.activeElement)) toTitle(); }, 240);

@@ -432,7 +432,11 @@ export default {
             if (!p) { if (t) { remove.push(t.id); rec.removed.push({ ...t }); m.task = null; m.sig = undefined; } return; }
             if (m.off != null) { if (m.off === lineText(d)) return; m.off = null; }
             const sig = sigOf(p);
-            if (!t) { const spot = freeSpot(spots); spots.push(spot); add.push({ ...fields(p), ...spot, line: lid, done: kind === 'check' && done }); m.sig = sig; m.tt = p.text; return; }
+            if (!t) {
+              const spot = freeSpot(spots); spots.push(spot);
+              const color = p.course ? p.color : nextColor(add.map((a) => a.color));
+              add.push({ ...fields(p), color, ...spot, line: lid, done: kind === 'check' && done }); m.sig = sig; m.tt = p.text; return;
+            }
             if (m.sig === undefined) { m.sig = sig; m.tt = t.text; return; }   // a sample/linked note: adopt as is
             if (sig !== m.sig) {
               const patch = diffPatch(m.sig, p);
@@ -568,6 +572,14 @@ export default {
       if (ro) { ro.observe(board); cleanups.push(() => { ro.disconnect(); cancelAnimationFrame(layoutRaf); }); }
       document.fonts?.ready?.then(() => relayout());
 
+      // a new post-it with no class colour: whichever note colour the open board uses least (ties go in palette order),
+      // so a batch from the today list comes out mixed rather than all butter. extra: colours handed out in this batch
+      function nextColor(extra = []) {
+        const n = Object.fromEntries(NOTE_COLORS.map((c) => [c, 0]));
+        for (const t of S.tasks) if (!t.done && t.color in n) n[t.color]++;
+        for (const c of extra) if (c in n) n[c]++;
+        return NOTE_COLORS.reduce((best, c) => (n[c] < n[best] ? c : best), NOTE_COLORS[0]);
+      }
       function freeSpot(extra = []) {   // extra: spots already handed out in the same batch
         let best = { x: .4, y: .4 }, bestD = -1;
         const taken = [...S.tasks, ...extra];
@@ -677,7 +689,7 @@ export default {
 
       function addDraft({ x, y }, color) {
         if (editing) finishEdit(true);
-        color = color || NOTE_COLORS[S.tasks.length % NOTE_COLORS.length];
+        color = color || nextColor();
         const prevFocus = document.activeElement;
         const n = noteEl({ id: `draft${Date.now()}`, color });
         n.classList.add('is-draft');

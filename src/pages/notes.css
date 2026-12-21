@@ -71,12 +71,19 @@
   --rim: color-mix(in srgb, var(--glass-mint-rim) 50%, transparent);
   --label-bg: var(--paper-mint);
 }
-/* round 11: every folder is fluted glass; the label paper carries the class's own colour */
-.nt-folder[data-tint="lavender"] { --label-bg: var(--paper-lavender); }
-.nt-folder[data-tint="sky"] { --label-bg: var(--paper-sky); }
-.nt-folder[data-tint="mint"] { --label-bg: var(--paper-mint); }
-.nt-folder[data-tint="peach"] { --label-bg: var(--paper-peach); }
-.nt-folder[data-tint="rose"] { --label-bg: var(--paper-rose); }
+/* round 15: the glass itself carries the class's colour (back, tab, fluted flap, rim); the label is clear glass on it */
+.nt-folder[data-tint="lavender"] { --tint: var(--folder-lavender); }
+.nt-folder[data-tint="sky"] { --tint: var(--folder-sky); }
+.nt-folder[data-tint="mint"] { --tint: var(--folder-mint); }
+.nt-folder[data-tint="peach"] { --tint: var(--folder-peach); }
+.nt-folder[data-tint="rose"] { --tint: var(--folder-rose); }
+.nt-folder[data-tint] {
+  --back-bg: linear-gradient(165deg, color-mix(in srgb, var(--tint) 55%, transparent), color-mix(in srgb, var(--tint) 30%, transparent) 70%);
+  --glass-bg:
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--white) 24%, transparent) 0 1px, color-mix(in srgb, var(--white) 6%, transparent) 2px 5px, color-mix(in srgb, var(--tint) 16%, transparent) 9px 11px, color-mix(in srgb, var(--white) 18%, transparent) 12px),
+    linear-gradient(160deg, color-mix(in srgb, var(--tint) 62%, transparent), color-mix(in srgb, var(--tint) 78%, transparent));
+  --rim: color-mix(in srgb, var(--white) 30%, var(--tint));
+}
 
 .nt-folder__tilt {
   position: absolute; inset: 0; transform-style: preserve-3d;
@@ -169,18 +176,19 @@
 }
 .nt-folder__label {
   position: absolute; left: 7%; right: 7%; bottom: 8%;
-  padding: 8px 12px 8px; border-radius: 7px;
-  background: var(--label-bg); color: var(--nt-ink); text-align: left;
-  box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--white) 80%, transparent), 2px 3px 8px color-mix(in srgb, var(--shade) 28%, transparent);
-  display: grid; gap: 3px;
+  padding: 9px 13px 10px; border-radius: 9px;
+  /* clear glass: a lighter pane over the tinted flap, lit along its top edge */
+  background:
+    linear-gradient(150deg, color-mix(in srgb, var(--white) 22%, transparent), transparent 55%),
+    color-mix(in srgb, var(--night-0) 26%, transparent);   /* a pane of smoked glass on the coloured flap */
+  border: 1px solid color-mix(in srgb, var(--white) 30%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--white) 55%, transparent), 0 6px 18px color-mix(in srgb, var(--shade) 30%, transparent);
+  color: var(--starlight); text-align: left;
+  text-shadow: 0 1px 3px color-mix(in srgb, var(--glass-text-shadow) 70%, transparent);
+  display: grid; gap: 4px;
 }
-.nt-folder__code { font: 500 21px/1 var(--font-display); letter-spacing: -.01em; }
-.nt-folder__title { font-size: 13px; line-height: 1.25; color: var(--paper-ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.nt-folder__meta { display: flex; justify-content: space-between; align-items: center; margin-top: 3px; }
-.nt-folder__count { font-size: 13px; font-weight: 600; color: var(--paper-ink-2); }
-.nt-folder__pips { display: flex; gap: 4px; }
-.nt-folder__pips i { width: 7px; height: 7px; border-radius: 50%; background: var(--paper-ink-2); opacity: .55; }
-.nt-folder__pips i.sq { border-radius: 2px; background: var(--nt-accent-ink); opacity: .9; }
+.nt-folder__code { font: 500 22px/1 var(--font-display); letter-spacing: -.01em; }
+.nt-folder__title { font-size: 13px; font-weight: 600; line-height: 1.25; color: color-mix(in srgb, var(--starlight) 85%, transparent); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* hover / focus: flap breathes open, files lift, glint sweeps */
 .nt-folder:hover .nt-folder__flap, .nt-folder:focus-visible .nt-folder__flap { transform: translateZ(36px) rotateX(-42deg); }
@@ -226,14 +234,17 @@
 .nt-cp:not([open]) .nt-cp__bar { display: none; }
 .nt-deskbar__tools { display: flex; gap: 8px; }
 .nt-notes:not([data-doc="page"]) .nt-deskbar__tools { display: none; }
-.nt-deskbar .nt-deskbtn {
-  display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 15px; cursor: pointer; white-space: nowrap; text-decoration: none;
-  border: 1px solid color-mix(in srgb, var(--frost) 35%, transparent); border-radius: 999px;
-  background: color-mix(in srgb, var(--night-veil) 70%, transparent); color: var(--frost) !important; font: 600 14px/1 var(--font-ui);
-  transition: border-color var(--dur-fast), background-color var(--dur-fast);
+.nt-deskbar .nt-deskbtn {   /* page tools: lantern gold, so they read apart from the file switch beside them */
+  display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 16px; cursor: pointer; white-space: nowrap; text-decoration: none;
+  border: 1.5px solid var(--lantern); border-radius: 12px;
+  background: color-mix(in srgb, var(--lantern) 12%, transparent); color: var(--lantern) !important; font: 700 14px/1 var(--font-ui);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--lantern) 18%, transparent);
+  transition: background-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
-.nt-deskbtn:hover { border-color: var(--lantern); background: color-mix(in srgb, var(--night-veil) 85%, transparent); }
-.nt-deskbtn:focus-visible { outline: 2px solid var(--lantern); outline-offset: 2px; }
+.nt-deskbar .nt-deskbtn:hover { background: color-mix(in srgb, var(--lantern) 22%, transparent); box-shadow: 0 0 24px color-mix(in srgb, var(--lantern) 30%, transparent); }
+.nt-deskbar .nt-deskbtn[data-cp="expand"] { background: var(--lantern); color: var(--night-0) !important; }
+.nt-deskbar .nt-deskbtn[data-cp="expand"]:hover { background: var(--cream); }
+.nt-deskbtn:focus-visible { outline: 2px solid var(--starlight); outline-offset: 2px; }
 .nt-deskbtn[hidden] { display: none; }
 .nt-paperwrap { display: flex; justify-content: center; }
 

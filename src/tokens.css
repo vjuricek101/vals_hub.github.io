@@ -78,6 +78,8 @@
   --paper-filecard: #f4efe7; --paper-filecard-sheet: #e9f0fa; --paper-filecard-page: #eaf1fb;
   --paper-back-hover: #cfe2f7; --therefore-edge: #e9a27a; --therefore-arrow: #8a4a26; --trap-bg: #fdecea;
   /* notes: glass folders */
+  /* folder glass per class (round 15): deeper than the paper pastels so the colour holds over the white files */
+  --folder-lavender: #6b58b8; --folder-sky: #3f73b8; --folder-mint: #3f8f72; --folder-peach: #c9733f; --folder-rose: #b85a7a;
   --glass-lilac-hi: #f0ecff; --glass-lilac: #c4b8f0; --glass-lilac-back: #7868b4; --glass-lilac-tint: #d6ccf6;
   --glass-lilac-rim: #ece6ff; --glass-lilac-open: #463a78; --glass-smoke-hi: #5c6484; --glass-smoke: #121422;
   --glass-smoke-back: #3c425c; --glass-smoke-back-2: #10121e; --glass-smoke-open: #464e6a;

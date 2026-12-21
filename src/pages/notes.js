@@ -151,10 +151,6 @@ function folderHTML(c) {
         <span class="nt-folder__label">
           <span class="nt-folder__code">${c.code}</span>
           <span class="nt-folder__title">${c.title}</span>
-          <span class="nt-folder__meta">
-            <span class="nt-folder__count">${['course page', sheets.length && 'formula sheet', linksCount(c.id) && linksLabel(c.id)].filter(Boolean).join(' · ')}</span>
-            <span class="nt-folder__pips"><i></i>${sheets.length ? '<i class="sq"></i>' : ''}</span>
-          </span>
         </span>
       </span>
     </span>
@@ -244,11 +240,11 @@ function notesHTML() {
       <div class="nt-deskbar">
         ${shelfBackHTML(' nt-shelfback--room')}
         <p class="nt-deskbar__name"><span class="nt-deskbar__code">${c.code}</span><span class="nt-deskbar__title">${c.title}</span></p>
-        ${switchHTML(c, doc)}
         <span class="nt-deskbar__tools">
           <a class="nt-deskbtn nt-deskbtn--tab" data-newtab target="_blank" rel="noopener" aria-label="Open the ${c.code} course page in a new tab" title="new tab" hidden>new tab <span aria-hidden="true">↗</span></a>
-          <button type="button" class="nt-deskbtn" data-cp="expand" aria-label="Expand the ${c.code} course page to full screen" title="expand"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> expand</button>
+          <button type="button" class="nt-deskbtn" data-cp="expand" aria-label="Expand the ${c.code} course page to full screen" aria-keyshortcuts="Space" title="expand (space)"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> expand</button>
         </span>
+        ${switchHTML(c, doc)}
       </div>
       <div class="nt-paperwrap">${deskHTML(c, doc)}</div>
     </div>
@@ -324,6 +320,17 @@ export default {
     let sub = null;
     let suppressClick = false;
     let arrowBack = false;   // the next shelf render came from ← (see render)
+    const isSpace = (e) => e.key === ' ' && !e.repeat && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+    // Space expands the course page while it's the open file and focus is on the page, not on a control (Space presses those)
+    const SPACE_OK = 'body, html, .panel, .panel-body, .nt-head__title';
+    const onSpace = (e) => {
+      if (!isSpace(e) || sub !== 'notes' || !ui.course || docFor(ui.course) !== 'page' || !root.getClientRects().length) return;
+      if (!e.target?.matches?.(SPACE_OK)) return;
+      const dlg = stage.querySelector('.nt-cp');
+      if (!dlg || dlg.open || dlg.dataset.missing) return;
+      e.preventDefault();
+      dlg._expand?.();
+    };
 
     // ctx.go pushes a hash (a history entry, so browser Back works). Right after our own push we note on that entry how
     // many steps back the shelf is, so "← classes" can step back in history instead of piling up entries.
@@ -505,7 +512,11 @@ export default {
         const exit = document.exitFullscreen || document.webkitExitFullscreen;
         if (fsEl() && exit) { try { const p = exit.call(document); p?.catch?.(() => {}); } catch { /* not ours */ } }
       };
-      const onFrameKey = (e) => { if (e.key === 'Escape' && dlg.open) { e.preventDefault(); close(); } };
+      const onFrameKey = (e) => {
+        if (e.key === 'Escape' && dlg.open) { e.preventDefault(); close(); return; }
+        // Space on the page itself (not a button, link, field or video inside it) expands it, as it does outside the frame
+        if (isSpace(e) && !dlg.open && /^(BODY|HTML)$/.test(e.target?.tagName || '')) { e.preventDefault(); dlg._expand?.(); }
+      };
 
       dlg._expand = () => {
         if (dlg.open || dlg.dataset.missing) return;
@@ -628,6 +639,7 @@ export default {
 
     root.addEventListener('click', onClickCapture, true);
     root.addEventListener('click', onClick);
+    window.addEventListener('keydown', onSpace);
     render(ctx.sub || 'classes');
 
     return {
@@ -647,6 +659,7 @@ export default {
         while (cleanups.length) cleanups.pop()();
         root.removeEventListener('click', onClickCapture, true);
         root.removeEventListener('click', onClick);
+        window.removeEventListener('keydown', onSpace);
         root.remove();
       },
     };
