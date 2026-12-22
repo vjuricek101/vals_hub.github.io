@@ -2272,6 +2272,15 @@ export default {
         monthPaper.hidden = v !== 'month'; weekPaper.hidden = v !== 'week';
         if (v === 'week') week.shown();
       }
+      // round 25: M shows the month, W the week, wherever focus is on the calendar (not while typing, not with a modifier)
+      viewBtns.forEach((b) => b.setAttribute('aria-keyshortcuts', b.dataset.v === 'month' ? 'M' : 'W'));
+      listen(document, 'keydown', (e) => {
+        if (current !== 'calendar' || e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        const t = e.target; if (t?.isContentEditable || t?.closest?.('input, textarea, select')) return;
+        const v = { m: 'month', w: 'week' }[e.key?.toLowerCase()]; if (!v) return;
+        e.preventDefault();
+        if (v !== view) { setView(v); announce(`${v} view`); }
+      });
       const deadlines = () => S.deadlines.map((d) => ({ ...d, at: new Date(d.due) })).sort((a, b) => a.at - b.at);
       onSwipe(monthPaper, (d) => shift(d));
       function shift(dm) { vm += dm; if (vm < 0) { vm = 11; vy--; } if (vm > 11) { vm = 0; vy++; } renderGrid(); }

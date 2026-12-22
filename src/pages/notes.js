@@ -176,8 +176,8 @@ function notesHTML() {
         ${shelfBackHTML(' nt-shelfback--room')}
         <p class="nt-deskbar__name"><span class="nt-deskbar__code">${c.code}</span><span class="nt-deskbar__title">${c.title}</span></p>
         <span class="nt-deskbar__tools">
-          <a class="nt-deskbtn nt-deskbtn--tab" data-newtab target="_blank" rel="noopener" aria-label="Open the ${c.code} course page in a new tab" title="new tab" hidden>new tab <span aria-hidden="true">↗</span></a>
-          <button type="button" class="nt-deskbtn" data-cp="expand" aria-label="Expand the ${c.code} course page to full screen" aria-keyshortcuts="Space" title="expand (space)"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> expand</button>
+          <a class="nt-deskbtn nt-deskbtn--tab" data-newtab target="_blank" rel="noopener" aria-label="Open the ${c.code} course page in a new tab" aria-keyshortcuts="N" title="new tab (n)" hidden>new tab <span aria-hidden="true">↗</span></a>
+          <button type="button" class="nt-deskbtn" data-cp="expand" aria-label="Expand the ${c.code} course page to full screen" aria-keyshortcuts="Space E" title="expand (space or e)"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> expand</button>
         </span>
         ${switchHTML(c, doc)}
       </div>
@@ -268,6 +268,31 @@ export default {
       e.preventDefault();
       dlg._expand?.();
     };
+    // round 25: in a class folder, E expands the course page (again: back to the folder) and N opens it in a new tab,
+    // wherever focus is (also inside the page's frame), except while typing. From the formula sheet or links, E goes to
+    // the course page and expands it; N goes to it and, once it has loaded, opens it (a browser only allows a new tab
+    // right on the key press, so the page's address has to be known already).
+    const isLetter = (e, k) => e.key?.toLowerCase() === k && !e.repeat && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey;
+    function classKey(e) {
+      const ex = isLetter(e, 'e'), nt = isLetter(e, 'n');
+      if ((!ex && !nt) || sub !== 'notes' || !ui.course || !root.getClientRects().length || typing(e.target)) return false;
+      const open = stage.querySelector('.nt-cp[open]');
+      if (ex) {
+        e.preventDefault();
+        if (open) { open._close?.(); return true; }
+        if (document.querySelector('dialog[open]')) return true;
+        if (docFor(ui.course) !== 'page') showDoc('page', true);
+        const dlg = stage.querySelector('.nt-cp');
+        if (dlg && !dlg.dataset.missing) dlg._expand?.();
+        return true;
+      }
+      const a = stage.querySelector('.nt-deskbar [data-newtab]'), url = docFor(ui.course) === 'page' && !a?.hidden ? a?.getAttribute('href') : null;
+      e.preventDefault();
+      if (url) a.click();   // exactly the "new tab" button (target=_blank, rel=noopener): a tab, never a popup window
+      else if (docFor(ui.course) !== 'page') showDoc('page', true);
+      return true;
+    }
+    const onClassKey = (e) => { classKey(e); };
 
     // ctx.go pushes a hash (a history entry, so browser Back works). Right after our own push we note on that entry how
     // many steps back the shelf is, so "← classes" can step back in history instead of piling up entries.
@@ -439,6 +464,7 @@ export default {
         if (e.key === 'Escape' && dlg.open) { e.preventDefault(); close(); return; }
         // Space on the page itself (not a button, link, field or video inside it) expands it, as it does outside the frame
         if (isSpace(e) && !dlg.open && !typing(e.target)) { e.preventDefault(); dlg._expand?.(); }
+        else if (classKey(e)) { /* E / N from inside the page (round 25) */ }
         // round 23: ← / → inside the course page step files / go back, as on the rest of the page (main.js decides);
         // not while typing, on a video or slider, or when the page's own script already used the key
         else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
@@ -571,6 +597,7 @@ export default {
     root.addEventListener('click', onClickCapture, true);
     root.addEventListener('click', onClick);
     window.addEventListener('keydown', onSpace);
+    window.addEventListener('keydown', onClassKey);
     render(ctx.sub || 'classes');
 
     return {
@@ -592,6 +619,7 @@ export default {
         root.removeEventListener('click', onClickCapture, true);
         root.removeEventListener('click', onClick);
         window.removeEventListener('keydown', onSpace);
+        window.removeEventListener('keydown', onClassKey);
         root.remove();
       },
     };

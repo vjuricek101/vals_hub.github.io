@@ -492,3 +492,16 @@ Val: "when showing the to-dos on the schedule tab, show the priority and also gr
   just the colour dot between groups.
 - **Day:** a scheduled to-do shows its HIGH / MED / LOW tag beside its time (a checked-off one drops it). Where blocks
   are tiny or the week columns are narrow, only the coloured dot shows.
+
+## Round 25: letter keys for a class folder and the calendar (2026-12-21)
+
+Val: "if im in a class folder, can e automatically expand the page and n automatically go to new tab?" and "on
+calendar, have m go to month and w go to week."
+
+- **Class folder:** E expands the course page (E again, or Esc, brings it back); from the formula sheet or links it
+  switches to the course page first. N opens the course page in a new tab, the same as the "new tab" button; from the
+  formula sheet or links it switches to the course page, and N again opens it once it has loaded (a browser only opens
+  a tab right on the key press). Both work from inside the course page too. Space still expands as before.
+- **Calendar:** M shows the month, W the week.
+- None of these fire while typing or with Cmd / Ctrl / Alt held, so the browser's own shortcuts stay. The buttons say
+  so to screen readers (`aria-keyshortcuts`) and in their tooltips.
