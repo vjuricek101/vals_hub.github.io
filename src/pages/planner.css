@@ -548,7 +548,7 @@
 .pl-tb[data-kind="rest"]   { --k: var(--block-rest); }
 .pl-tb[data-kind="review"] { --k: var(--block-review); }
 .pl-tb-label { font-weight: 700; font-size: 12.5px; line-height: 1.22; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.pl-tb-time { font-size: 11.5px; color: var(--block-time); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-tb-time { font-size: 11.5px; line-height: 1.25; color: var(--block-time); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-tb.is-short { flex-direction: row; align-items: center; gap: 6px; padding-top: 2px; padding-bottom: 2px; }
 .pl-tb.is-short .pl-tb-label { -webkit-line-clamp: 1; flex: 1 1 auto; min-width: 2.5em; }
 .pl-tb.is-short .pl-tb-time { flex: 0 1 auto; min-width: 0; }
@@ -558,11 +558,13 @@
 .pl-tb-prio { flex: none; height: 16px; gap: 3px; padding: 0 5px 0 4px; font-size: 11px; letter-spacing: .03em; }
 .pl-tb-prio .pl-prio-dot { width: 5px; height: 5px; }
 .pl-tb.is-tiny .pl-tb-prio, .pl-tg[data-cols="7"] .pl-tb-prio { height: 12px; gap: 0; padding: 0 3px; font-size: 0; }
-.pl-tb.is-mid { padding-top: 3px; padding-bottom: 3px; }
+.pl-tb.is-mid { padding-top: 2px; padding-bottom: 2px; }
 .pl-tb.is-mid .pl-tb-label { -webkit-line-clamp: 1; }
 .pl-tb.is-tiny .pl-tb-time { display: none; }
 .pl-tb.is-tiny .pl-tb-label { font-size: 11px; }
 .pl-tg[data-cols="7"] .pl-tb { padding-left: 6px; padding-right: 5px; }
+.pl-tg[data-cols="7"] .pl-tb[data-kind="task"] { padding-left: 23px; }   /* round 30: room for the check (the line above was hiding the name under it) */
+.pl-tg[data-cols="7"] .pl-tb[data-kind="task"] .pl-tb-check { left: 5px; }
 .pl-tg[data-cols="7"] .pl-tb-label { font-size: 12px; }
 .pl-tb.is-past { opacity: .6; }
 .pl-tb.is-now { box-shadow: var(--edge-light), 0 0 0 2px var(--starlight), 0 0 18px color-mix(in srgb, var(--lantern) 60%, transparent), 2px 3px 6px color-mix(in srgb, var(--shade) 32%, transparent); }
@@ -648,13 +650,9 @@
   color: var(--cream);
 }
 .pl-wood .pl-legend { color: var(--cream-2); }
-.pl-sched-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; margin-bottom: 18px; }
-.pl-sched-status { margin: 0; font-size: 14px; color: var(--cream); }
-.pl-sched-date { display: flex; align-items: center; gap: 6px; }
-.pl-sched-date .pl-h3 { margin: 0 4px 0 2px; white-space: nowrap; }   /* round 18: ‹ › sit before the date, so they never move */
 .pl-day-nav { min-width: 36px; min-height: 36px; padding: 0 10px; }
-.pl-wood .pl-day-nav { color: var(--cream) !important; border-color: color-mix(in srgb, var(--cream) 30%, transparent); background: color-mix(in srgb, var(--cream) 8%, transparent); }
-.pl-wood .pl-day-nav:hover:not(:disabled) { background: color-mix(in srgb, var(--cream) 16%, transparent); }
+.pl-wood .pl-day-nav, .pl-head .pl-day-nav { color: var(--cream) !important; border-color: color-mix(in srgb, var(--cream) 30%, transparent); background: color-mix(in srgb, var(--cream) 8%, transparent); }
+.pl-wood .pl-day-nav:hover:not(:disabled), .pl-head .pl-day-nav:hover:not(:disabled) { background: color-mix(in srgb, var(--cream) 16%, transparent); }
 .pl-day-nav:disabled { opacity: .4; cursor: default; }
 .pl-tray-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
 .pl-tray-top .pl-tray-h { margin: 0; }
@@ -669,12 +667,42 @@
 .pl-sched-cols > .pl-tray { position: relative; top: auto; contain: size; display: flex; flex-direction: column; min-height: 0; }
 .pl-sched-cols > .pl-tray .pl-tray-list:empty { flex: none; }
 .pl-sched-cols > .pl-tray .pl-tray-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--lantern) 35%, transparent) transparent; }
+/* round 30: the date moved up into the header bar, so the day panel's chrome is just its padding (--sched-chrome) and
+   the scroller's top / bottom gutter (16px: room for the 7am and 12am labels). Hours ≈ 30px at a 768px-tall window. */
+.pl-sched { --sched-chrome: 24px; }
 @media (pointer: fine) {
-  .pl-sched .pl-tg { --hour: max(22px, calc((max(380px, var(--pl-room) - var(--sched-chrome, 96px)) - var(--tg-head, 37px) - 2px) / 17)); }
-  .pl-full .pl-sched .pl-tg { --hour: max(22px, calc((100dvh - 300px - var(--tg-head, 37px) - 2px) / 17)); }
+  .pl-sched .pl-tg { --hour: max(22px, calc((max(380px, var(--pl-room) - var(--sched-chrome)) - var(--tg-head, 0px) - 18px) / 17)); }
+  .pl-full .pl-sched .pl-tg { --hour: max(22px, calc((100dvh - 186px - var(--tg-head, 0px) - 18px) / 17)); }
 }
 .pl-sched-cols > .pl-wood { margin-bottom: 0; }
-.pl-day-panel .pl-tg { margin-top: 4px; }
+.pl-sched .pl-day-panel { padding: 12px 12px 12px 8px; }
+.pl-sched .pl-tg-scroll { padding-block: 8px; }
+.pl-sched .pl-tg-hr:first-child { transform: translateY(-50%); }
+.pl-sched .pl-tg-hr:last-child { opacity: .7; }
+
+/* the header bar on the schedule: ‹ › date (today) · now / free · sync, full screen */
+.pl-head-sched { align-items: center; }
+.pl-head-sched .pl-sched-date { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pl-head-sched .pl-title { margin: 0 6px 0 4px; white-space: nowrap; }
+.pl-head-sched .pl-sched-status { margin: 0 0 0 auto; font-size: 14px; color: var(--cream-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pl-head-sched .pl-tools { flex: none; }
+.pl-day-back { min-height: 30px; padding: 0 12px; font-size: 13px; color: var(--cream) !important; }
+@media (pointer: fine) { .pl-head-sched .pl-day-nav:not(.pl-day-back) { width: 36px; min-width: 36px; padding: 0; } }
+@container plsched (max-width: 640px) {
+  /* a phone: ‹ › date (today) on one row, then now / free beside sync and full screen */
+  .pl-head-sched { row-gap: 8px; }
+  .pl-head-sched .pl-sched-date { flex: 1 0 100%; }
+  .pl-head-sched .pl-title { font-size: 18px; margin: 0 2px; }
+  .pl-head-sched .pl-sched-status { flex: 1 1 0; margin: 0; font-size: 13px; }
+}
+
+/* blocks on the schedule: one wide column, so names get a touch more size, and a short block reads "name  time" */
+.pl-sched .pl-tb-label { font-size: 13px; }
+.pl-sched .pl-tb.is-short { gap: 10px; }
+.pl-sched .pl-tb.is-short .pl-tb-label { flex: 0 1 auto; }
+.pl-sched .pl-tb { min-height: 16px; }   /* a 15-minute block still reads (like a calendar app, it may overlap the next quarter hour) */
+.pl-sched .pl-tb.is-tiny { padding-top: 0; padding-bottom: 0; }
+.pl-sched .pl-tb.is-tiny .pl-tb-label { font-size: 11.5px; line-height: 1.1; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 980px) {
@@ -942,7 +970,7 @@
 .pl-full-x { font-size: 22px; line-height: 1; }
 .pl-full-body > .pl-view { max-width: none; }
 .pl-full .pl-tg-scroll { max-height: calc(100dvh - 250px); }
-.pl-full .pl-sched .pl-tg-scroll { max-height: calc(100dvh - 300px); }
+.pl-full .pl-sched .pl-tg-scroll { max-height: calc(100dvh - 186px); }
 .pl-full .pl-board { height: calc(100dvh - 190px); }
 .pl-full .pl-pad-page { max-height: calc(100dvh - 240px); }
 .pl-full .sp { height: calc(100dvh - 170px); }
@@ -1025,7 +1053,6 @@
   .pl-tray-top { flex: none; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; }
   .pl-plan-all { min-height: 30px; padding: 0 10px; font-size: 13px; }
   .pl-tray-acts { flex-wrap: nowrap; justify-content: flex-start; gap: 4px; }
-  .pl-sched-date .pl-h3 { font-size: 17px; }   /* round 18: ‹ › tomorrow · Dec 22 today fits a phone row */
   .pl-tray-list { flex: 1; min-width: 0; display: flex; gap: 6px; padding: 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
   .pl-tray-list::-webkit-scrollbar { display: none; }
   .pl-tray-list > li { flex: none; }

@@ -602,3 +602,30 @@ Speed (production build, headless Chrome):
 - Left alone: the 3D bundle (760 kB, three.js plus the room, all needed for the first frame) and the phone's first pond
   paint (~1.4 s with a 4× slower CPU, mostly building the room before the pond draws). Drawing the pond first would mean
   restructuring main.js's start-up; worth it only if phones feel slow.
+
+
+## Round 30: the schedule reads at a glance (2026-12-21)
+
+Val: "review the schedule tab. improve the general feel, sizing, and macros" (taken as the page's overall layout).
+
+Biggest problem: once round 28 shrank the hours to fit 7am–midnight (~27px an hour), most blocks lost their names. A
+block's layout was picked by its minutes (≤30 short, ≤75 mid), which assumed 52px hours, so an 80-minute class showed
+its time with the name clipped off the top, and lunch, gym or blocked time showed only a time.
+- Blocks now pick their layout by their height on screen (planner.js `sizeCls`, measured at render and on resize):
+  under 18px one small line, under 42px name and time on one row ("lunch  12:30–1:15pm"), under 66px name over time,
+  else up to 3 lines. The week view keeps its old cutoffs (38px for its smaller names). On the schedule, names are 13px
+  and a block is never under 16px, so a 15-minute one still reads (it may overlap the next quarter hour, like a
+  calendar app).
+- The layout: the date and ‹ › moved up into the header bar in place of the word "schedule" (the nav already says it;
+  screen readers still hear "Schedule, today · Dec 21"), with now / free beside sync. The day panel is all hours now:
+  hours go ~27px → ~30px at a 768px-tall window and ~37px at 900px, still 7am–midnight with no scrolling. Full screen
+  uses its spare height too. The rail gets a gutter so 7am no longer collides with 8am, and marks 12am at the foot.
+- Phone: the header is two rows (‹ › date · today, then now / free beside sync and full screen).
+- Empty tray: "none" → "nothing left to plan".
+- Fixed in passing (it was already there): pressing "today" dropped keyboard focus to the page; it stays on › now.
+- Also fixed (already there): in the calendar's week view a 45-minute block squeezed its name by a pixel or two
+  (mid blocks get 2px padding, times a 1.25 line height), and a scheduled to-do's check sat on the first letters of
+  its name (the week column's narrow padding overrode the room left for it).
+
+Checked at 1440×900, 1400×880, 1024×768, phone 375 and full screen, keyboard ‹ › today, with sample data in the
+browser pane only. Lint and store tests pass.

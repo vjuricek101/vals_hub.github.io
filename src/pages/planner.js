@@ -1437,7 +1437,8 @@ export default {
       const pills = h('div', { class: 'pl-tg-pills', role: 'group', 'aria-label': 'Show day' });
       const head = h('div', { class: 'pl-tg-head' });
       const rail = h('div', { class: 'pl-tg-rail', 'aria-hidden': 'true' });
-      for (let m = DAY_START; m < DAY_END; m += 60) rail.append(h('span', { class: 'pl-tg-hr', style: `--p:${(m - DAY_START) / SPAN}`, text: fmtClock(m) }));
+      // the schedule also marks midnight at its foot
+      for (let m = DAY_START; m < DAY_END + (fixedDay ? 1 : 0); m += 60) rail.append(h('span', { class: 'pl-tg-hr', style: `--p:${(m - DAY_START) / SPAN}`, text: fmtClock(m) }));
       const body = h('div', { class: 'pl-tg-body' });
       const scroller = h('div', { class: 'pl-tg-scroll', role: 'region', tabindex: '0', 'aria-label': label, 'aria-describedby': gridHelpId }, head, body);
       const statusText = h('span', { class: 'pl-tg-status-t' });
@@ -1497,7 +1498,14 @@ export default {
       const where = (p) => `${fixedDay ? '' : DOW[keyDate(p.day).getDay()] + ' '}${fmtRange(p.start, p.end)}`;
       const sameP = (a, b) => a.day === b.day && a.start === b.start && a.end === b.end;
       const placement = (b) => ({ day: dayOf(b), start: b.start, end: b.end });
-      const sizeCls = (n, dur) => { n.classList.toggle('is-short', dur <= 30); n.classList.toggle('is-mid', dur > 30 && dur <= 75); n.classList.toggle('is-tiny', dur <= 15); };
+      // round 30: a block's layout follows its height on screen, not its minutes. The schedule shrinks its hours to fit
+      // 7am–midnight, so an 80-minute class there is as tall as a 45-minute one on the calendar; sized by minutes it
+      // clipped its own name. tiny: one small line · short: name and time on one row · mid: name over time · else 3 lines.
+      let hourPx = 0;
+      const sizeCls = (n, dur) => {
+        const px = dur / 60 * (hourPx || 52), short = fixedDay ? 42 : 38;   // the schedule's names are a size up (13px)
+        n.classList.toggle('is-tiny', px < 18); n.classList.toggle('is-short', px < short); n.classList.toggle('is-mid', px >= short && px < 66);
+      };
       const colOf = (day) => body.querySelector(`.pl-tg-col[data-day="${day}"]`);
       const elFor = (bid) => { const b = blockById(bid); if (!b) return null; return els.get(ek(bid, dayOf(b))) || [...els.entries()].find(([k]) => k.startsWith(bid + '@'))?.[1] || null; };
 
@@ -1605,6 +1613,7 @@ export default {
         rendering = true;
         head.replaceChildren(h('div', { class: 'pl-tg-corner', 'aria-hidden': 'true' }), ...days.map(dayHead));
         head.hidden = fixedDay && !head.querySelector('.pl-tg-chip');
+        { const hp = body.offsetHeight / (SPAN / 60); if (hp) hourPx = hp; }   // round 30: sizeCls needs the hour's height now, not after a frame
         body.replaceChildren(rail, ...days.map(column));
         const live = new Set(); for (const day of days) for (const b of blocksOn(day)) live.add(ek(b.id, day));
         for (const k of els.keys()) if (!live.has(k)) els.delete(k);
@@ -2130,6 +2139,12 @@ export default {
       // 7am–midnight in the space it has (planner.css: .pl-sched .pl-tg --hour)
       const hro = 'ResizeObserver' in window ? new ResizeObserver(() => { if (el.getClientRects().length) el.style.setProperty('--tg-head', `${head.offsetHeight}px`); }) : null;
       if (hro) { hro.observe(head); cleanups.push(() => hro.disconnect()); }
+      // round 30: the hour's height on screen, for sizeCls (the schedule's hours change with the window)
+      const bro = 'ResizeObserver' in window ? new ResizeObserver(() => {
+        const hp = body.offsetHeight / (SPAN / 60);
+        if (hp && Math.abs(hp - hourPx) > .5) { hourPx = hp; render(); }
+      }) : null;
+      if (bro) { bro.observe(body); cleanups.push(() => bro.disconnect()); }
       onSwipe(el, (d) => {
         if (drag) return;
         if (fixedDay) { api.setDay(dayOff + d); return; }
@@ -2147,7 +2162,10 @@ export default {
           const n = elFor(b.id); if (n) keepInView(n);
           return b;
         },
-        shown() { if (!scrolledOnce) scrolledOnce = scrollToNow(); },
+        shown() {
+          if (!scrolledOnce) scrolledOnce = scrollToNow();
+          const hp = body.offsetHeight / (SPAN / 60); if (hp && Math.abs(hp - hourPx) > .5) render();   // round 30: built while hidden
+        },
         // every item, in order, into the next free stretches from the shown day; one undo takes them all back off.
         // round 18b: today's to-dos whose time passed unchecked come along too (Val: "always in the present and on"),
         // in the same order as the new ones; nothing lands before now (nextFree), busy time and checked ones stay put.
@@ -2387,7 +2405,7 @@ export default {
     function buildSched() {
       const status = h('p', { class: 'pl-sched-status' });
       const trayList = h('ul', { class: 'pl-tray-list', 'aria-labelledby': 'pl-tray-h' });
-      const trayEmpty = h('p', { class: 'pl-tray-empty', text: 'none' });
+      const trayEmpty = h('p', { class: 'pl-tray-empty', text: 'nothing left to plan' });
       const planAll = h('button', { class: 'pl-btn pl-btn-gold pl-plan-all', type: 'button', text: 'plan all',
         title: 'Put every to-do on the day: due soonest and ! first',
         onclick: () => { const n = day.placeAll(recommendedOrder(trayItems())); if (n) day.el.querySelector('.pl-tg-undo')?.focus({ preventScroll: true }); } });
@@ -2400,14 +2418,22 @@ export default {
         trayList, trayEmpty);
       const day = timeGrid({ fixedDay: true, theme: 'wood', label: 'Day', dropZone: () => tray, onDay: () => { renderStatus(); renderTray(); } });
       const dateLabel = () => { const off = day.dayOffset(), t = keyDate(day.day()); return `${off === 0 ? 'today' : off === 1 ? 'tomorrow' : DOW[t.getDay()]} · ${MON[t.getMonth()]} ${t.getDate()}`; };
-      const dateH = h('h3', { class: 'pl-h3', 'aria-live': 'polite', text: dateLabel() });
+      const dateH = h('span', { 'aria-live': 'polite', text: dateLabel() });
       const prevDay = h('button', { class: 'pl-btn pl-btn-ghost pl-day-nav', type: 'button', 'aria-label': 'Previous day', title: 'Previous day', text: '‹', onclick: () => day.setDay(day.dayOffset() - 1) });
       const nextDay = h('button', { class: 'pl-btn pl-btn-ghost pl-day-nav', type: 'button', 'aria-label': 'Next day', title: 'Next day', text: '›', onclick: () => day.setDay(day.dayOffset() + 1) });
-      const backToday = h('button', { class: 'pl-btn pl-btn-ink pl-day-nav', type: 'button', text: 'today', onclick: () => day.setDay(0) });
+      const backToday = h('button', { class: 'pl-btn pl-day-nav pl-day-back', type: 'button', text: 'today', onclick: () => { nextDay.focus({ preventScroll: true }); day.setDay(0); } });   // it hides itself: keep focus on ›
+      // round 30: the day is the schedule's title. ‹ › and the date live in the header bar (the nav already says
+      // "schedule"), so the day panel is all hours and 7am–midnight gets ~50px more height.
+      const head = viewHead('schedule');
+      head.classList.add('pl-head-sched');
+      const title = head.querySelector('.pl-title');
+      title.replaceChildren(h('span', { class: 'pl-sr', text: 'Schedule, ' }), dateH);
+      head.prepend(h('div', { class: 'pl-sched-date' }, prevDay, nextDay, title, backToday));   // (takes the title out of head first)
+      head.querySelector('.pl-tools').before(status);
       const sec = h('section', { class: 'pl-view pl-sched', 'data-sub': 'schedule', 'aria-label': 'Schedule' },
-        viewHead('schedule'),
+        head,
         h('div', { class: 'pl-sched-cols' },
-          h('div', { class: 'pl-wood pl-day-panel' }, h('div', { class: 'pl-sched-top' }, h('div', { class: 'pl-sched-date' }, prevDay, nextDay, dateH, backToday), status), day.el),
+          h('div', { class: 'pl-wood pl-day-panel' }, day.el),
           tray));
 
       const sorted = () => [...S.schedule].sort((a, b) => a.start - b.start);
