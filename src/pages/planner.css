@@ -548,6 +548,12 @@
 .pl-tb.is-short { flex-direction: row; align-items: center; gap: 6px; padding-top: 2px; padding-bottom: 2px; }
 .pl-tb.is-short .pl-tb-label { -webkit-line-clamp: 1; flex: 1 1 auto; min-width: 2.5em; }
 .pl-tb.is-short .pl-tb-time { flex: 0 1 auto; min-width: 0; }
+/* round 23: a scheduled to-do's priority, beside its time (only the dot when the block is tiny or a week column is narrow) */
+.pl-tb-meta { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.pl-tb.is-short .pl-tb-meta { flex: 0 1 auto; }
+.pl-tb-prio { flex: none; height: 16px; gap: 3px; padding: 0 5px 0 4px; font-size: 11px; letter-spacing: .03em; }
+.pl-tb-prio .pl-prio-dot { width: 5px; height: 5px; }
+.pl-tb.is-tiny .pl-tb-prio, .pl-tg[data-cols="7"] .pl-tb-prio { height: 12px; gap: 0; padding: 0 3px; font-size: 0; }
 .pl-tb.is-mid { padding-top: 3px; padding-bottom: 3px; }
 .pl-tb.is-mid .pl-tb-label { -webkit-line-clamp: 1; }
 .pl-tb.is-tiny .pl-tb-time { display: none; }
@@ -876,6 +882,12 @@
 .pl-tray.is-drop { box-shadow: 0 0 0 2px var(--lantern), 0 0 26px color-mix(in srgb, var(--lantern) 35%, transparent); }
 .pl-tray-h { margin: 0 0 10px; font-family: var(--font-display); font-weight: 500; font-size: 20px; color: var(--starlight); }
 .pl-tray-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+/* round 23: the tray's to-dos grouped by colour, each group under its colour dot and name (a class, a category, life) */
+.pl-tray-list:has(> .pl-tray-grp) { gap: 12px; }
+.pl-tray-grp { display: grid; gap: 6px; min-width: 0; }
+.pl-tray-grp-h { display: flex; align-items: center; gap: 7px; padding: 0 2px; font-size: 13px; font-weight: 700; letter-spacing: .02em; color: var(--cream); }
+.pl-tray-grp-h .pl-chip-dot { width: 9px; height: 9px; }
+.pl-tray-sub { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .pl-chip-task {
   width: 100%; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 10px; border: 0; border-radius: 10px;
   text-align: left; font-size: 13.5px; font-weight: 600; line-height: 1.3; color: var(--ink) !important; cursor: grab;
@@ -995,6 +1007,10 @@
   .pl-tray-list { flex: 1; min-width: 0; display: flex; gap: 6px; padding: 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
   .pl-tray-list::-webkit-scrollbar { display: none; }
   .pl-tray-list > li { flex: none; }
+  .pl-tray-grp, .pl-tray-sub { display: flex; align-items: center; gap: 6px; }
+  .pl-tray-sub > li { flex: none; }
+  .pl-tray-grp-h { padding: 0 0 0 4px; }
+  .pl-tray-grp-h > span:not(.pl-chip-dot) { display: none; }   /* a phone row: just the colour dot between groups */
   .pl-chip-task { width: auto; max-width: min(220px, 62cqw); }
   .pl-tray-empty { flex: 1; }
 }

@@ -1490,7 +1490,9 @@ export default {
         const del = h('button', { class: 'pl-tb-del pl-tb-tool', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: 'Delete', text: '×' });
         const nxt = h('button', { class: 'pl-tb-next pl-tb-tool', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: 'Move to the next day', text: '→' });
         const n = h('div', { class: 'pl-tb', tabindex: '0', role: 'button', 'aria-roledescription': 'movable block', 'aria-describedby': helpId, 'data-id': b.id },
-          check, h('span', { class: 'pl-tb-label' }), h('span', { class: 'pl-tb-time' }), h('span', { class: 'pl-tb-tools' }, nxt, rep, del),
+          check, h('span', { class: 'pl-tb-label' }),
+          h('span', { class: 'pl-tb-meta' }, h('span', { class: 'pl-prio-tag pl-tb-prio', hidden: '', 'aria-hidden': 'true' }), h('span', { class: 'pl-tb-time' })),   // round 23: a to-do's priority beside its time
+          h('span', { class: 'pl-tb-tools' }, nxt, rep, del),
           h('span', { class: 'pl-tb-grip', 'aria-hidden': 'true' }));
         check.addEventListener('click', () => toggleDone(b.id));
         rep.addEventListener('click', () => toggleRepeat(b.id));
@@ -1517,9 +1519,14 @@ export default {
         n.classList.toggle('is-rep', b.repeat === 'weekly');
         if (labelEdit?.bid !== b.id) n.querySelector('.pl-tb-label').textContent = lbl;
         n.querySelector('.pl-tb-time').textContent = fmtRange(b.start, b.end);
+        const pr = b.taskId && !done ? prioOf(taskOf(b.taskId)) : null, pt = n.querySelector('.pl-tb-prio');
+        if (pt.hidden !== !pr || pt.dataset.prio !== (pr || '')) {
+          pt.hidden = !pr; pt.dataset.prio = pr || '';
+          pt.replaceChildren(...(pr ? [h('span', { class: 'pl-prio-dot' }), PRIO_WORD[pr]] : []));
+        }
         n.querySelector('.pl-tb-rep').setAttribute('aria-pressed', String(b.repeat === 'weekly'));
         n.querySelector('.pl-tb-next').hidden = b.repeat === 'weekly';   // a weekly block moves as a series (drag / arrows)
-        n.setAttribute('aria-label', [lbl, b.kind === 'blocked' ? 'blocked' : '', done ? 'done' : '', b.repeat === 'weekly' ? 'every week' : '', dayLong(day), fmtRange(b.start, b.end)].filter(Boolean).join(', '));
+        n.setAttribute('aria-label', [lbl, pr ? PRIO_SAY[pr] : '', b.kind === 'blocked' ? 'blocked' : '', done ? 'done' : '', b.repeat === 'weekly' ? 'every week' : '', dayLong(day), fmtRange(b.start, b.end)].filter(Boolean).join(', '));
         n.title = `${lbl} · ${fmtRange(b.start, b.end)}`;
       }
 
@@ -2397,9 +2404,25 @@ export default {
         const next = chips[Math.min(i, chips.length - 1)];
         if (next) next.focus({ preventScroll: true }); else { const n = trayList.closest('.pl-sched')?.querySelector(`.pl-tb[data-id="${b.id}"]`); n?.focus({ preventScroll: true }); }
       }
+      // round 23: the tray groups its to-dos by colour (a class, a category, life). Groups keep the tray's priority order:
+      // the group with the most urgent to-do comes first, and each group lists its own in priority order.
+      const CAT_NAME = { hw: 'homework', study: 'study', class: 'class', move: 'move', research: 'research', work: 'work' };
+      function groupName(its) {
+        const one = (f) => { const v = new Set(its.map(f)); return v.size === 1 ? [...v][0] : null; };
+        const cid = one((it) => it.course || (it.taskId ? taskOf(it.taskId)?.course : null) || null);
+        if (cid) return course(cid)?.code || cid;
+        if (its.every((it) => it.taskId && taskOf(it.taskId)?.board === 'life')) return 'life';
+        const cat = one((it) => catOf(it.label)?.id || null);
+        return cat ? CAT_NAME[cat] : '';
+      }
+      function grouped(items) {
+        const groups = new Map();
+        for (const it of items) { const k = it.tint || 'butter'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); }
+        return [...groups].map(([tint, its]) => ({ tint, its, name: groupName(its) }));
+      }
       function renderTray() {
-        const items = trayItems();
-        trayList.replaceChildren(...items.map((it, i) => {
+        const groups = grouped(trayItems()), items = groups.flatMap((g) => g.its);
+        const chipFor = (it, i) => {
           const chip = h('button', { class: 'pl-chip-task', type: 'button', 'data-tint': it.tint, 'aria-describedby': 'pl-tray-help', title: `${it.label} · ${fmtDur(it.est)}` },
             h('span', { class: 'pl-chip-dot', 'aria-hidden': 'true' }),
             h('span', { class: 'pl-chip-l', text: it.label }),
@@ -2410,6 +2433,12 @@ export default {
           chip.addEventListener('click', (e) => { if (e.detail === 0) placeItem(it, i); });   // keyboard (Enter / Space)
           chip.addEventListener('contextmenu', (e) => e.preventDefault());
           return h('li', {}, chip);
+        };
+        let i = 0;
+        trayList.replaceChildren(...groups.map((g) => {
+          const head = h('span', { class: 'pl-tray-grp-h', 'data-tint': g.tint, 'aria-hidden': 'true' }, h('span', { class: 'pl-chip-dot' }), g.name ? h('span', { text: g.name }) : null);
+          return h('li', { class: 'pl-tray-grp', 'data-tint': g.tint },
+            head, h('ul', { class: 'pl-tray-sub', 'aria-label': g.name || `${g.tint} to-dos` }, ...g.its.map((it) => chipFor(it, i++))));
         }));
         trayEmpty.hidden = items.length > 0;
         const nPlan = items.length + day.leftovers().length;   // round 18b: missed to-dos from earlier today count too

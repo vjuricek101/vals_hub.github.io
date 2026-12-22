@@ -481,3 +481,14 @@ Val: "also add an undo all which is the inverse of plan all and removes all plan
 - **Undo all** sits beside plan all in the schedule's to-do tray (a quiet outline next to the gold button). It takes
   every planned to-do on the day being viewed back off the grid into the tray. Blocked time, events, checked-off
   to-dos and weekly repeats stay. The status bar's undo puts them all back.
+
+## Round 24: the schedule's to-dos show priority and group by colour (2026-12-21)
+
+Val: "when showing the to-dos on the schedule tab, show the priority and also group them by color."
+
+- **Tray:** the to-do tray groups its chips by colour, each group under its colour dot and a name when the group has
+  one (the class code, `life`, or the category: homework, study, class, move, research, work). The group with the most
+  urgent to-do comes first and each group keeps priority order. On a phone the tray stays one scrolling row, with
+  just the colour dot between groups.
+- **Day:** a scheduled to-do shows its HIGH / MED / LOW tag beside its time (a checked-off one drops it). Where blocks
+  are tiny or the week columns are narrow, only the coloured dot shows.
