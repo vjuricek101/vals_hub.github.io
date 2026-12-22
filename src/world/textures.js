@@ -1,16 +1,13 @@
 // Procedural canvas textures for the world (no image files). Everything is drawn once at start-up.
-// Value noise (hash → bilinear → fbm) is the only maths here; grain, plaster, cork, knit and frost all lean on it.
+// Value noise (hash → bilinear → fbm, in texpaint.js) is the only maths here; grain, plaster, cork, knit and frost lean on it.
+// round 28: the per-pixel textures are painted by a small pool of workers (texworker.js), in parallel and off the main
+// thread. Each call still returns its texture at once (blank); the pixels land a moment later and texturesReady()
+// resolves when every one has. The world waits for that before its first visible frame.
 import * as THREE from 'three';
+import { hash, fbm, runBand, sizeOf } from './texpaint.js';
 
 const mk = (w, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-function noise(x, y) {
-  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-export function fbm(x, y, oct = 4) { let s = 0, a = .5, f = 1; for (let i = 0; i < oct; i++) { s += a * noise(x * f, y * f); f *= 2; a *= .5; } return s; }
+export { fbm };
 export const rand = (() => { let s = 7; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; })();
 
 function tex(c, { srgb = true, repeat = null, aniso = 4 } = {}) {
@@ -20,85 +17,104 @@ function tex(c, { srgb = true, repeat = null, aniso = 4 } = {}) {
   t.anisotropy = aniso;
   return t;
 }
-const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 
-/** Pixel shader on a canvas: fn(u, v) → [r,g,b] (0..255). Small sizes only — it runs on the CPU. */
-function paint(w, h, fn) {
-  const c = mk(w, h), g = c.getContext('2d'), img = g.createImageData(w, h), d = img.data;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const p = fn(x / w, y / h, x, y), i = (y * w + x) * 4;
-    d[i] = p[0]; d[i + 1] = p[1]; d[i + 2] = p[2]; d[i + 3] = p[3] ?? 255;
+// ---------------------------------------------------------------- the worker pool (round 28)
+const jobs = new Map();      // recipe + options → { canvas, ready }: the same texture asked twice is painted once
+const pending = new Set();   // promises still painting
+let pool = null, queue = [], nextId = 1, flushQueued = false;
+const waiting = new Map();   // job id → { resolve, reject, name, opts }
+
+function startPool() {
+  if (pool !== null) return pool;
+  pool = [];
+  if (typeof Worker === 'undefined') return pool;
+  const n = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 2) - 1));
+  for (let k = 0; k < n; k++) {
+    try {
+      const w = new Worker(new URL('./texworker.js', import.meta.url), { type: 'module' });
+      w.busy = 0;
+      w.onmessage = ({ data }) => { w.busy--; const job = waiting.get(data.id); waiting.delete(data.id); feed(w); if (!job) return; if (data.error) job.reject(new Error(data.error)); else job.resolve(new Uint8ClampedArray(data.buf)); };
+      w.onerror = (e) => { e.preventDefault?.(); retire(w); };
+      pool.push(w);
+    } catch { /* no module workers here: the main thread paints */ }
   }
-  g.putImageData(img, 0, 0);
-  return c;
+  return pool;
 }
+/** a worker that failed to start: its jobs (and any later ones, if none are left) are painted on the main thread */
+function retire(w) {
+  pool = pool.filter((x) => x !== w);
+  for (const [id, job] of waiting) if (job.worker === w) { waiting.delete(id); paintHere(job); }
+  if (!pool.length) { const q = queue; queue = []; q.forEach(paintHere); }
+}
+function paintHere(job) { try { job.resolve(runBand(job.name, job.opts, job.y0, job.y1).data); } catch (e) { job.reject(e); } }
+function feed(w) {
+  const job = queue.shift(); if (!job) return;
+  const id = nextId++; job.worker = w; w.busy++; waiting.set(id, job);
+  w.postMessage({ id, name: job.name, opts: job.opts, y0: job.y0, y1: job.y1 });
+}
+/** start the queued jobs: biggest first, one per idle worker (the rest as workers free up) */
+function flush() {
+  flushQueued = false;
+  if (!pool.length) { const q = queue; queue = []; q.forEach(paintHere); return; }
+  queue.sort((a, b) => b.px - a.px);
+  for (const w of pool) if (!w.busy) feed(w);
+}
+/** recipe `name` painted into a canvas: { canvas, ready } (the canvas is blank until ready resolves) */
+export function painted(name, opts) {
+  const key = name + JSON.stringify(opts);
+  let job = jobs.get(key);
+  if (job) return job;
+  const [w, h] = sizeOf(name, opts), canvas = mk(w, h), g = canvas.getContext('2d');
+  const workers = startPool().length;
+  // big pictures go out as bands (even row counts, so 2×2 strands never split), about 64k pixels or more each
+  const bands = Math.max(1, Math.min(workers || 1, Math.floor(w * h / 65536)));
+  const step = Math.ceil(h / bands / 2) * 2, parts = [];
+  for (let y0 = 0; y0 < h; y0 += step) {
+    const y1 = Math.min(h, y0 + step), put = (d) => g.putImageData(new ImageData(d, w, y1 - y0), 0, y0);
+    parts.push(new Promise((resolve, reject) => { queue.push({ name, opts, y0, y1, px: w * (y1 - y0), resolve, reject }); })
+      .then(put)
+      .catch((e) => { console.warn('[textures]', name, e); paintHere({ name, opts, y0, y1, resolve: put, reject: () => {} }); }));
+  }
+  const ready = Promise.all(parts).then(() => {});
+  job = { canvas, ready }; jobs.set(key, job);
+  pending.add(ready); ready.finally(() => pending.delete(ready));
+  if (!flushQueued) { flushQueued = true; queueMicrotask(flush); }
+  return job;
+}
+/** a texture painted by recipe `name`; its pixels arrive later (needsUpdate is set then) */
+function job(name, opts, texOpts, after) {
+  const { canvas, ready } = painted(name, opts);
+  const t = tex(canvas, texOpts);
+  after?.(t);
+  ready.then(() => { t.needsUpdate = true; });
+  return t;
+}
+/** resolves once every texture asked for so far has its pixels */
+export function texturesReady() { return Promise.all([...pending]).then(() => (pending.size ? texturesReady() : undefined)); }
 
 /** Wood grain. planks>0 → floorboards (rows of planks with tone variation). */
 export function woodTexture({ light = '#b98a62', dark = '#7a5238', planks = 0, size = 512, repeat = [1, 1] } = {}) {
-  const L = rgb(light), D = rgb(dark);
-  const c = paint(size, size, (u, v) => {
-    let plankTone = 0, seam = 1, uu = u, vv = v;
-    if (planks) {
-      const row = Math.floor(v * planks), off = hash(row, 3) * 2;
-      const len = (u + off) * 1.5, col = Math.floor(len);
-      plankTone = (hash(row, col) - .5) * .28;
-      const fy = v * planks - row, fx = len - col;
-      seam = (fy < .03 || fx < .006) ? .55 : 1;
-      uu = len * 2.0; vv = fy * .25 + row * 7.3;
-    }
-    const n = fbm(uu * 3, vv * 40, 3);
-    const ring = Math.sin((vv * 60 + n * 9 + fbm(uu * 1.5, vv * 6) * 6)) * .5 + .5;
-    let t = Math.min(1, Math.max(0, ring * .55 + n * .45 + plankTone));
-    const k = (a, b) => Math.round((a + (b - a) * t) * seam);
-    return [k(L[0], D[0]), k(L[1], D[1]), k(L[2], D[2])];
-  });
-  return tex(c, { repeat });
+  return job('wood', { light, dark, planks, size }, { repeat });
 }
 
 /** Warm plaster wall — low-contrast mottling so moonlight and lamp light have something to graze. */
 export function plasterTexture({ base = '#e6d3c2', size = 256, repeat = [3, 2] } = {}) {
-  const B = rgb(base);
-  const c = paint(size, size, (u, v) => {
-    const n = fbm(u * 8, v * 8, 4) * .5 + fbm(u * 40, v * 40, 2) * .5;
-    const k = .9 + n * .16;
-    return [Math.min(255, B[0] * k), Math.min(255, B[1] * k), Math.min(255, B[2] * k)];
-  });
-  return tex(c, { repeat });
+  return job('plaster', { base, size }, { repeat });
 }
 
 /** Chunky knit: rows of V stitches with soft shading. */
 export function knitTexture({ base = '#d89aa3', size = 256, repeat = [3, 3] } = {}) {
-  const B = rgb(base);
-  const c = paint(size, size, (u, v) => {
-    const cols = 8, rows = 10;
-    const cx = u * cols, cy = v * rows, fx = cx - Math.floor(cx), fy = cy - Math.floor(cy);
-    const side = fx < .5 ? fx * 2 : (1 - fx) * 2;              // 0 at stitch centre-line, 1 at edges
-    const vshape = Math.abs(fy - side * .6 - .2);
-    const s = Math.max(0, 1 - vshape * 3.2) * (0.55 + 0.45 * Math.sin(fx * Math.PI));
-    const k = .78 + s * .38 + (fbm(u * 60, v * 60, 2) - .5) * .1;
-    return [Math.min(255, B[0] * k), Math.min(255, B[1] * k), Math.min(255, B[2] * k)];
-  });
-  return tex(c, { repeat });
+  return job('knit', { base, size }, { repeat });
 }
 
 /** Fluffy rug / felt. */
 export function fluffTexture({ base = '#efe2d2', size = 256, repeat = [2, 2] } = {}) {
-  const B = rgb(base);
-  const c = paint(size, size, (u, v) => {
-    const k = .82 + fbm(u * 90, v * 90, 3) * .3;
-    return [Math.min(255, B[0] * k), Math.min(255, B[1] * k), Math.min(255, B[2] * k)];
-  });
-  return tex(c, { repeat });
+  return job('fluff', { base, size }, { repeat });
 }
 
 /** Cork board. */
 export function corkTexture({ size = 256 } = {}) {
-  const c = paint(size, size, (u, v) => {
-    const n = fbm(u * 30, v * 30, 3), sp = hash(Math.floor(u * 180), Math.floor(v * 180));
-    const k = .75 + n * .35 - (sp > .93 ? .3 : 0);
-    return [196 * k, 150 * k, 104 * k];
-  });
-  return tex(c, { repeat: [2, 1.4] });
+  return job('cork', { size }, { repeat: [2, 1.4] });
 }
 
 /** Notebook / paper page with ruled lines and a few handwritten scribbles. */
@@ -158,16 +174,7 @@ export function labelTexture(text, { bg = '#f6efe2', fg = '#3a332f', w = 256, h 
 
 /** Moon disc with soft maria + limb darkening. Alpha outside the disc. */
 export function moonTexture(size = 256) {
-  const c = paint(size, size, (u, v) => {
-    const x = u * 2 - 1, y = v * 2 - 1, r = Math.hypot(x, y);
-    if (r > 1) return [0, 0, 0, 0];
-    const maria = fbm(u * 5 + 3, v * 5, 4), crater = fbm(u * 22, v * 22, 2);
-    const limb = Math.sqrt(1 - r * r) * .25 + .75;
-    let k = (1 - Math.max(0, maria - .48) * 1.1 - Math.max(0, crater - .6) * .4) * limb;
-    const a = Math.min(1, (1 - r) * 60);
-    return [255 * k, 246 * k, 222 * k, 255 * a];
-  });
-  return tex(c);
+  return job('moon', { size });
 }
 
 /** Soft radial glow sprite (white; tint via material colour). */
@@ -181,12 +188,7 @@ export function glowTexture(size = 128, falloff = 2.2) {
 
 /** Vertical flutes as a tangent-space normal map (fluted glass folder). */
 export function fluteNormalTexture(size = 128, flutes = 22) {
-  const c = paint(size, size, (u) => {
-    const s = Math.cos(u * flutes * Math.PI * 2); // slope of a rippled surface
-    const nx = s * .55, nz = Math.sqrt(1 - nx * nx);
-    return [(nx * .5 + .5) * 255, 128, (nz * .5 + .5) * 255];
-  });
-  return tex(c, { srgb: false });
+  return job('flute', { size, flutes }, { srgb: false });
 }
 
 /** Ice surface: roughness (G) with scratches, and a sparse star-glint emissive map. */
@@ -215,15 +217,7 @@ export function iceTextures(size = 512) {
 
 /** Snowy park ground with darker footpaths looping the pond. Centred on the pond. */
 export function parkTexture(size = 512) {
-  const c = paint(size, size, (u, v) => {
-    const x = u - .5, y = v - .5;
-    const n = fbm(u * 18, v * 18, 3);
-    const ring = Math.abs(Math.hypot(x * 1.0, y * 1.15) - .2);
-    const path = Math.max(0, 1 - ring * 80) + Math.max(0, 1 - Math.abs(x + y * .3 - .05) * 120) * (Math.abs(y) > .2 ? 1 : 0);
-    const k = .86 + n * .14 - Math.min(1, path) * .22;
-    return [210 * k, 220 * k, 238 * k];
-  });
-  return tex(c);
+  return job('park', { size });
 }
 
 /** Heart-shaped leaf alpha + colour (ivy). */
@@ -240,12 +234,7 @@ export function leafTexture(size = 64) {
 
 /** Sheer curtain weave (alpha via luminance in the map). */
 export function sheerTexture(size = 128) {
-  const c = paint(size, size, (u, v, x, y) => {
-    const weave = ((x % 4 === 0) || (y % 4 === 0)) ? .92 : 1;
-    const k = (0.9 + fbm(u * 6, v * 30, 2) * .1) * weave;
-    return [255 * k, 246 * k, 236 * k];
-  });
-  return tex(c, { repeat: [4, 4] });
+  return job('sheer', { size }, { repeat: [4, 4] });
 }
 
 // ---------------------------------------------------------------- round 5: the cozy pass (rug, tulle, boucle)
@@ -253,32 +242,11 @@ export function sheerTexture(size = 128) {
  *  (sheepskin). Used as alphaMap on every shell layer; layer k keeps texels whose height ≥ k. No mipmaps (the
  *  strands must stay crisp, or the top shells vanish at a distance). */
 export function rugFibreTexture(size = 256, repeat = [5, 4]) {
-  const c = mk(size), g = c.getContext('2d'), img = g.createImageData(size, size), d = img.data;
-  for (let y = 0; y < size; y += 2) for (let x = 0; x < size; x += 2) {
-    const lock = fbm(x / size * 14, y / size * 14, 3);                  // locks of fibre
-    const curl = .5 + .5 * Math.sin((x + y * .6) * .35 + lock * 9);     // curls inside a lock
-    let hgt = Math.min(1, Math.max(0, .25 + lock * .65 + curl * .22 + (hash(x, y) - .5) * .55));
-    if (hash(y, x) < .12) hgt *= .35;                                    // gaps between strands
-    const v = Math.round(hgt * 255);
-    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const i = ((y + dy) * size + x + dx) * 4; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
-  }
-  g.putImageData(img, 0, 0);
-  const t = tex(c, { srgb: false, repeat, aniso: 1 });
-  t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
-  return t;
+  return job('rugFibre', { size }, { srgb: false, repeat, aniso: 1 }, (t) => { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; });
 }
 /** Rug colour + alpha: a soft sheepskin outline (wobbly ellipse) in the alpha, so the pile rolls off at the edge. */
 export function rugShapeTexture({ base = '#fbe7b5', size = 512 } = {}) {
-  const B = rgb(base);
-  const c = paint(size, size, (u, v) => {
-    const x = (u - .5) * 2, y = (v - .5) * 2, a = Math.atan2(y, x);
-    const edge = .86 + .05 * Math.sin(a * 5 + 1.3) + .035 * Math.sin(a * 11) + (fbm(Math.cos(a) * 3 + 5, Math.sin(a) * 3, 3) - .5) * .12;
-    const r = Math.hypot(x, y) / edge;
-    const alpha = Math.max(0, Math.min(1, (1.0 - r) / .16));             // 1 inside, soft fade over the rim
-    const k = .9 + fbm(u * 12, v * 12, 3) * .14;
-    return [Math.min(255, B[0] * k), Math.min(255, B[1] * k), Math.min(255, B[2] * k), Math.round(255 * alpha)];
-  });
-  const t = tex(c); return t;
+  return job('rugShape', { base, size });
 }
 /** Tulle (round 18e): bobbinet, a fine hexagonal net, as an alpha map. Threads are thin (about a third of the cloth),
  *  the holes are open, the hexes run a touch tall like real bobbinet, and the threads thicken a little where they
@@ -287,62 +255,16 @@ export function rugShapeTexture({ base = '#fbe7b5', size = 512 } = {}) {
  *  from the folds and the drape map (makeTulle), as with real tulle. Exact edge distance: nearest lattice point and
  *  the bisector to each neighbour (a Voronoi of the hex lattice). */
 export function tulleTexture(size = 256, repeat = [30, 32]) {   // 8 × 16 cells a tile, 32 px a cell: cheap to draw, same net
-  const N = 8, M = 16, SY = .95;                                        // N columns × M rows per tile (M even), row pitch
-  const cell = (i, j) => hash(((i % N) + N) % N, ((j % M) + M) % M);
-  const c = paint(size, size, (u, v) => {
-    const x = u * N, y = v * M;
-    const j0 = Math.floor(y);
-    let best = Infinity, bi = 0, bj = 0, bx = 0, by = 0;
-    const pts = [];
-    for (let j = j0 - 1; j <= j0 + 2; j++) {
-      const off = (j & 1) ? .5 : 0, i0 = Math.floor(x - off);
-      for (let i = i0 - 1; i <= i0 + 2; i++) {
-        const px = i + off, py = j, dx = x - px, dy = (y - py) * SY, d = dx * dx + dy * dy;
-        pts.push([px, py, i, j]);
-        if (d < best) { best = d; bi = i; bj = j; bx = px; by = py; }
-      }
-    }
-    let edge = Infinity, second = Infinity;                               // distance to the nearest and next cell wall
-    for (const [px, py] of pts) {
-      if (px === bx && py === by) continue;
-      const nx = px - bx, ny = (py - by) * SY, L = Math.hypot(nx, ny);
-      const mx = (bx + px) / 2, my = (by + py) / 2;
-      const dd = -((x - mx) * nx + (y - my) * SY * ny) / L;               // inside the cell: positive
-      if (dd < edge) { second = edge; edge = dd; } else if (dd < second) second = dd;
-    }
-    const w = .075 * (.8 + .45 * cell(bi, bj));                            // thread half-width, wandering per cell
-    const thread = 1 - Math.min(1, Math.max(0, (edge - w) / .035));       // soft 1-texel edge
-    const knot = 1 - Math.min(1, Math.max(0, (second - w * 1.7) / .05));  // where two walls meet: a little knot
-    const k = Math.min(1, Math.max(thread * (.82 + .18 * (1 - edge / Math.max(w, 1e-3))), knot * .95));
-    const g = Math.round(255 * k);
-    return [g, g, g, 255];
-  });
-  return tex(c, { srgb: false, repeat });
+  return job('tulle', { size }, { srgb: false, repeat });
 }
 /** Tulle drape (round 18e), one per panel across its whole width and drop (not tiled): r = how dense the net looks
  *  there (.5 = as woven): long soft streaks down the length where the cloth hung folded on the bolt, and faint crushed
  *  creases; g = the doubled bits: a narrow hem at the bottom and both sides and a heading tape at the rod, each with a
  *  stitch line just inside. */
 export function tulleDrapeTexture(w = 192, h = 384) {
-  const c = paint(w, h, (u, v) => {
-    const t = 1 - v;                                                      // canvas y runs down: t = 0 at the hem
-    const streak = fbm(u * 46 + fbm(u * 6, t * 2, 2) * 1.5, t * 1.6, 3);   // long, slightly wavering vertical streaks
-    const crease = Math.abs(fbm(u * 18 + 7, t * 9 + fbm(u * 9, t * 4, 2) * 2, 3) - .5) * 2;   // crushed creases
-    const r = .5 + (streak - .5) * .55 + (.18 - crease) * .35;
-    const band = (d, wd) => (d < wd ? 1 : 0) + Math.max(0, 1 - Math.abs(d - wd - .004) / .0025) * .6;   // hem + stitch
-    const g = Math.min(1, Math.max(band(t, .028), band(u, .014), band(1 - u, .014), band(1 - t, .035)));
-    return [Math.round(255 * Math.min(1, Math.max(0, r))), Math.round(255 * g), 0, 255];
-  });
-  const t = tex(c, { srgb: false }); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  return t;
+  return job('tulleDrape', { w, h }, { srgb: false }, (t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; });
 }
 /** Boucle: little loops as a tangent-space normal map (from a lumpy height field). */
 export function boucleNormalTexture(size = 256, repeat = [3, 3]) {
-  const hgt = (x, y) => { const u = x / size, v = y / size; return fbm(u * 38, v * 38, 2) * .7 + Math.abs(Math.sin(u * 140 + fbm(u * 9, v * 9) * 6) * Math.sin(v * 140)) * .4; };
-  const c = paint(size, size, (u, v, x, y) => {
-    const dx = hgt(x + 1, y) - hgt(x - 1, y), dy = hgt(x, y + 1) - hgt(x, y - 1);
-    const n = new THREE.Vector3(-dx * 3, -dy * 3, 1).normalize();
-    return [(n.x * .5 + .5) * 255, (n.y * .5 + .5) * 255, (n.z * .5 + .5) * 255];
-  });
-  return tex(c, { srgb: false, repeat });
+  return job('boucle', { size }, { srgb: false, repeat });
 }

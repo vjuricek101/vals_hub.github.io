@@ -53,12 +53,28 @@ function rawCoursePages() {
   };
 }
 
+/** Build only (round 28): the pond's skater (the ice chunk) is imported the moment the page starts, so ask for it in
+ *  the HTML instead of waiting for the main script to run first. */
+function preloadStartChunks() {
+  return {
+    name: 'preload-start-chunks',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const chunks = Object.values(ctx.bundle || {}).filter((c) => c.type === 'chunk' && c.isDynamicEntry && c.name === 'ice');
+        return chunks.map((c) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: PAGES_BASE + c.fileName }, injectTo: 'head' }));
+      },
+    },
+  };
+}
+
 export default defineConfig(({ command, isPreview }) => ({
   // dev stays at "/" so http://localhost:5173/ just works; builds (and `vite preview`) use the Pages path
   base: command === 'build' || isPreview ? PAGES_BASE : '/',
   // hash routes only: no SPA fallback, so a missing content/ page is a real 404 (the notes desk relies on that)
   appType: 'mpa',
-  plugins: [rawCoursePages()],
+  plugins: [rawCoursePages(), preloadStartChunks()],
   server: { port: 5173, strictPort: false },
   preview: { port: 4173 },
   worker: { format: 'es' },

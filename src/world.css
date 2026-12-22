@@ -181,11 +181,14 @@ a { color: inherit; }
     background: color-mix(in srgb, var(--night-0) 60%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--frost) 14%, transparent); }
   .nav-subs::before { display: none; }
   .nav-subs a { padding: 10px 10px; font-size: 14px; }
-  .panel[data-station="planner"], .panel[data-station="notes"] { left: 0; right: 0; width: auto; top: 42vh; top: 42svh; bottom: 0; }
+  /* round 28: the page starts right under the header (Val: no empty band of room between them): under the sub-page
+     strip on the planner (pill 45 px + 6 px gap + strip 44 px), under the pill on notes */
+  .panel[data-station="planner"], .panel[data-station="notes"] { left: 0; right: 0; width: auto; top: calc(max(8px, env(safe-area-inset-top)) + 103px); bottom: 0; }
+  .panel[data-station="notes"] { top: calc(max(8px, env(safe-area-inset-top)) + 53px); }
   .panel[data-station="planner"] { translate: none; --grow-h: 0px; }
   .panel-size { display: none; }
   .panel[data-station="outside"] { left: 12px; right: 12px; bottom: 12px; width: auto; }
-  [data-station="planner"] .panels::before, [data-station="notes"] .panels::before { background: linear-gradient(180deg, transparent 34%, color-mix(in srgb, var(--night-0) 55%, transparent) 46%, color-mix(in srgb, var(--night-0) 70%, transparent)); }
+  [data-station="planner"] .panels::before, [data-station="notes"] .panels::before { background: linear-gradient(180deg, transparent 4%, color-mix(in srgb, var(--night-0) 55%, transparent) 14%, color-mix(in srgb, var(--night-0) 70%, transparent)); }
   .hub::before { width: 100%; height: 260px; }
   .due { left: 20px; bottom: max(24px, calc(env(safe-area-inset-bottom) + 12px)); padding-left: 14px; }
   .due-cd b { font-size: 48px; }

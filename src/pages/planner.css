@@ -13,8 +13,8 @@
   overflow-y: auto; overflow-x: hidden;
   /* round 22 (audit 1): the height left for a view's content under its header = the panel (top 72, bottom 16, grown by
      its corners) minus this padding and the header row (~86px). Schedule and scratchpad size to it, so they fit. */
-  --pl-top: clamp(14px, 3vw, 40px);
-  --pl-room: calc(100vh - 88px + var(--grow-h, 0px) - var(--pl-top) - 48px - 86px);
+  --pl-top: clamp(12px, 2vw, 24px);   /* round 28: was up to 40px; with the slimmer header the schedule fits 7am–midnight */
+  --pl-room: calc(100vh - 88px + var(--grow-h, 0px) - var(--pl-top) - 48px - 62px);
   padding: var(--pl-top) clamp(16px, 4vw, 56px) 48px;
   color: var(--cream);
   font-family: var(--font-ui);
@@ -88,14 +88,15 @@
 
 .pl-head {
   display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap;
-  padding: 14px 18px; margin-bottom: 14px;
+  padding: 8px 10px 8px 18px; margin-bottom: 10px;   /* round 28: a slimmer bar (Val: shorter, so the whole schedule fits) */
   background: linear-gradient(135deg, color-mix(in srgb, var(--frost) 7%, transparent), transparent 40%), var(--plate);
-  border-radius: 18px; box-shadow: var(--edge-light), var(--shadow-1);
+  border-radius: 16px; box-shadow: var(--edge-light), var(--shadow-1);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
 }
-.pl-title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(30px, 4vw, 44px); line-height: 1; letter-spacing: -.01em; color: var(--starlight); }
+.pl-title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(26px, 2.6vw, 34px); line-height: 1; letter-spacing: -.01em; color: var(--starlight); }
 .pl-h3 { margin: 0; font-family: var(--font-display); font-weight: 500; font-size: 20px; color: var(--starlight); }
 .pl-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+@media (pointer: fine) { .pl-head .pl-full-btn { width: 36px; height: 36px; min-width: 36px; min-height: 36px; } }   /* round 28: the bar's height (touch keeps 44px) */
 .pl-count { font-size: 13px; color: var(--cream-2); font-variant-numeric: tabular-nums; }
 
 .pl-btn {
@@ -658,7 +659,17 @@
 .pl-tray-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }   /* round 23: undo all · plan all */
 .pl-unplan-all { color: var(--cream) !important; }   /* the quiet outline beside the gold plan all, on the dark tray */
 
-.pl-sched-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); gap: 18px; align-items: start; }
+.pl-sched-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); gap: 18px; align-items: stretch; }
+/* round 28: the to-do tray runs the full height of the day beside it (contain: size, so a long list scrolls inside the
+   tray instead of stretching the day), and the day's hours shrink to fit 7am–midnight with no scrolling (mouse and
+   trackpad; touch keeps its taller, scrolling hours). --tg-head is the day's header row, measured in planner.js. */
+.pl-sched-cols > .pl-tray { position: relative; top: auto; contain: size; display: flex; flex-direction: column; min-height: 0; }
+.pl-sched-cols > .pl-tray .pl-tray-list:empty { flex: none; }
+.pl-sched-cols > .pl-tray .pl-tray-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; align-content: start; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--lantern) 35%, transparent) transparent; }
+@media (pointer: fine) {
+  .pl-sched .pl-tg { --hour: max(22px, calc((max(380px, var(--pl-room) - var(--sched-chrome, 96px)) - var(--tg-head, 37px) - 2px) / 17)); }
+  .pl-full .pl-sched .pl-tg { --hour: max(22px, calc((100dvh - 300px - var(--tg-head, 37px) - 2px) / 17)); }
+}
 .pl-sched-cols > .pl-wood { margin-bottom: 0; }
 .pl-day-panel .pl-tg { margin-top: 4px; }
 
@@ -999,6 +1010,8 @@
 @container plsched (max-width: 760px) {
   .pl-sched-cols { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .pl-tray { order: -1; top: 0; z-index: 6; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 14px; }
+  .pl-sched-cols > .pl-tray { contain: none; position: sticky; top: 0; flex-direction: row; }   /* round 28: the strip, not the full-height column */
+  .pl-sched-cols > .pl-tray .pl-tray-list { overflow-y: hidden; }
   .pl-tray-h { flex: none; margin: 0; font-size: 16px; }
   .pl-tray-top { flex: none; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; }
   .pl-plan-all { min-height: 30px; padding: 0 10px; font-size: 13px; }

@@ -2121,6 +2121,10 @@ export default {
         if (!scrolledOnce) scrolledOnce = scrollToNow();
       }) : null;
       if (ro) { ro.observe(el); cleanups.push(() => ro.disconnect()); }
+      // round 28: the day's header height (it grows with deadline chips), so the schedule's CSS can size the hours to fit
+      // 7am–midnight in the space it has (planner.css: .pl-sched .pl-tg --hour)
+      const hro = 'ResizeObserver' in window ? new ResizeObserver(() => { if (el.getClientRects().length) el.style.setProperty('--tg-head', `${head.offsetHeight}px`); }) : null;
+      if (hro) { hro.observe(head); cleanups.push(() => hro.disconnect()); }
       onSwipe(el, (d) => {
         if (drag) return;
         if (fixedDay) { api.setDay(dayOff + d); return; }

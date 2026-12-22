@@ -6,26 +6,17 @@
 //  2. film: a thin lit haze (alphaMap) — condensation catches the lamp + fairy light; letters are wiped clear.
 // The writing is "drawn" left→right once at start (a growing clip), then holds. Reduced motion → final frame.
 import * as THREE from 'three';
-import { fbm, rand } from './textures.js';
+import { rand, painted } from './textures.js';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
 export function createFogGlass({ width, height, text = 'welcome <3', reduced = false }) {
   const W = 1024, H = Math.round(W * height / width);
-  // --- base haze (alpha = fog density), pre-rendered once ---
+  // --- base haze (alpha = fog density), pre-rendered once. round 28: painted in a texture worker (texpaint.js fogBase);
+  // the drops and runs are placed now (same rand() order as before, so everything after keeps its look) and cut in
+  // when the haze lands. The world shows nothing until then (texturesReady). ---
   const base = mk(W, H), bg = base.getContext('2d');
-  const img = bg.createImageData(W, H), d = img.data;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const u = x / W, v = y / H;
-    const edge = Math.max(Math.abs(u - .5) * 2, 0) ** 3 * .35 + Math.max(0, v - .7) ** 1.6 * .9 + Math.max(0, .12 - v) * 1.4;   // round 5: a clearer lower band (the street far below)
-    const n = fbm(u * 7, v * 5, 4);
-    // a breath patch: denser fog where the greeting is written (someone breathed on the glass, then wrote in it)
-    const bx = (u - .5) / .4, by = (v - .4) / .27, br = Math.sqrt(bx * bx + by * by);
-    const breath = Math.max(0, 1 - Math.pow(Math.max(0, br + (fbm(u * 9 + 4, v * 9) - .5) * .35), 2.2)) * .74;
-    const a = Math.min(.95, .07 + edge + breath + (n - .5) * .16);
-    const i = (y * W + x) * 4; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = Math.max(0, a) * 255;
-  }
-  bg.putImageData(img, 0, 0);
+  const haze = painted('fogBase', { W, H });
   // droplets: little clear beads in the fog, denser near the bottom. Round 14: bigger and fewer (the old 1–3 px beads
   // shrank to sub-pixel dark specks on screen); their light lives on the beads layer below, so they read as water.
   const drops = [];
@@ -33,17 +24,23 @@ export function createFogGlass({ width, height, text = 'welcome <3', reduced = f
     const big = rand() < .08;
     const x = rand() * W, y = Math.pow(rand(), .6) * H, r = big ? 5 + rand() * 3.5 : 1.8 + rand() * 3;
     drops.push({ x, y, r });
-    bg.globalCompositeOperation = 'destination-out'; bg.fillStyle = 'rgba(0,0,0,.6)';
-    bg.beginPath(); bg.ellipse(x, y, r, r * 1.08, 0, 0, Math.PI * 2); bg.fill();
   }
   // a couple of old runs (drips that cleared a track)
-  bg.globalCompositeOperation = 'destination-out';
+  const runs = [];
   for (let i = 0; i < 9; i++) {
     const x = rand() * W, y0 = H * (.15 + rand() * .4), y1 = y0 + H * (.2 + rand() * .4);
-    bg.strokeStyle = 'rgba(0,0,0,.55)'; bg.lineWidth = 2 + rand() * 2; bg.beginPath(); bg.moveTo(x, y0);
-    for (let y = y0; y < y1; y += 6) bg.lineTo(x + Math.sin(y * .05) * 2, y); bg.stroke();
+    runs.push({ x, y0, y1, lw: 2 + rand() * 2 });
   }
-  bg.globalCompositeOperation = 'source-over';
+  function finishBase() {
+    bg.drawImage(haze.canvas, 0, 0);
+    bg.globalCompositeOperation = 'destination-out'; bg.fillStyle = 'rgba(0,0,0,.6)';
+    for (const { x, y, r } of drops) { bg.beginPath(); bg.ellipse(x, y, r, r * 1.08, 0, 0, Math.PI * 2); bg.fill(); }
+    for (const { x, y0, y1, lw } of runs) {
+      bg.strokeStyle = 'rgba(0,0,0,.55)'; bg.lineWidth = lw; bg.beginPath(); bg.moveTo(x, y0);
+      for (let y = y0; y < y1; y += 6) bg.lineTo(x + Math.sin(y * .05) * 2, y); bg.stroke();
+    }
+    bg.globalCompositeOperation = 'source-over';
+  }
 
   // --- finger-writing mask (opaque where wiped) ---
   const mask = mk(W, H), mg = mask.getContext('2d');
@@ -127,6 +124,7 @@ export function createFogGlass({ width, height, text = 'welcome <3', reduced = f
 
   let progress = reduced ? 1 : 0, writing = !reduced, delay = .6;
   compose(progress);
+  haze.ready.then(() => { finishBase(); compose(progress); });
   // Redraw once fonts arrive so the hand font is used (non-blocking).
   if (document.fonts?.load) document.fonts.load('700 80px Caveat').then(() => { drawMask(); compose(progress); }).catch(() => {});
 

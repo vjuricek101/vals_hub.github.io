@@ -538,3 +538,35 @@ pages** now uploads each sheet along with its page. Visitors see no formula shee
 button. The sheet's cells only keep bold, sub and superscript tags when they load. The old sheets are still in the git
 history of the public repo.
 
+## Round 28: faster start, a page right under the header on phones, a schedule that fits the day (2026-12-21)
+
+Val: "this site is slow to load. make it faster", then "optimize the website further. take your time. implement key
+techniques." Also: "on mobile, there shouldn't be empty space between the header and what's populated", and "have the
+space bar bring the sizing of the planner tab back to normal. also have the to-do bar be the same height as the today
+bar for schedule. make the "today / schedule / planner" etc bar shorter so the full schedule fits on the screen by
+default. I want to be able to see 7am to midnight".
+
+Load (measured on the production build, desktop): nothing could paint for ~0.7 s while the 3D room was built; first
+paint was ~0.99 s. Of that, ~0.6 s was the room's procedural textures (wood, plaster, rug, bouclé, tulle, moon) and the
+window's fog haze, painted pixel by pixel on the main thread.
+- The per-pixel recipes moved to `src/world/texpaint.js` and are painted by a small pool of module workers
+  (`texworker.js`, up to 6), big ones split into bands across workers. The pictures are identical (checked pixel for
+  pixel against the old code). Textures are returned at once and filled in when their pixels land; the world shows no
+  frame and does no warm-up until `texturesReady()`, the pond's way in waits for it if clicked in the first instant, and
+  the path tracer starts after it. A texture asked twice (bouclé) is painted once.
+- The fog's droplets and runs are still placed at start-up in the same `rand()` order, so the fairy lights and everything
+  after keep their look; they're cut into the haze when it lands.
+- Result: building the room ~0.7 s → ~0.09 s, first paint ~0.99 s → ~0.22 s, room fully ready ~0.33 s.
+- A service worker (`public/sw.js`, live site only, registered after load) keeps the hashed scripts for repeat visits
+  (GitHub Pages only allows 10 minutes of browser caching); the page itself is always fetched fresh, so deploys show
+  at once; it also works offline. `?nosw` removes it. Never touches planner sync or other origins.
+- The pond's skater chunk (`ice`) is preloaded from the HTML (vite.config.js) instead of after the main script runs.
+
+Phones: the planner and notes pages start right under the header (the planner under its sub-page strip) instead of 42%
+down the screen.
+
+Planner: the header bar is slimmer (smaller title, 36px full-screen button on mouse/trackpad, less padding above it). On
+the schedule the to-do tray runs the full height of the day (a long list scrolls inside it), and the hours size
+themselves so 7am–midnight fits with no scrolling (mouse and trackpad; touch keeps its taller, scrolling hours). Space,
+with focus on the page itself, puts a resized planner window back to its normal size (like double-clicking a corner).
+

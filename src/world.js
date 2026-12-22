@@ -40,6 +40,7 @@ import { SCENE } from './pond.js';
 import { pickTier, startPR, createGovernor, flattenGlass } from './world/quality.js';
 import { bakeContactShadow } from './world/contact.js';
 import { createWallWash } from './world/glow.js';
+import { texturesReady } from './world/textures.js';
 
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 // d = desktop / landscape, m = portrait phone (panel sits in the lower ~58%, so the subject is shifted up)
@@ -96,6 +97,10 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   const outside = buildOutside({ reduced });
   const facade = buildFacade();
   scene.add(room.root, outside.group, facade.group);
+  // round 28: the procedural textures paint in workers. Until every one has its pixels nothing is shown (no warm-up,
+  // no visible frame: the pond or the still covers the canvas), so the room never flashes blank surfaces.
+  let texWait = true;
+  const ready = texturesReady().then(() => { texWait = false; renderer.shadowMap.needsUpdate = true; invalidate(); });
 
   // ---------- lights (key = moon upper-left through the window, fill = lamp + candle, rim = fairy lights) ----------
   const moon = new THREE.DirectionalLight(0xa9bcff, 1.25);
@@ -515,7 +520,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
     stepEcho(dt); if (echoT !== -1) writing = true;
     const iceChanged = !covered && outside.updatePond(pond$?.visible, false, hand > .3);
     const live = !reduced || anim || writing;
-    if (warm > 0 && covered) {   // compile every program + upload every texture now, not on the first crossing's frames
+    if (warm > 0 && covered && !texWait) {   // compile every program + upload every texture now, not on the first crossing's frames
       if (warm === 3) { outside.updatePond(true, true); renderer.compile(scene, camera); }
       let hidden = null;
       if (warm === 2) {            // once from the hub pose too, with hidden meshes shown: the room's programs, textures and buffers
@@ -534,7 +539,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
       if (hidden) for (const o of hidden) o.visible = false;
       if (warm === 1) applyCamera(0, time);   // back to the real pose for the last warm frame
     }
-    if (!covered && (live || forced || iceChanged)) {
+    if (!covered && !texWait && (live || forced || iceChanged)) {
       const t0 = performance.now();
       composer.render();
       stats.frames++; stats.ms += performance.now() - t0;
@@ -573,7 +578,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
     if (tracer.texture) { ptBlend.uniforms.tPT.value = tracer.texture; ptBlend.uniforms.uPremul.value = tracer.premultiplied ? 1 : 0; }
   }
   if (rtWanted(reduced)) {
-    import('./world/rt.js').then(({ createRayTracer }) => {
+    ready.then(() => import('./world/rt.js')).then(({ createRayTracer }) => {
       tracer = createRayTracer({ renderer, camera, room: room.root, exclude: [room.fogGlass.group, ...(wash.mesh ? [wash.mesh] : []), ...contact], lights: [moon, fairyA, fairyB] });
       api.rt = tracer;
       store?.on?.('tasks', () => tracer.texturesChanged());
@@ -611,6 +616,8 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
 
   const api = {
     go, rectFor,
+    /** resolves once the textures are painted (round 28); isReady says whether that has happened */
+    ready, get isReady() { return !texWait; },
     tick(fn) { tickers.add(fn); invalidate(); return () => tickers.delete(fn); },
     setIce() { /* round 4: the ice is composited by pond.js */ },
     setPond(p) { pond$ = p; outside.setPond(p); invalidate(); },

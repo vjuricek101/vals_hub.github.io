@@ -131,6 +131,8 @@ export function createLanding({ host, pond, world, store, reducedMotion, getEnte
   /** pond → room. Resolves true when the room is in view, false if superseded. */
   async function enter(station, { mode = getEnter(), origin: o = null } = {}) {
     const my = ++seq; shown = false; stopAnims(); parkFocus(); host.inert = true;
+    // round 28: a click in the first moment, before the room's textures are painted, waits for them (a blink at most)
+    if (world.ready && !world.isReady) { await world.ready; if (my !== seq) return false; }
     const op = curOp();
     if (reducedMotion) {
       world.go(station, { instant: true }); world.setCovered(false);

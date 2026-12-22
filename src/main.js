@@ -24,6 +24,12 @@ addEventListener('vite:preloadError', (e) => {
 const reducedMotion = prefersReducedMotion();
 if (reducedMotion) document.documentElement.classList.add('reduced-motion');
 const params = new URLSearchParams(location.search);
+// round 28: a service worker keeps the hashed scripts for repeat visits (public/sw.js). Live site only, registered once
+// the page has loaded so it never competes with start-up; ?nosw takes it away again.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  if (params.has('nosw')) navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+  else addEventListener('load', () => setTimeout(() => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}), 1500), { once: true });
+}
 const NAV = {
   pond: { label: 'Pond', subs: [] },
   hub: { label: 'Hub', subs: [] },
@@ -270,7 +276,7 @@ function addCorners(el, station) {
     const kb = edges === 'br';
     const c = document.createElement(kb ? 'button' : 'span');
     c.className = 'panel-size'; c.dataset.edges = edges;
-    if (kb) { c.type = 'button'; c.setAttribute('aria-label', 'Resize window: arrow keys make it bigger or smaller. Home makes it the smallest.'); }
+    if (kb) { c.type = 'button'; c.setAttribute('aria-label', 'Resize window: arrow keys make it bigger or smaller. Home, or Space anywhere on the page, makes it the normal size.'); }
     else c.setAttribute('aria-hidden', 'true');
     el.appendChild(c);
     let drag = null;
@@ -498,6 +504,18 @@ window.addEventListener('keydown', (e) => {
   if (parse(location.hash).station !== 'hub' || document.querySelector('dialog[open]')) return;
   e.preventDefault();
   location.hash = to;
+});
+// round 28: on the planner, Space puts a resized window back to its normal size (as double-clicking a corner does), when
+// focus is on the page itself. On a button, link, block or field Space keeps its own job; not while typing, with a
+// modifier, or with a dialog open; an unresized window leaves Space alone (it scrolls).
+const SPACE_SKIP = 'a[href], button, input, textarea, select, summary, label, video, audio, iframe, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="tab"], [role="option"], [role="menuitem"], [role="checkbox"], [role="switch"], [role="slider"], [role="textbox"], [role="gridcell"], [tabindex]:not([tabindex="-1"])';
+window.addEventListener('keydown', (e) => {
+  if (e.key !== ' ' || e.repeat || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (current?.station !== 'planner' || !current.el?.isConnected || document.querySelector('dialog[open]')) return;
+  const t = e.target; if (t?.isContentEditable || t?.closest?.(SPACE_SKIP)) return;
+  const p = cur('planner'); if (!p.w && !p.h && !p.x && !p.y) return;
+  e.preventDefault();
+  smallest(current.el, 'planner');
 });
 // skip link: focus the current view's heading (its href would otherwise be routed as a hash)
 document.querySelector('.skip')?.addEventListener('click', (e) => { e.preventDefault(); if (view === 'pond') landing.heading.focus(); else if (current) focusHeading(current.el); });
