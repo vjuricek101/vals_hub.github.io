@@ -177,7 +177,7 @@ function notesHTML() {
         <p class="nt-deskbar__name"><span class="nt-deskbar__code">${c.code}</span><span class="nt-deskbar__title">${c.title}</span></p>
         <span class="nt-deskbar__tools">
           <a class="nt-deskbtn nt-deskbtn--tab" data-newtab target="_blank" rel="noopener" aria-label="Open the ${c.code} course page in a new tab" aria-keyshortcuts="N" title="new tab (n)" hidden>new tab <span aria-hidden="true">↗</span></a>
-          <button type="button" class="nt-deskbtn" data-cp="expand" aria-label="Expand the ${c.code} course page to full screen" aria-keyshortcuts="Space E" title="expand (space or e)"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> expand</button>
+          <button type="button" class="nt-deskbtn" data-cp="expand" aria-label="Expand the ${c.code} course page to full screen" aria-keyshortcuts="Space E Enter" title="expand (space, e or enter)"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> expand</button>
         </span>
         ${switchHTML(c, doc)}
       </div>
@@ -273,8 +273,12 @@ export default {
     // the course page and expands it; N goes to it and, once it has loaded, opens it (a browser only allows a new tab
     // right on the key press, so the page's address has to be known already).
     const isLetter = (e, k) => e.key?.toLowerCase() === k && !e.repeat && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey;
+    // round 26: Enter is E too, when focus sits on the page itself (on a button, link, folder or field it presses that)
+    const PRESSABLE = 'a[href], button, input, textarea, select, summary, iframe, label, video, audio, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="tab"], [role="option"], [role="menuitem"], [role="checkbox"], [role="switch"], [role="slider"], [role="textbox"], [tabindex]:not([tabindex="-1"])';
+    const isEnter = (e) => e.key === 'Enter' && !e.isComposing && !e.repeat && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
+      && !e.target?.closest?.(PRESSABLE) && !e.target?.isContentEditable;
     function classKey(e) {
-      const ex = isLetter(e, 'e'), nt = isLetter(e, 'n');
+      const ex = isLetter(e, 'e') || isEnter(e), nt = isLetter(e, 'n');
       if ((!ex && !nt) || sub !== 'notes' || !ui.course || !root.getClientRects().length || typing(e.target)) return false;
       const open = stage.querySelector('.nt-cp[open]');
       if (ex) {

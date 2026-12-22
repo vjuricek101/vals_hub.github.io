@@ -505,3 +505,24 @@ calendar, have m go to month and w go to week."
 - **Calendar:** M shows the month, W the week.
 - None of these fire while typing or with Cmd / Ctrl / Alt held, so the browser's own shortcuts stay. The buttons say
   so to screen readers (`aria-keyshortcuts`) and in their tooltips.
+
+## Round 26: two-finger swipes flip every time, both ways; E and Enter expand (2026-12-21)
+
+Val: "the two finger scroll seems to only go from today>tomorrow. it should work to always flip to the next page and the
+opposite direction should work to take me back. this should also be applied to the calendar. like google calendar."
+
+A swipe flips one page, but the old code then waited for the trackpad to go quiet, and a Mac swipe keeps sending
+fading momentum for up to a second. A quick second swipe, or a swipe back, landed inside that and was dropped. Now a
+new swipe is spotted inside the momentum (the direction flips, or the movement speeds up again after fading), so every
+swipe flips: the schedule a day at a time (back as far as today), the calendar a week (week view) or a month (month
+view), each way. One long swipe with a long glide still moves only one page.
+
+Val: "let's have "e" expand on the planner, schedule etc pages too", then "let's also have enter act as expand on both
+the planner and notes pages".
+
+E toggles the planner's full screen on every tab (today, schedule, calendar, scratchpad), as it already did for a class's
+course page; Esc or E again brings it back, and switching tabs stays in full screen. Enter does the same on both pages,
+but only when focus sits on the page itself (its title, the panel, nothing focused): on a button, link, folder, schedule
+block or field Enter keeps its own job, so nothing that already used it changes. On Today and Scratchpad a plain E typed
+from the title no longer jumps into the text (it's the full-screen key now); Shift+E still does. Not while typing, with
+a modifier, or with another dialog open.

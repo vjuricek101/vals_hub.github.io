@@ -40,6 +40,9 @@ const AUTO_GAP = 20;   // auto-scheduling leaves a 20-minute break between the b
 const LIFE_RE = /^life$/i;
 const isLifeHead = (tx) => /^(#+\s*)?life\s*:?$/i.test(String(tx).trim());
 const SUBS = ['scratchpad', 'today', 'schedule', 'calendar'];   // tab order (main.js NAV matches; ← → step through)
+// round 26: things Enter already presses (Enter-to-expand only fires when focus is on none of these)
+const PRESSABLE = 'a[href], button, input, textarea, select, summary, iframe, label, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="tab"], [role="option"], [role="menuitem"], [role="checkbox"], [role="switch"], [role="slider"], [role="textbox"], [role="gridcell"], [tabindex]:not([tabindex="-1"])';
+const pressable = (t) => !!t?.closest?.(PRESSABLE) || !!t?.isContentEditable;
 
 // ---------- tiny helpers ----------
 function h(tag, props = {}, ...kids) {
@@ -143,7 +146,7 @@ export default {
     cleanups.push(mountDataPanel(eyebrow, { store, announce }));   // sync status, sign-in, export / import
 
     // the expand control every view carries (full screen: see the dialog at the bottom)
-    const fullBtn = () => h('button', { class: 'pl-btn pl-icon pl-full-btn', type: 'button', 'aria-label': 'Full screen', title: 'Full screen', onclick: (e) => toggleFull(e.currentTarget) },
+    const fullBtn = () => h('button', { class: 'pl-btn pl-icon pl-full-btn', type: 'button', 'aria-label': 'Full screen', 'aria-keyshortcuts': 'E Enter', title: 'Full screen (e or enter)', onclick: (e) => toggleFull(e.currentTarget) },
       h('span', { class: 'pl-full-ico', 'aria-hidden': 'true' }));
     const viewHead = (title, ...tools) => h('header', { class: 'pl-head' },
       h('h2', { class: 'pl-title', text: title, tabindex: '-1' }), h('div', { class: 'pl-tools' }, ...tools, fullBtn()));
@@ -1382,15 +1385,24 @@ export default {
     // =====================================================================
     // Two-finger sideways swipe on a trackpad (a sideways wheel), like a calendar app: one step per swipe, whatever its
     // momentum. Swiping left (content moving left) is "next". preventDefault keeps the browser's own swipe-back away.
+    // Round 26: a swipe's momentum keeps sending fading events for up to a second, so "wait for quiet" swallowed a quick
+    // second swipe or a swipe back. Now a new swipe is spotted inside that stream: the direction flips, or the events
+    // speed up again after fading.
     function onSwipe(target, step) {
-      let acc = 0, locked = false, idle = 0;
+      let acc = 0, locked = false, idle = 0, dir = 0, peak = 0, last = 0, faded = false;
+      const reset = () => { acc = 0; locked = false; peak = 0; last = 0; faded = false; };
       const onWheel = (e) => {
         if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
         e.preventDefault();
-        clearTimeout(idle); idle = setTimeout(() => { acc = 0; locked = false; }, 220);   // the gesture (and its momentum) has ended
-        if (locked) return;
-        acc += e.deltaX * (e.deltaMode === 1 ? 16 : 1);
-        if (Math.abs(acc) >= 60) { locked = true; step(acc > 0 ? 1 : -1); acc = 0; }
+        clearTimeout(idle); idle = setTimeout(reset, 180);   // the gesture (and its momentum) has ended
+        const dx = e.deltaX * (e.deltaMode === 1 ? 16 : 1), a = Math.abs(dx), sg = Math.sign(dx);
+        if (locked) {
+          const flipped = sg && sg !== dir && a >= 3, again = faded && a >= 8 && a > last * 1.6;
+          if (!flipped && !again) { if (a < peak * .5) faded = true; peak = Math.max(peak, a); last = a; return; }
+          reset();   // a new swipe inside the old one's momentum
+        }
+        last = a; acc += dx;
+        if (Math.abs(acc) >= 50) { locked = true; dir = Math.sign(acc); peak = a; faded = false; step(dir); acc = 0; }
       };
       target.addEventListener('wheel', onWheel, { passive: false });
       cleanups.push(() => { target.removeEventListener('wheel', onWheel); clearTimeout(idle); });
@@ -2807,7 +2819,7 @@ export default {
     root.append(dlg);
     let full = null;   // { btn } while open
     const paintFullTabs = () => fullTabs.forEach((b) => { if (b.dataset.sub === current) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    const paintFullBtns = () => root.querySelectorAll('.pl-full-btn').forEach((b) => { const on = !!full; b.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen'); b.title = on ? 'Exit full screen' : 'Full screen'; b.setAttribute('aria-pressed', String(on)); });
+    const paintFullBtns = () => root.querySelectorAll('.pl-full-btn').forEach((b) => { const on = !!full; b.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen'); b.title = on ? 'Exit full screen (e or enter)' : 'Full screen (e or enter)'; b.setAttribute('aria-pressed', String(on)); });
     function toggleFull(btn) { if (full) closeFull(); else openFull(btn); }
     function openFull(btn) {
       if (full || !current) return;
@@ -2833,6 +2845,17 @@ export default {
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeFull(); });   // Escape
     dlg.addEventListener('close', () => { if (full) closeFull(); });
     listen(document, 'fullscreenchange', () => { if (full && !document.fullscreenElement) closeFull(); });
+    // round 26: E expands the open planner page to full screen (E again, or Esc, brings it back), like E on a class's
+    // course page. Not while typing, with a modifier, or with another dialog open; only while the planner is on screen.
+    // Enter does the same when focus sits on the page itself; on a button, link, block or field it keeps its own job.
+    listen(document, 'keydown', (e) => {
+      const ex = e.key?.toLowerCase() === 'e', en = e.key === 'Enter' && !e.isComposing && !pressable(e.target);
+      if ((!ex && !en) || e.repeat || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !current) return;
+      const t = e.target; if (t?.isContentEditable || t?.closest?.('input, textarea, select')) return;
+      if (!root.getClientRects().length || document.querySelector('dialog[open]:not(.pl-full)')) return;
+      e.preventDefault();
+      toggleFull(views[current]?.sec.querySelector('.pl-full-btn'));
+    });
 
     // round 20: the sync chip sits in the open view's header row (on its own row above, it pushed the desk off the bottom)
     const dataWrap = eyebrow.querySelector('.pl-data-wrap');
@@ -2868,6 +2891,7 @@ export default {
       if (e.defaultPrevented || e.key.length !== 1 || e.key === ' ' || e.ctrlKey || e.metaKey || e.altKey || full) return;
       if (S.nav?.station !== 'planner' || (current !== 'today' && current !== 'scratchpad')) return;
       if (!e.target?.matches?.(TYPE_FROM) || e.target.isContentEditable) return;
+      if (e.key === 'e') return;   // round 26: plain E is full screen (Shift+E still types a capital E into the text)
       views[current]?.type?.();   // focus moves before the key's default action, so the character is typed into the text
     }, true);
     // build the other views while the browser is idle, one per callback, so the first switch is a class flip
