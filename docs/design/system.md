@@ -82,7 +82,7 @@ layout doesn't move, rather than greying it out.
 ## 3. Patterns
 
 - **Keyboard first.** Every effect has a key path. Global keys live in `src/main.js`: Escape → `#hub` unless a
-  handler called `preventDefault()`; arrows move between stations where `ARROW_OK` allows; on the hub, P → planner
+  handler called `preventDefault()`; ← / → move between tabs from anywhere (round 23), except in text, native controls, radio groups and anything whose handler claimed the key with `preventDefault()` (`ARROW_SKIP`); on the hub, P → planner
   and N → notes (also announced with `aria-keyshortcuts`). Page keys stop at editable targets and open dialogs.
 - **Focus.** `:focus-visible` is a 2px `--lantern` ring, offset 3px (world.css top). On light paper use
   `--amber-focus` (planner) or `--nt-accent-ink` (notes). When a component removes the outline it must show a

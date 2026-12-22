@@ -98,7 +98,7 @@ function classesHTML() {
     <header class="nt-head">
       <h2 id="nt-h-classes" class="nt-head__title" tabindex="-1">classes</h2>
     </header>
-    <p id="nt-drag-hint" class="nt-sr">Drag a folder, or focus it and use the arrow keys, to move it. Enter opens it.</p>
+    <p id="nt-drag-hint" class="nt-sr">Drag a folder to move it. Enter opens it.</p>
     <div class="nt-shelf">${store.state.courses.map(folderHTML).join('')}</div>
   </section>`;
 }
@@ -299,7 +299,7 @@ export default {
       });
     }
 
-    /* ---------- drag the glass folders (pointer: 6px threshold; touch: press-and-hold; keys: arrows) */
+    /* ---------- drag the glass folders (pointer: 6px threshold; touch: press-and-hold). Round 23: no arrow keys, they go back to the hub */
     function bindDrag() {
       const shelf = stage.querySelector('.nt-shelf');
       if (!shelf) return;
@@ -390,27 +390,13 @@ export default {
         const cancel = (e) => { if (st && e.pointerId === st.id) { const dragged = st.drag; end(); if (dragged) remember(f); } };
         const touchmove = (e) => { if (st?.drag) e.preventDefault(); };   // holds the page still while a folder is up
         const menu = (e) => { if (st && st.type === 'touch') e.preventDefault(); }; // no long-press menu
-        const key = (e) => {
-          const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-          if (!d || e.altKey || e.metaKey || e.ctrlKey) return;
-          e.preventDefault();
-          const step = e.shiftKey ? 48 : 16;
-          const s = shown.get(f) || { x: 0, y: 0 };
-          const c = clamp(f, s.x + d[0] * step, s.y + d[1] * step);
-          if (c.x === s.x && c.y === s.y) { say('folder is at the edge of the shelf'); return; }
-          apply(f, c.x, c.y);
-          raise(f);
-          remember(f);
-        };
         f.addEventListener('pointerdown', down);
         f.addEventListener('touchmove', touchmove, { passive: false });
         f.addEventListener('contextmenu', menu);
-        f.addEventListener('keydown', key);
         cleanups.push(() => {
           end();
           f.removeEventListener('pointerdown', down);
           f.removeEventListener('touchmove', touchmove); f.removeEventListener('contextmenu', menu);
-          f.removeEventListener('keydown', key);
         });
       });
 
@@ -453,6 +439,14 @@ export default {
         if (e.key === 'Escape' && dlg.open) { e.preventDefault(); close(); return; }
         // Space on the page itself (not a button, link, field or video inside it) expands it, as it does outside the frame
         if (isSpace(e) && !dlg.open && !typing(e.target)) { e.preventDefault(); dlg._expand?.(); }
+        // round 23: ← / → inside the course page step files / go back, as on the rest of the page (main.js decides);
+        // not while typing, on a video or slider, or when the page's own script already used the key
+        else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
+          && !typing(e.target) && !e.target?.closest?.('video, audio, [role="slider"], [role="radiogroup"]')) {
+          const fwd = new KeyboardEvent('keydown', { key: e.key, bubbles: true, cancelable: true });
+          (frameWin?.frameElement || dlg).dispatchEvent(fwd);
+          if (fwd.defaultPrevented) e.preventDefault();
+        }
       };
 
       dlg._expand = () => {
@@ -541,7 +535,7 @@ export default {
       wireCoursePage();
       wireLinks();
       // coming back to the shelf (button or browser Back): land on the folder you just left; by ← on its heading instead,
-      // so the next ← goes on to the hub (on a folder, arrows move the folder)
+      // so the next ← goes on to the hub
       if (!focus && sub === 'classes' && prev && prev !== 'classes') focus = arrowBack ? '#nt-h-classes' : ui.course ? `.nt-folder[data-open-course="${ui.course}"]` : null;
       arrowBack = false;
       if (focus) stage.querySelector(focus)?.focus({ preventScroll: true });

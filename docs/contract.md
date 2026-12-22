@@ -54,6 +54,7 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
   `course`, `due` (label: 'today' | 'tomorrow' | 'Fri' | 'Jan 8' …), `dueAt` (ISO), `priority` (bool), `est` (minutes).
   Round 19: optional `board: 'life'` puts a task on the Today pegboard instead of the cork (pad lines under a `life` heading get it).
   Round 20: optional `prio: 'high'|'med'|'low'|null`. When `prio` is absent, the older `priority: true` reads as high. Rank: high, med, unmarked, low.
+  Round 23: a pad line's trailing ` - high|med|low|none` tag sets `prio` (pad `sig` slot 3 holds the tag; older sigs hold true/false).
   Round 22: archived tasks live in `state.archive[]` (not `state.tasks`) with `archived` (ms timestamp) and `padText`
   (the pad line's text, restored on unarchive). They persist and sync inside the `tasks` slice; load splits them by
   `archived`. `archiveTask(id, padText)` / `unarchiveTask(id, patch?)` move one task across and emit `'tasks'` then `'archive'`.

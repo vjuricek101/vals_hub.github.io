@@ -649,6 +649,8 @@
 .pl-tray-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
 .pl-tray-top .pl-tray-h { margin: 0; }
 .pl-plan-all { flex: none; min-height: 34px; padding: 0 12px; font-size: 13px; }
+.pl-tray-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }   /* round 23: undo all · plan all */
+.pl-unplan-all { color: var(--cream) !important; }   /* the quiet outline beside the gold plan all, on the dark tray */
 
 .pl-sched-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 260px); gap: 18px; align-items: start; }
 .pl-sched-cols > .pl-wood { margin-bottom: 0; }
@@ -988,6 +990,7 @@
   .pl-tray-h { flex: none; margin: 0; font-size: 16px; }
   .pl-tray-top { flex: none; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; }
   .pl-plan-all { min-height: 30px; padding: 0 10px; font-size: 13px; }
+  .pl-tray-acts { flex-wrap: nowrap; justify-content: flex-start; gap: 4px; }
   .pl-sched-date .pl-h3 { font-size: 17px; }   /* round 18: ‹ › tomorrow · Dec 22 today fits a phone row */
   .pl-tray-list { flex: 1; min-width: 0; display: flex; gap: 6px; padding: 2px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
   .pl-tray-list::-webkit-scrollbar { display: none; }
@@ -1210,6 +1213,10 @@
 .pl-prio-opt:hover, .pl-prio-opt:focus-visible { opacity: 1; transform: translateY(-1px); }
 .pl-prio-opt[aria-checked="true"] { opacity: 1; box-shadow: 0 0 0 2px var(--tag-paper), 0 0 0 4px var(--p); }
 .pl-prio-opt::before { content: ""; position: absolute; inset: -6px -3px; }
+/* round 23: the neutral pill (no priority), outlined like the P button it opens from */
+.pl-prio-opt[data-prio="none"] { --p: color-mix(in srgb, var(--umber) 45%, transparent); background: transparent; color: var(--umber) !important; box-shadow: inset 0 0 0 1.5px var(--p); }
+.pl-prio-opt[data-prio="none"][aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--p), 0 0 0 2px var(--tag-paper), 0 0 0 4px var(--p); }
+.pl-prio-opt[data-prio="none"] .pl-prio-dot { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
 .pl-note.is-picking, .pl-tag.is-picking { z-index: 45; }
 
 /* tray chips show it too (not a button there) */

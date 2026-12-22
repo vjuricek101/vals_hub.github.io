@@ -28,6 +28,11 @@ const catOf = (text) => CATS.find((c) => c.re.test(text || '')) || null;
 const PRIOS = ['high', 'med', 'low'];
 const PRIO_WORD = { high: 'HIGH', med: 'MED', low: 'LOW' };
 const PRIO_SAY = { high: 'high priority', med: 'medium priority', low: 'low priority' };
+// a cork note's rows for each priority: high → top row, med → second, low → the lower two
+const PRIO_ROWS = { high: [0], med: [1], low: [2, 3] };
+// round 23: a pad line can end in its priority: "pset 3 fri - high" (also med / medium / mid, low / lo, none / neutral)
+const PRIO_TAG_RE = /(?:^|\s)[-–—]\s*(high|hi|medium|med|mid|low|lo|none|neutral|no priority)(?:\s+prio(?:rity)?)?\s*$/i;
+const PRIO_TAG = { high: 'high', hi: 'high', medium: 'med', med: 'med', mid: 'med', low: 'low', lo: 'low', none: 'none', neutral: 'none', 'no priority': 'none' };
 const prioOf = (t) => (t?.prio !== undefined ? t.prio || null : t?.priority ? 'high' : null);
 const prioRank = (t) => ({ high: 0, med: 1, low: 3 }[prioOf(t)] ?? 2);
 const AUTO_GAP = 20;   // auto-scheduling leaves a 20-minute break between the blocks it places
@@ -210,7 +215,7 @@ export default {
         const undoBtn = h('button', { class: 'pl-pad-undo', type: 'button', text: 'undo', hidden: true, onclick: undoSync });
         const status = h('p', { class: 'pl-pad-status', hidden: true }, statusEl, undoBtn);
         const el = h('section', { class: 'pl-pad', 'aria-label': 'Notes' },
-          h('p', { class: 'pl-sr', id: 'pl-pad-help', text: 'First line is the title. Other lines become sticky notes when you pause. Dash or star and a space starts a bullet, square brackets start a checkbox, Command or Control Shift L turns a line into a checklist item or back, Command or Control Enter ticks it. Tab indents. A line starting with # or ending with a colon is a heading. Escape leaves the notes.' }),
+          h('p', { class: 'pl-sr', id: 'pl-pad-help', text: 'First line is the title. Other lines become sticky notes when you pause. Dash or star and a space starts a bullet, square brackets start a checkbox, Command or Control Shift L turns a line into a checklist item or back, Command or Control Enter ticks it. Tab indents. A line starting with # or ending with a colon is a heading. End a line with dash high, dash medium, dash low or dash none to set its priority. Escape leaves the notes.' }),
           page, status);
 
         const lineText = (d) => d.textContent.replace(/\u00a0/g, ' ');
@@ -435,8 +440,10 @@ export default {
         function parseLine(raw, board = null) {
           const orig = raw.replace(/\u00a0/g, ' ').trim();
           if (!orig || /^#/.test(orig) || /:$/.test(orig) || LIFE_RE.test(orig)) return null;
-          let t = orig, priority = false, due = null;
-          if (/(^|\s)!+(?=\s|$)|^!+|!+$/.test(t)) { priority = true; t = t.replace(/(^|\s)!+(?=\s|$)/g, ' ').replace(/^!+|!+$/g, '').trim(); }
+          let t = orig, tag = null, due = null;
+          const takeTag = () => { const m = t.match(PRIO_TAG_RE); if (m && m.index > 0) { tag = PRIO_TAG[m[1].toLowerCase().replace(/\s+/g, ' ')]; t = t.slice(0, m.index).trim(); } };
+          takeTag();   // "… - high" at the end of the line
+          if (/(^|\s)!+(?=\s|$)|^!+|!+$/.test(t)) { tag = tag || 'high'; t = t.replace(/(^|\s)!+(?=\s|$)/g, ' ').replace(/^!+|!+$/g, '').trim(); }
           for (const m of t.matchAll(DUE_RE)) {
             const word = m[2].toLowerCase(), end = m.index + m[0].length === t.length;
             if (!(m[1] || LONG.has(word) || word.includes('/') || end)) continue;
@@ -444,15 +451,18 @@ export default {
             if (end) { const cut = t.slice(0, m.index).replace(/[\s,–—-]+$/, '').trim(); if (cut) t = cut; }
             break;
           }
+          if (!tag) takeTag();   // "… - high fri": the tag before a due day
           t = t.replace(/\s+/g, ' ').trim();
           if (!t || t.length > 120) return null;
           const cid = COURSE_RES.find(([, re]) => re.test(orig))?.[0] || null;
           const cat = catOf(orig);   // category beats class colour; a class colour beats the mixed default
-          return { text: t, course: cid, cat: cat?.id || null, color: cat ? cat.color : cid ? TINT[course(cid)?.tint] || 'butter' : 'butter', priority, due: due?.label || null, dueAt: due?.at || null, board };
+          return { text: t, course: cid, cat: cat?.id || null, color: cat ? cat.color : cid ? TINT[course(cid)?.tint] || 'butter' : 'butter', priority: tag === 'high', tag, due: due?.label || null, dueAt: due?.at || null, board };
         }
-        const sigOf = (p) => JSON.stringify([p.text, p.color, p.due, p.priority, p.course, p.cat, p.board]);
-        const fields = (p) => ({ text: p.text, color: p.color, course: p.course, due: p.due, dueAt: p.dueAt, priority: p.priority, prio: p.priority ? 'high' : undefined, board: p.board || undefined });
-        // only what the line's tokens changed since the last sync: [text, color, due, priority, course, cat, board]
+        // slot 3 is the line's priority tag ('high'|'med'|'low'|'none'|null; "!" is 'high'). Older sigs hold true/false there.
+        const sigOf = (p) => JSON.stringify([p.text, p.color, p.due, p.tag, p.course, p.cat, p.board]);
+        const tagPrio = (tag) => (tag && tag !== 'none' ? tag : null);
+        const fields = (p) => ({ text: p.text, color: p.color, course: p.course, due: p.due, dueAt: p.dueAt, priority: p.tag === 'high', prio: tagPrio(p.tag) || undefined, board: p.board || undefined });
+        // only what the line's tokens changed since the last sync: [text, color, due, tag, course, cat, board]
         function diffPatch(oldSig, p) {
           let o; try { o = JSON.parse(oldSig); } catch { return fields(p); }
           const patch = {};
@@ -462,7 +472,8 @@ export default {
           const oc = o.length > 5 ? o[5] : undefined;
           if (p.cat !== (oc ?? null) && (p.cat || oc)) patch.color = p.cat || p.course ? p.color : nextColor([], null, p.board || null);
           if (p.due !== o[2]) { patch.due = p.due; patch.dueAt = p.dueAt; }
-          if (p.priority !== o[3]) { patch.priority = p.priority; patch.prio = p.priority ? 'high' : null; }   // a "!" typed / removed
+          const oTag = o[3] === true ? 'high' : o[3] || null;
+          if (p.tag !== oTag) { patch.prio = tagPrio(p.tag); patch.priority = patch.prio === 'high'; }   // a "!" or "- high" typed, changed or removed
           if ((p.board || null) !== (o[6] ?? null)) patch.board = p.board || undefined;   // moved under / out of the life heading
           return patch;
         }
@@ -515,13 +526,17 @@ export default {
             if (m.off != null) { if (m.off === lineText(d)) return; m.off = null; }
             const sig = sigOf(p);
             if (!t) {
-              const spot = freeSpot(spots, p.priority ? [0] : undefined); spots.push(spot);   // a "!" note starts in the top row
+              const spot = freeSpot(spots, PRIO_ROWS[tagPrio(p.tag)]); spots.push(spot);   // a "- high" / "!" note starts in its priority's row
               // no category or class colour: picked once the whole batch (and what it removes) is known, below
               add.push({ ...fields(p), color: p.cat || p.course ? p.color : null, ...spot, line: lid, done: kind === 'check' && done }); m.sig = sig; m.tt = p.text; return;
             }
             if (m.sig === undefined) { m.sig = sig; m.tt = t.text; return; }   // a sample/linked note: adopt as is
             if (sig !== m.sig) {
               const patch = diffPatch(m.sig, p);
+              if (patch.prio && !isLife({ ...t, ...patch })) {   // a new priority tag: into that priority's row, as the pills do
+                const rows = PRIO_ROWS[patch.prio], row = clamp(Math.round((t.y - .06) / .29), 0, 3);
+                if (!rows.includes(row)) Object.assign(patch, freeSpot(spots, rows, t.id));
+              }
               if (Object.keys(patch).length) {
                 const before = {}; for (const k of Object.keys(patch)) before[k] = t[k];
                 update.push({ id: t.id, patch }); rec.updated.push({ id: t.id, before });
@@ -739,8 +754,9 @@ export default {
         if (prioOpen?.wrap === wrap) { closePrio(true); return; }
         closePrio(false);
         const cur = prioOf(taskOf(id));
-        const opts = PRIOS.map((p) => h('button', { class: 'pl-prio-opt', type: 'button', role: 'radio', 'data-prio': p, 'aria-checked': String(p === cur), 'aria-label': PRIO_SAY[p], tabindex: p === (cur || 'high') ? '0' : '-1' },
-          h('span', { class: 'pl-prio-dot', 'aria-hidden': 'true' }), PRIO_WORD[p]));
+        // round 23: a fourth, neutral pill (no priority) after the three levels
+        const opts = [...PRIOS, 'none'].map((p) => h('button', { class: 'pl-prio-opt', type: 'button', role: 'radio', 'data-prio': p, 'aria-checked': String(p === (cur || 'none')), 'aria-label': PRIO_SAY[p] || 'no priority', tabindex: p === (cur || 'none') ? '0' : '-1' },
+          h('span', { class: 'pl-prio-dot', 'aria-hidden': 'true' }), PRIO_WORD[p] || 'NONE'));
         const arch = h('button', { class: 'pl-prio-arch', type: 'button', tabindex: '-1', 'aria-label': 'Archive', title: 'archive' });
         arch.innerHTML = DRAWER_ICO;
         const pop = h('div', { class: 'pl-prio-pop' }, h('div', { class: 'pl-prio-group', role: 'radiogroup', 'aria-label': 'Priority' }, ...opts),
@@ -766,7 +782,7 @@ export default {
         }
         for (const o of opts) {
           o.addEventListener('pointerdown', (e) => e.stopPropagation());
-          o.addEventListener('click', (e) => { e.stopPropagation(); const p = o.dataset.prio; setPrio(id, p === prioOf(taskOf(id)) ? null : p); closePrio(true); });
+          o.addEventListener('click', (e) => { e.stopPropagation(); const p = o.dataset.prio; setPrio(id, p === 'none' || p === prioOf(taskOf(id)) ? null : p); closePrio(true); });
         }
         pop.addEventListener('keydown', (e) => {
           e.stopPropagation();
@@ -780,8 +796,7 @@ export default {
         pop.addEventListener('focusout', () => setTimeout(() => { if (prioOpen?.pop === pop && !wrap.contains(document.activeElement) && !pop.contains(document.activeElement)) closePrio(false); }, 0));
         (opts.find((o) => o.tabIndex === 0) || opts[0]).focus({ preventScroll: true });
       }
-      // a cork note moves into its priority's row when it isn't there yet: high → top row, med → second, low → the lower two
-      const PRIO_ROWS = { high: [0], med: [1], low: [2, 3] };
+      // a cork note moves into its priority's row when it isn't there yet (PRIO_ROWS)
       function setPrio(id, p) {
         const t = taskOf(id); if (!t) return;
         const patch = { prio: p, priority: p === 'high' };
@@ -1613,6 +1628,7 @@ export default {
           const n = u.ids.length + (u.moved?.length || 0); announce(`${n} to-do${n === 1 ? '' : 's'} back where they were`);
         }
         else if (u.type === 'del') { store.actions.addBlock({ ...u.block }); ensureVisible(dayOf(u.block)); announce(`${blockLabel(u.block)} restored`); }
+        else if (u.type === 'unplan') { u.blocks.forEach((b) => store.actions.addBlock({ ...b })); const n = u.blocks.length; announce(`${n} to-do${n === 1 ? '' : 's'} back on the day`); }
         setStatus('undone', null);
       }
       function commit(id, from, to, how, viewDay = to.day) {
@@ -2128,6 +2144,17 @@ export default {
           const first = elFor(all[0]); if (first) keepInView(first);
           return n;
         },
+        // round 23: "undo all", the inverse of plan all: every planned to-do on the shown day goes back to the tray.
+        // Blocked time, events, checked-off to-dos and weekly repeats stay; one undo puts them all back.
+        planned: () => blocksOn(fixedDay ? shownDay() : todayKey()).filter((b) => b.kind === 'task' && b.repeat !== 'weekly' && dayOf(b) === (fixedDay ? shownDay() : todayKey()) && !blockDone(b)),
+        unplanAll() {
+          const gone = api.planned().map((b) => store.actions.removeBlock(b.id)).filter(Boolean);
+          if (!gone.length) return 0;
+          const n = gone.length, msg = `took ${n} to-do${n === 1 ? '' : 's'} off the day`;
+          setStatus(msg, { type: 'unplan', blocks: gone.map((b) => ({ ...b })) });
+          announce(`${msg}. Undo puts them back.`);
+          return n;
+        },
         day: shownDay,
         dayOffset: () => dayOff,
         setDay(off) {   // schedule only: 0 = today, 1 = tomorrow…
@@ -2327,8 +2354,11 @@ export default {
       const planAll = h('button', { class: 'pl-btn pl-btn-gold pl-plan-all', type: 'button', text: 'plan all',
         title: 'Put every to-do on the day: due soonest and ! first',
         onclick: () => { const n = day.placeAll(recommendedOrder(trayItems())); if (n) day.el.querySelector('.pl-tg-undo')?.focus({ preventScroll: true }); } });
+      const unplanAll = h('button', { class: 'pl-btn pl-plan-all pl-unplan-all', type: 'button', text: 'undo all',
+        title: 'Take every planned to-do off this day',
+        onclick: () => { const n = day.unplanAll(); if (n) day.el.querySelector('.pl-tg-undo')?.focus({ preventScroll: true }); } });
       const tray = h('aside', { class: 'pl-tray', 'aria-labelledby': 'pl-tray-h' },
-        h('div', { class: 'pl-tray-top' }, h('h3', { class: 'pl-tray-h', id: 'pl-tray-h', text: 'to do' }), planAll),
+        h('div', { class: 'pl-tray-top' }, h('h3', { class: 'pl-tray-h', id: 'pl-tray-h', text: 'to do' }), h('div', { class: 'pl-tray-acts' }, unplanAll, planAll)),
         h('p', { class: 'pl-sr', id: 'pl-tray-help', text: 'Enter puts it in the next free slot. Drag it onto the day to choose a time. Drag a scheduled to-do back here to unschedule it.' }),
         trayList, trayEmpty);
       const day = timeGrid({ fixedDay: true, theme: 'wood', label: 'Day', dropZone: () => tray, onDay: () => { renderStatus(); renderTray(); } });
@@ -2384,6 +2414,9 @@ export default {
         trayEmpty.hidden = items.length > 0;
         const nPlan = items.length + day.leftovers().length;   // round 18b: missed to-dos from earlier today count too
         planAll.hidden = nPlan === 0;
+        const nOn = day.planned().length, onDay = day.dayOffset() ? dateLabel().split(' · ')[0] : 'today';
+        unplanAll.hidden = nOn === 0;
+        unplanAll.setAttribute('aria-label', `Undo all: take ${nOn} planned to-do${nOn === 1 ? '' : 's'} off ${onDay}`);
         planAll.setAttribute('aria-label', `Plan all ${nPlan} to-do${nPlan === 1 ? '' : 's'} on ${day.dayOffset() ? dateLabel().split(' · ')[0] : 'today'}, due soonest and priority first`);
       }
       renderStatus(); renderTray();

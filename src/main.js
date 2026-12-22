@@ -462,15 +462,15 @@ window.addEventListener('keydown', (e) => {
   if (st !== 'hub' && st !== 'pond') location.hash = '#hub';   // on the pond, Esc does nothing
 });
 // ← / → move through tabs; ← on the first tab goes up a level (a class folder's files → the shelf → the hub; the
-// planner's first tab → the hub). → stops at the last tab. Only when focus isn't in something that uses arrows itself
-// (text, the calendar grid, blocks, lists, folders): i.e. on the page, a view's title, the nav or a tab button.
-// Click a view's title (or press Esc in text) to get back here.
-const ARROW_OK = 'body, html, h1[data-heading], .pl-title, .panel, .panel-body, #nav a, .pl-full-tab, .pl-full-x, .pl-full-btn, .nt-head__title, #nt-h-notes, .nt-switch__btn, .nt-deskbtn, .nt-shelfback, .nt-sheet__title';
+// planner's first tab → the hub). → stops at the last tab. Round 23: from anywhere on the page, wherever focus is,
+// except in text and in things that use ← / → themselves. Those handlers claim the key (preventDefault: notes, tags,
+// blocks, the priority pills, drawer cards, the panel corner); native controls and radio groups are skipped here.
+const ARROW_SKIP = 'input, textarea, select, video, audio, [role="textbox"], [role="radiogroup"] *, [role="slider"]';
 let arrowStep = null;   // 'nav' | 'page': where focus goes after an arrow-key switch (read by route())
 window.addEventListener('keydown', (e) => {
   if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const t = e.target;
-  if (!t?.matches?.(ARROW_OK) || t.isContentEditable) return;
+  if (t?.isContentEditable || t?.matches?.(ARROW_SKIP)) return;
   const dir = e.key === 'ArrowRight' ? 1 : -1;
   const { station, sub } = parse(location.hash), n = NAV[station];
   // the page's own tabs first (a class folder's files, the planner's full-screen tabs); it may claim keys inside its dialog

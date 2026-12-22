@@ -452,3 +452,32 @@ drawers underneath the desk and then I am able to unarchive them and it adds the
   the end of the life list.
 - **Not added:** deleting from a drawer (the jar already does that) and naming drawers by course.
 - Today's cork now sizes itself from `--pl-room` less the drawer row, so the desk and drawers fit at 1280×800 and 1024×768.
+
+## Round 23: arrows switch tabs from anywhere (2026-12-21)
+
+Val: "the arrows should move me from planner to today and along that bar even if im not tabbed onto that directly."
+← / → used to work only with focus on the page, a title, the nav or a tab button. Now they work wherever focus is,
+since nothing else on those pages uses them. They still stay out of the way in text (the pad, the scratchpad, inputs),
+in the priority pills and colour swatches, and wherever ← / → already does something: moving a sticky note or a
+block, stepping between pegboard tags or drawer cards, the calendar cursor, the window corner.
+
+Val: "i also don't want to have the arrows move the folders around. it should be used for backtabbing to the hub only."
+Folders on the notes shelf no longer move with the arrow keys (dragging still moves them; where a folder sits is
+decoration, so it has no key path). On the shelf ← goes to the hub from anywhere. Inside an open class, ← / → still
+step through its files, and ← from the first file goes back to the shelf, then the hub. This works inside the course page
+too (the frame passes ← / → up unless its own text, video or script uses them).
+
+Val: "can we also have that if the line ends in ' - high' or another priority tag that it uses this for flagging
+priority. I also want to be able to have a neutral / no priority."
+
+- **Line tags:** a pad line ending in ` - high`, ` - med` (`medium`, `mid`), ` - low` (`lo`) or ` - none` (`neutral`)
+  sets that priority, like `!` sets high. The tag leaves the note's text; it may also sit just before a due day
+  (`lab - high fri`). A hyphen inside a word (`follow-up`) isn't a tag. The note lands in its priority's row. Only typing,
+  changing or removing the tag changes the priority, so a priority picked with the pills sticks until then.
+- **No priority:** the pills gain a fourth, outlined `NONE` pill after HIGH, MED and LOW (0 still clears it too).
+
+Val: "also add an undo all which is the inverse of plan all and removes all planned tasks on the current page."
+
+- **Undo all** sits beside plan all in the schedule's to-do tray (a quiet outline next to the gold button). It takes
+  every planned to-do on the day being viewed back off the grid into the tray. Blocked time, events, checked-off
+  to-dos and weekly repeats stay. The status bar's undo puts them all back.
