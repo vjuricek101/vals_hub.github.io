@@ -86,6 +86,9 @@ layout doesn't move, rather than greying it out.
   and N → notes (also announced with `aria-keyshortcuts`); in a class folder E expands the course page and N opens it in a
   new tab; on the calendar M → month, W → week (round 25); E expands any planner page to full screen, and Enter expands
   on the planner and in a class folder when focus is on the page itself, not a control (round 26). Page keys stop at editable targets and open dialogs.
+- **Trackpad swipes.** A two-finger sideways swipe on the schedule (a day) and the calendar (a week or a month) flips
+  exactly one page, like Google Calendar (round 29, `onSwipe` in planner.js). The rest of that gesture's momentum is
+  ignored; a push the other way, or a fresh push once the momentum has faded, counts as a new swipe.
 - **Focus.** `:focus-visible` is a 2px `--lantern` ring, offset 3px (world.css top). On light paper use
   `--amber-focus` (planner) or `--nt-accent-ink` (notes). When a component removes the outline it must show a
   box-shadow ring instead. Moving between views hands focus to the new view's title.

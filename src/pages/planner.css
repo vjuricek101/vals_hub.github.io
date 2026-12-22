@@ -472,7 +472,10 @@
 @keyframes pl-turn-next { from { transform: translateX(18px); opacity: .35; } }
 @keyframes pl-turn-prev { from { transform: translateX(-18px); opacity: .35; } }
 .pl-tg-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.pl-tg-range { margin: 0 4px; flex: 1; font-family: var(--font-display); font-weight: 500; font-size: clamp(21px, 2.3vw, 27px); letter-spacing: -.01em; }
+.pl-tg-range { margin: 0 4px; flex: 1; min-width: 0; font-family: var(--font-display); font-weight: 500; font-size: clamp(21px, 2.3vw, 27px); letter-spacing: -.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* round 29: on a phone "Mon, Dec 21" wrapped onto two lines beside the arrows and the (kept) today button */
+@media (max-width: 420px) { .pl-tg-range { font-size: 18px; margin: 0 2px; } }
 .pl-tg-top .pl-btn-ghost { flex: none; }
 
 .pl-tg-pills { display: none; }
@@ -734,6 +737,12 @@
   .pl-btn-ink::before { top: -4px; bottom: -4px; }
   .pl-seg-btn::before { top: -3px; bottom: -3px; }
   .pl-plan-all::before { top: -7px; bottom: -7px; }
+  /* round 29 audit: the sync chip (32 px), + note (36 px) and the scratchpad's new-note button (38 px) too */
+  .pl-sync-chip, .pl-btn-gold, .sp-ib { position: relative; }
+  .pl-sync-chip::before, .pl-btn-gold::before, .sp-ib::before { content: ""; position: absolute; left: 0; right: 0; }
+  .pl-sync-chip::before { top: -6px; bottom: -6px; }
+  .pl-btn-gold:not(.pl-plan-all)::before { top: -4px; bottom: -4px; }
+  .sp-ib::before { inset: -3px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

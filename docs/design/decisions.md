@@ -570,3 +570,35 @@ the schedule the to-do tray runs the full height of the day (a long list scrolls
 themselves so 7am–midnight fits with no scrolling (mouse and trackpad; touch keeps its taller, scrolling hours). Space,
 with focus on the page itself, puts a resized planner window back to its normal size (like double-clicking a corner).
 
+
+## Round 29: one swipe, one page; final audit (2026-12-21)
+
+Val: "the two finger scroll is wayyyy too far for schedule and calendar. i want it to match google calendar where one
+finger swipe = one switch to the next page", and "perform one final audit and optimize where possible".
+
+Swipes: round 26 looked for a new swipe inside the old one's momentum, but momentum's events jitter, so one swipe often
+read as two or three. Now a swipe flips one page and the rest of that gesture is ignored until it goes quiet. Two things
+still count as a new swipe because momentum can't fake them: 40px pushed the other way, or, once the momentum has clearly
+slowed, the (smoothed) speed climbing back to well over its low point. Checked with simulated trackpad gestures (four
+styles, including jittery and long-momentum ones): every single swipe flipped exactly one day, week or month; a swipe back
+mid-momentum flips back; five quick swipes 0.7s apart flip five. Not yet tried on a real trackpad.
+
+Audit (desktop 1440, 1024 and phone 375; mouse, keyboard, an automated sweep for small text, unnamed controls, small
+targets and sideways scroll):
+- **Fixed:** the schedule's to-do tray showed a colour dot with no name when one colour held to-dos of different kinds
+  (a study note and an EE 102A one are both lavender); it now names them ("study, EE 102A"), or "other".
+- **Fixed:** on a phone the calendar's week title ("Mon, Dec 21") wrapped onto two lines; it's one line now.
+- **Fixed:** touch hit areas reach 44px for the sync chip, + note, the scratchpad's new-note button and the planner /
+  notes links (invisible pads, nothing looks different).
+- **Clean:** no text under 13px outside the dense calendar grid, every control has a name, no sideways scroll.
+
+Speed (production build, headless Chrome):
+- The room's still picture (deep links, reduced motion, no WebGL) is WebP: 245 → 90 kB, portrait 127 → 47 kB, the JPEG
+  kept for older browsers. The pictures look the same.
+- Shaders: they're handed to the GPU while the textures paint and compiled in parallel (`precompile` in world.js), and
+  every warm-up compile now targets the frames' render target. Before, the warm-up built a second set of programs made
+  for the screen (tone-mapped) that were never used, and the courtyard rebuild compiled without the scene's lights.
+  The first room frame's stall went ~0.3 s → ~0.1 s, and the pond's start-up stutter ~0.4 s → ~0.06 s.
+- Left alone: the 3D bundle (760 kB, three.js plus the room, all needed for the first frame) and the phone's first pond
+  paint (~1.4 s with a 4× slower CPU, mostly building the room before the pond draws). Drawing the pond first would mean
+  restructuring main.js's start-up; worth it only if phones feel slow.

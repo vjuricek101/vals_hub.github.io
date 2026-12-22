@@ -28,7 +28,7 @@ self.addEventListener('fetch', (e) => {
   if (isFont(url)) { e.respondWith(fontFirst(req, e)); return; }
   if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
   if (url.pathname.startsWith(`${scope.pathname}assets/`) && !url.pathname.endsWith('.map')) { e.respondWith(cacheFirst(req)); return; }
-  if (req.mode === 'navigate' || /\.(html|jpg|png|svg)$/.test(url.pathname) || url.pathname === scope.pathname) e.respondWith(networkFirst(req));
+  if (req.mode === 'navigate' || /\.(html|jpg|png|svg|webp)$/.test(url.pathname) || url.pathname === scope.pathname) e.respondWith(networkFirst(req));
 });
 
 async function cacheFirst(req) {

@@ -14,8 +14,11 @@ a { color: inherit; }
 .world-canvas { display: block; width: 100%; height: 100%; transition: opacity var(--dur-fast) var(--ease); }
 .world.is-veiled .world-canvas { opacity: 0; }
 /* the room's still picture: while the 3D loads (deep links), after a graphics crash, and without WebGL (.world-still) */
-.room-poster .world, .world.is-lost, .world-still { background: var(--night-0) url(/room-still.jpg) center / cover no-repeat; }
-@media (max-aspect-ratio: 849/1000) { .room-poster .world, .world.is-lost, .world-still { background-image: url(/room-still-portrait.jpg); } }   /* = world.js portrait (w/h < .85) */
+/* round 29: WebP first (90 kB instead of 245 kB, 47 instead of 127), the JPEG for browsers without image-set types */
+.room-poster .world, .world.is-lost, .world-still { background: var(--night-0) url(/room-still.jpg) center / cover no-repeat;
+  background-image: image-set(url(/room-still.webp) type("image/webp"), url(/room-still.jpg) type("image/jpeg")); }
+@media (max-aspect-ratio: 849/1000) { .room-poster .world, .world.is-lost, .world-still { background-image: url(/room-still-portrait.jpg);
+  background-image: image-set(url(/room-still-portrait.webp) type("image/webp"), url(/room-still-portrait.jpg) type("image/jpeg")); } }   /* = world.js portrait (w/h < .85) */
 .room-poster .world-canvas, .world.is-lost .world-canvas { opacity: 0; }
 .world.is-lost .world-canvas { visibility: hidden; }   /* the landing's canvas animations set opacity: they mustn't show a blank canvas */
 .world.is-revealing .world-canvas { opacity: 1; visibility: visible; }   /* first live frame fades in over the still */
@@ -199,6 +202,8 @@ a { color: inherit; }
 /* touch: pad mode chips to ≥ 44px hit areas with an invisible ::before (visual size unchanged); nav links get taller hit areas too */
 @media (max-aspect-ratio: 17/20), (pointer: coarse) {
   .nav-top a::before { content: ""; position: absolute; inset: -7px 0; }   /* sub-page links: 30 px + 14 = 44 px */
+  .nav-main { position: relative; }   /* round 29 audit: planner / notes are 37 px tall */
+  .nav-main::before { content: ""; position: absolute; inset: -4px 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

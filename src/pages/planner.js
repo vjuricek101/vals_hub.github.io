@@ -1385,24 +1385,29 @@ export default {
     // =====================================================================
     // Two-finger sideways swipe on a trackpad (a sideways wheel), like a calendar app: one step per swipe, whatever its
     // momentum. Swiping left (content moving left) is "next". preventDefault keeps the browser's own swipe-back away.
-    // Round 26: a swipe's momentum keeps sending fading events for up to a second, so "wait for quiet" swallowed a quick
-    // second swipe or a swipe back. Now a new swipe is spotted inside that stream: the direction flips, or the events
-    // speed up again after fading.
+    // Round 26 spotted a new swipe inside the old one's momentum; round 29 (Val: "one finger swipe = one switch to the
+    // next page", like Google Calendar) found that too eager: momentum's jittery events read as fresh swipes and one
+    // swipe flipped two or three pages. Now, once a swipe flips, the rest of that gesture is ignored until it goes quiet,
+    // with two exceptions that momentum can't fake: a real push the other way (40px against it), or the same way once the
+    // momentum has faded and the (smoothed) speed climbs well past its low point. Momentum only ever slows down.
     function onSwipe(target, step) {
-      let acc = 0, locked = false, idle = 0, dir = 0, peak = 0, last = 0, faded = false;
-      const reset = () => { acc = 0; locked = false; peak = 0; last = 0; faded = false; };
+      let acc = 0, locked = false, idle = 0, dir = 0, since = 0, back = 0, ema = 0, low = 0, peak = 0;
+      const reset = () => { acc = 0; locked = false; back = 0; };
       const onWheel = (e) => {
         if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
         e.preventDefault();
-        clearTimeout(idle); idle = setTimeout(reset, 180);   // the gesture (and its momentum) has ended
+        clearTimeout(idle); idle = setTimeout(reset, 200);   // the gesture (and its momentum) has ended
         const dx = e.deltaX * (e.deltaMode === 1 ? 16 : 1), a = Math.abs(dx), sg = Math.sign(dx);
         if (locked) {
-          const flipped = sg && sg !== dir && a >= 3, again = faded && a >= 8 && a > last * 1.6;
-          if (!flipped && !again) { if (a < peak * .5) faded = true; peak = Math.max(peak, a); last = a; return; }
+          back = sg === -dir ? back + a : Math.max(0, back - a);
+          ema = ema * .7 + (sg === dir ? a : 0) * .3; peak = Math.max(peak, ema);
+          low = ema < peak * .4 ? Math.min(low, ema) : low;   // only counts once the swipe has clearly slowed
+          const reversed = back >= 40, again = e.timeStamp - since > 250 && low < peak * .4 && ema > Math.max(14, low * 2.5);
+          if (!reversed && !again) return;
           reset();   // a new swipe inside the old one's momentum
         }
-        last = a; acc += dx;
-        if (Math.abs(acc) >= 50) { locked = true; dir = Math.sign(acc); peak = a; faded = false; step(dir); acc = 0; }
+        acc += dx;
+        if (Math.abs(acc) >= 50) { locked = true; dir = Math.sign(acc); since = e.timeStamp; back = 0; ema = peak = a; low = Infinity; step(dir); acc = 0; }
       };
       target.addEventListener('wheel', onWheel, { passive: false });
       cleanups.push(() => { target.removeEventListener('wheel', onWheel); clearTimeout(idle); });
@@ -2432,13 +2437,19 @@ export default {
       // round 23: the tray groups its to-dos by colour (a class, a category, life). Groups keep the tray's priority order:
       // the group with the most urgent to-do comes first, and each group lists its own in priority order.
       const CAT_NAME = { hw: 'homework', study: 'study', class: 'class', move: 'move', research: 'research', work: 'work' };
-      function groupName(its) {
-        const one = (f) => { const v = new Set(its.map(f)); return v.size === 1 ? [...v][0] : null; };
-        const cid = one((it) => it.course || (it.taskId ? taskOf(it.taskId)?.course : null) || null);
+      // round 29: a colour can hold to-dos of different kinds (a study note and an EE 102A one are both lavender); the
+      // group then names them both instead of showing a bare dot
+      function itemName(it) {
+        const cid = it.course || (it.taskId ? taskOf(it.taskId)?.course : null);
         if (cid) return course(cid)?.code || cid;
-        if (its.every((it) => it.taskId && taskOf(it.taskId)?.board === 'life')) return 'life';
-        const cat = one((it) => catOf(it.label)?.id || null);
+        if (it.taskId && taskOf(it.taskId)?.board === 'life') return 'life';
+        const cat = catOf(it.label)?.id;
         return cat ? CAT_NAME[cat] : '';
+      }
+      function groupName(its) {
+        const names = [...new Set(its.map(itemName).filter(Boolean))];
+        if (!names.length) return 'other';
+        return names.length > 2 ? `${names.slice(0, 2).join(', ')} …` : names.join(', ');
       }
       function grouped(items) {
         const groups = new Map();

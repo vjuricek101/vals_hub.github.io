@@ -100,7 +100,25 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   // round 28: the procedural textures paint in workers. Until every one has its pixels nothing is shown (no warm-up,
   // no visible frame: the pond or the still covers the canvas), so the room never flashes blank surfaces.
   let texWait = true;
-  const ready = texturesReady().then(() => { texWait = false; renderer.shadowMap.needsUpdate = true; invalidate(); });
+  const ready = texturesReady().then(precompile).then(() => { texWait = false; renderer.shadowMap.needsUpdate = true; invalidate(); });
+  /** Round 29: give the GPU every program while the textures are the only thing we wait on, and wait for them without
+   *  blocking (KHR_parallel_shader_compile; three checks a program's status only when it's first used). Before this
+   *  the first frame compiled them all in one ~0.3 s stall. Compiled into the composer's target, as real frames are
+   *  drawn (programs made for the screen differ: tone mapping), with hidden meshes shown so their programs exist too. */
+  function precompile() {
+    const hidden = []; scene.traverse((o) => { if (!o.visible && o.material) { hidden.push(o); o.visible = true; } });
+    let wait = null;
+    try { wait = forFrames(() => renderer.compileAsync(scene, camera)); }
+    catch (e) { console.warn('[world] precompile skipped', e); }
+    finally { for (const o of hidden) o.visible = false; }
+    return Promise.race([wait, new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
+  }
+  /** run fn with the composer's target bound, so programs compile the way frames are drawn (into it, not the screen) */
+  function forFrames(fn) {
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(composer.readBuffer);
+    try { return fn(); } finally { renderer.setRenderTarget(prev); }
+  }
 
   // ---------- lights (key = moon upper-left through the window, fill = lamp + candle, rim = fairy lights) ----------
   const moon = new THREE.DirectionalLight(0xa9bcff, 1.25);
@@ -521,13 +539,13 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
     const iceChanged = !covered && outside.updatePond(pond$?.visible, false, hand > .3);
     const live = !reduced || anim || writing;
     if (warm > 0 && covered && !texWait) {   // compile every program + upload every texture now, not on the first crossing's frames
-      if (warm === 3) { outside.updatePond(true, true); renderer.compile(scene, camera); }
+      if (warm === 3) { outside.updatePond(true, true); forFrames(() => renderer.compile(scene, camera)); }
       let hidden = null;
       if (warm === 2) {            // once from the hub pose too, with hidden meshes shown: the room's programs, textures and buffers
         const v = viewFor('hub');
         camera.up.copy(v.up); camera.position.copy(v.p); camera.lookAt(v.t); camera.fov = v.fov; camera.updateProjectionMatrix();
         hidden = []; scene.traverse((o) => { if (!o.visible && o.material) { hidden.push(o); o.visible = true; } });
-        renderer.compile(scene, camera);
+        forFrames(() => renderer.compile(scene, camera));
         scene.traverse((o) => {
           for (const m of [].concat(o.material || [])) {
             for (const k in m) { const x = m[k]; if (x && x.isTexture) renderer.initTexture(x); }
@@ -626,7 +644,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
       outside.setPondAspect(w / h); refreshPondBounds();
       if (outside.setRink(pond$?.layout)) {   // round 7: the courtyard rebuilt for this aspect — upload + compile now, not mid-flight
         outside.rinkGroup.traverse((o) => { for (const m of [].concat(o.material || [])) { if (m.map) renderer.initTexture(m.map); } });
-        try { renderer.compile(outside.rinkGroup, camera); } catch { /* compiled on first sight instead */ }
+        try { forFrames(() => renderer.compile(outside.rinkGroup, camera, scene)); } catch { /* compiled on first sight instead */ }   // round 29: with the scene's lights, into the frames' target
       }
       if (!anim) Object.assign(cur, viewFor(station)); invalidate();
     },
