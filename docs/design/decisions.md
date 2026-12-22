@@ -526,3 +526,15 @@ but only when focus sits on the page itself (its title, the panel, nothing focus
 block or field Enter keeps its own job, so nothing that already used it changes. On Today and Scratchpad a plain E typed
 from the title no longer jumps into the text (it's the full-screen key now); Shift+E still does. Not while typing, with
 a modifier, or with another dialog open.
+
+## Round 27: formula sheets are private, like the course pages (2026-12-21)
+
+Val: "remove the formula sheets from the website these should be hidden like the course pages"
+
+The PHYS 41 and EE 102A sheets moved out of the code (`src/pages/notes-sheets.js`, deleted) into
+`content/<course>/formula-sheet.json`, which is gitignored like the course pages. The dev server serves them; the live
+site downloads them from Val's private bucket only when Val is signed in, and Planner → sync chip → **upload course
+pages** now uploads each sheet along with its page. Visitors see no formula sheet file in the folders and no switch
+button. The sheet's cells only keep bold, sub and superscript tags when they load. The old sheets are still in the git
+history of the public repo.
+

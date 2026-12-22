@@ -1,17 +1,18 @@
-// Notes desk — fluted-glass class folders, each holding the course page and a table-style formula sheet.
-// Owns: notes.js, notes.css. Content paraphrased from Val's course pages.
+// Notes desk — fluted-glass class folders, each holding the course page and (where the class has one) a table-style
+// formula sheet. Both are private: they load from content/ (dev) or Val's private bucket (live), never from the repo.
 import './notes.css';
 import { store } from '../store.js';
-import SHEETS from './notes-sheets.js'; // PHYS 41 and EE 102A formula sheets (the only classes that have one)
 import { linksDocHTML, wireLinksDoc, linksLabel, linksCount } from './notes-links.js';
 import { getSync } from '../sync/index.js';
 import { AUTH_STORAGE_KEY } from '../sync/config.js';
-import { openCoursePage } from '../sync/course-pages.js';
+import { openCoursePage, openFormulaSheet, SHEET_FILE } from '../sync/course-pages.js';
 
 /* ------------------------------------------------------------------ content (sample) */
 // round 11: a class folder holds the course page, plus the formula sheet only where the class has a real one
 
-store.state.formulas = { ...SHEETS, ...(store.state.formulas || {}) };   // only classes with a real formula sheet (EE 102A, PHYS 41)
+// round 27: the formula sheets are private, like the course pages: content/<course>/formula-sheet.json on the laptop
+// (dev server) and Val's private bucket on the live site (signed in only). Never in the repo or the public build.
+store.state.formulas = store.state.formulas || {};
 
 /* ------------------------------------------------------------------ helpers */
 const TONES = ['lavender', 'sage', 'blush', 'sky'];
@@ -45,6 +46,48 @@ function checkCopy(cid) {
   const p = fetch(pageUrl(cid), { method: 'HEAD', cache: 'no-store' }).then((r) => r.ok, () => 'down');
   p.then((ok) => { if (ok !== true) haveCopy.delete(cid); });
   haveCopy.set(cid, p);
+  return p;
+}
+
+// formula sheets: fetched once per course; a found sheet is kept for the session, a missing one is asked again next visit
+const sheetAsk = new Map();   // course id → Promise<blocks[]>
+const SHEET_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'SUB', 'SUP', 'BR']);
+const escapeText = (t) => String(t).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+/** The sheet's cells are bits of HTML (bold, sub, sup): keep only those tags, as text everywhere else. */
+function cleanCell(html) {
+  if (typeof html !== 'string' || !html) return '';
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  const walk = (n) => [...n.childNodes].map((k) => {
+    if (k.nodeType === 3) return escapeText(k.textContent);
+    if (k.nodeType !== 1 || /^(SCRIPT|STYLE|TEMPLATE|IFRAME|OBJECT|EMBED|SVG|MATH|NOSCRIPT)$/.test(k.tagName)) return '';
+    if (k.tagName === 'BR') return '<br>';
+    const t = k.tagName.toLowerCase();
+    return SHEET_TAGS.has(k.tagName) ? `<${t}>${walk(k)}</${t}>` : walk(k);
+  }).join('');
+  return walk(doc.body);
+}
+function cleanSheet(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((b) => b && Array.isArray(b.rows)).map((b) => ({
+    tag: cleanCell(b.tag), title: cleanCell(b.title), chips: cleanCell(b.chips), therefore: cleanCell(b.therefore),
+    rows: b.rows.filter(Boolean).map((r) => ({ name: cleanCell(r.name), formula: cleanCell(r.formula), intuition: cleanCell(r.intuition),
+      application: cleanCell(r.application), example: cleanCell(r.example), warn: cleanCell(r.warn) })),
+  }));
+}
+function loadSheet(cid) {
+  if (sheetAsk.has(cid)) return sheetAsk.get(cid);
+  let raw;
+  if (import.meta.env.DEV) raw = fetch(new URL(`${cid}/${SHEET_FILE}`, CONTENT), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  else {
+    let signedIn = false;
+    try { signedIn = !!localStorage.getItem(AUTH_STORAGE_KEY); } catch { /* private mode */ }
+    raw = signedIn ? getSync().then((s) => openFormulaSheet(s, cid)).catch(() => null) : Promise.resolve(null);
+  }
+  const p = raw.then(cleanSheet).then((blocks) => {
+    if (blocks.length) store.state.formulas[cid] = blocks; else { delete store.state.formulas[cid]; sheetAsk.delete(cid); }
+    return blocks;
+  });
+  sheetAsk.set(cid, p);
   return p;
 }
 
@@ -604,6 +647,24 @@ export default {
     window.addEventListener('keydown', onClassKey);
     render(ctx.sub || 'classes');
 
+    // round 27: the private formula sheets arrive after the first paint; show their folder file / switch button when they do
+    let mounted = true;
+    const hadSheet = new Set(Object.keys(store.state.formulas));
+    Promise.all(store.state.courses.map((c) => loadSheet(c.id))).then(() => {
+      const now = Object.keys(store.state.formulas);
+      if (!mounted || (now.length === hadSheet.size && now.every((k) => hadSheet.has(k)))) return;
+      if (sub === 'classes') {
+        const f = document.activeElement?.closest?.('.nt-folder')?.dataset.openCourse;
+        render('classes', { focus: f ? `.nt-folder[data-open-course="${f}"]` : null });
+      } else {
+        const sw = stage.querySelector('.nt-switch'), c = courseById(ui.course);
+        if (!sw || !c) return;
+        const had = sw.contains(document.activeElement) ? document.activeElement.dataset.switch : null;
+        sw.outerHTML = switchHTML(c, docFor(c.id));
+        if (had) stage.querySelector(`.nt-switch__btn[data-switch="${had}"]`)?.focus({ preventScroll: true });
+      }
+    });
+
     return {
       update(s) { if (s !== sub) render(s); },
       // ← / → from main.js (focus on the page, not in text): step through the open folder's files; ← on the first one
@@ -618,6 +679,7 @@ export default {
         return true;
       },
       unmount() {
+        mounted = false;
         deskOff();
         while (cleanups.length) cleanups.pop()();
         root.removeEventListener('click', onClickCapture, true);

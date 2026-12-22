@@ -5,11 +5,14 @@
 //   open: the page's HTML is downloaded with Val's session, its clips get short-lived signed links, and the page is
 //         shown from a blob: URL (same origin, so its own saved progress keeps working). The pages build their
 //         <video src="clips/…"> in script, so a small script added to the page swaps each clips/ path for its link.
+//   formula sheets (round 27): content/<course>/formula-sheet.json goes up with the page and comes back the same way,
+//         so the sheets are private too (never in the repo or the public site).
 
-const TYPES = { html: 'text/html; charset=utf-8', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', svg: 'image/svg+xml', webp: 'image/webp', vtt: 'text/vtt' };
+const TYPES = { html: 'text/html; charset=utf-8', mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', svg: 'image/svg+xml', webp: 'image/webp', vtt: 'text/vtt', json: 'application/json' };
 const LINK_HOURS = 6;
 const typeOf = (p) => TYPES[p.split('.').pop().toLowerCase()] || 'application/octet-stream';
 const pageFile = (cid) => `${cid}_coursepage.html`;
+export const SHEET_FILE = 'formula-sheet.json';
 const SAFE_PATH = /^(?:clips\/)?[\w.\-]+$/;   // what the sync script writes: the page, and flat files in clips/
 
 /** Upload the local copies (content/<course>/) of `courseIds` to Val's private bucket. Dev server only.
@@ -31,8 +34,8 @@ export async function uploadCourses(sync, courseIds, onProgress = () => {}) {
     }
     let sent = 0, done = 0;
     for (const f of files) {
-      // the page itself always goes up (small, and an edit can keep its size); media only when its size changed
-      if (f.path.endsWith('.html') || have.get(f.path) !== f.size) {
+      // the page and the formula sheet always go up (small, and an edit can keep the size); media only when its size changed
+      if (/\.(html|json)$/.test(f.path) || have.get(f.path) !== f.size) {
         const blob = await (await fetch(`${import.meta.env.BASE_URL}content/${cid}/${f.path}`, { cache: 'no-store' })).blob();
         const { error } = await bucket.upload(`${uid}/${cid}/${f.path}`, blob, { upsert: true, contentType: typeOf(f.path), cacheControl: '3600' });
         if (error) throw new Error(`${cid}/${f.path}: ${friendly(error)}`);
@@ -77,6 +80,15 @@ async function load(sync, cid) {
   }
   const doc = withClipLinks(await html.text(), links);
   return { state: 'ok', url: URL.createObjectURL(new Blob([doc], { type: 'text/html' })) };
+}
+
+/** Course `cid`'s formula sheet from the private bucket: the parsed JSON, or null when there is none (or no session). */
+export async function openFormulaSheet(sync, cid) {
+  const uid = await sync.userId();
+  if (!uid) return null;
+  const { data, error } = await sync.files().download(`${uid}/${cid}/${SHEET_FILE}`);
+  if (error || !data) return null;
+  try { return JSON.parse(await data.text()); } catch { return null; }
 }
 
 /** Add, at the top of the page, a script that swaps src / poster values like "clips/x.mp4" for their signed links. */

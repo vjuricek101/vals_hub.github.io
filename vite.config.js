@@ -6,7 +6,7 @@ import { defineConfig } from 'vite';
 const PAGES_BASE = '/vals_hub.github.io/';
 const CONTENT_DIR = resolve(import.meta.dirname, 'content');
 
-/** Dev only: serve content/*.html (Val's local course-page copies) byte for byte (and a file list per course), without Vite's HTML transform,
+/** Dev only: serve content/*.html (Val's local course-page copies; formula-sheet.json beside them is a plain static file) byte for byte (and a file list per course), without Vite's HTML transform,
  *  so the iframe gets no injected dev client and no rewritten URLs. Their clips/ still go through Vite's static files.
  *  content/ is gitignored and never imported, so it never reaches dist/. */
 function rawCoursePages() {
@@ -25,7 +25,7 @@ function rawCoursePages() {
             for (const sub of ['', 'clips']) {
               const names = await readdir(resolve(dir, sub)).catch(() => []);
               for (const n of names) {
-                if (!/^[\w.-]+$/.test(n) || (!sub && !n.endsWith('_coursepage.html'))) continue;
+                if (!/^[\w.-]+$/.test(n) || (!sub && !n.endsWith('_coursepage.html') && n !== 'formula-sheet.json')) continue;
                 const st = await stat(resolve(dir, sub, n));
                 if (st.isFile()) files.push({ path: sub ? `${sub}/${n}` : n, size: st.size });
               }
