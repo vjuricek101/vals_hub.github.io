@@ -187,7 +187,7 @@ and deleting work as usual.
 
 ### 5. When it runs: `src/calendars/index.js`
 
-- After a planner sync finishes, if this device last checked an hour or more ago. This covers opening the hub on any page
+- After a planner sync finishes, if this device last checked an hour or more ago (a minute, if that check failed). This covers opening the hub on any page
   while signed in, because the room's card and wall calendar show deadlines too, and coming back to its tab. **[call]**
 - The existing **sync now** button also checks the calendars, whatever the time.
 - Never two checks at once, and never signed out or before the planner has synced. The last check time stays on the device.
@@ -203,7 +203,7 @@ google   9 events
 checked 4:10 pm
 ```
 
-- A failing feed's line reads "couldn't read it", or "not set up" when its link is missing.
+- A failing feed's line reads "couldn't read it" and why (never the link), or "not set up" when its link is missing.
 - If a feed has been failing for more than a day, the chip reads "calendar problem", so it can't break silently. **[call]**
 - Imported items look like everything else in the planner. No instructions on screen.
 

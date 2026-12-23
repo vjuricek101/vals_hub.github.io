@@ -669,11 +669,11 @@ Val asked for their Canvas, Gradescope and Google calendars in the planner. Desi
 - **Undo on hard deadlines.** Removing one leaves "~~name~~ removed · undo" in its place for 8 seconds, like the recurring
   tab. An imported deadline would otherwise be gone for good after one wrong tap.
 - **The sync panel** gets a "calendars" section: a count for each, when they were last read, and "couldn't read it" in the
-  error colour. The chip says "calendar problem" only after a day of failing.
+  error colour with the reason after it ("wrong user id", "link 2 didn't open"). The chip says "calendar problem" only after a day of failing.
 - **Recurring tab:** a class that has ended leaves the list; its past weeks stay on the calendar.
 - Fixed in passing (already there): the calendar week's date header covered part of the sync panel, and on a phone the panel
   ran 49px off the left edge.
 
 Checked at 1440×900, 1024×768 and phone 375 with invented calendars and a pretend sign-in in the browser pane only: import,
-a second sync that changes nothing, refused arrows and drags, rename, remove + undo, a failing calendar. The real calendars
-have not been read yet; that first check is Val's.
+a second sync that changes nothing, refused arrows and drags, rename, remove + undo, a failing calendar. Val then set up
+Supabase and their real calendars loaded on the dev server the same night. Whether every class matched is still Val's to confirm.

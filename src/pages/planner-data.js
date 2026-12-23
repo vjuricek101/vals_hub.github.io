@@ -86,7 +86,7 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
   // round 32: Canvas and Google → the planner (src/calendars/). "sync now" looks at them too
   function calendarsSection() {
     const c = st.email && st.calendars; if (!c || !(c.at || c.busy || c.canvas || c.google)) return null;
-    const line = (name, l, word) => l && [el('dt', { text: name }), el('dd', { class: l.status === 'error' ? 'is-bad' : null, text: l.status === 'error' ? 'couldn’t read it' : l.status === 'unset' ? 'not set up' : `${l.count} ${word}${l.count === 1 ? '' : 's'}` })];
+    const line = (name, l, word) => l && [el('dt', { text: name }), el('dd', { class: l.status === 'error' ? 'is-bad' : null, text: l.status === 'error' ? `couldn’t read it${l.why ? `: ${l.why}` : ''}` : l.status === 'unset' ? 'not set up' : `${l.count} ${word}${l.count === 1 ? '' : 's'}` })];
     const lines = [line('canvas', c.canvas, 'deadline'), line('google', c.google, 'event')].filter(Boolean).flat();
     const at = c.at ? new Date(c.at) : null, today = at && at.toDateString() === new Date().toDateString();
     return el('section', { class: 'pl-data-sec' },

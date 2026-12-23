@@ -15,7 +15,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { store, persistence, SLICES } from '../store.js';
 import { mergeSlice, newestUnsupported } from './merge.js';
-import { SUPABASE_URL, SUPABASE_KEY, AUTH_STORAGE_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY, AUTH_STORAGE_KEY, CALENDARS_FUNCTION } from './config.js';
 
 const TABLE = 'planner_slices';
 const COURSE_BUCKET = 'course-pages';   // private files (supabase/schema.sql): Val's course pages
@@ -47,12 +47,16 @@ export function createSync() {
   /** The calendar module (and its feed parser), loaded once someone is signed in. */
   const getCalendars = () => (loadingCalendars ??= import('../calendars/index.js').then((m) => {
     calendars = m.createCalendars({ store, fetchFeeds, onChange: () => setStatus(status, detail) });
+    setStatus(status, detail);   // the panel can show the last look at once: the next one may be an hour off
     return calendars;
   }));
+  /** Why the function didn't answer, for the panel. Supabase's own sign-in check ("Verify JWT") names its code in a header. */
+  const refusal = (res) => (!res?.status ? 'no answer' : res.status === 401 && res.headers?.get('sb-error-code') ? 'blocked by Verify JWT'
+    : { 401: 'sign-in refused', 403: 'wrong user id', 404: 'no function there' }[res.status] || `function error ${res.status}`);
   async function fetchFeeds() {
     const uid = user?.id; if (!uid) throw new Error('signed out');
-    const { data, error } = await client.functions.invoke('calendars', { method: 'POST' });
-    if (error) throw error;
+    const { data, error } = await client.functions.invoke(CALENDARS_FUNCTION, { method: 'POST' });
+    if (error) throw Object.assign(error, { why: refusal(error.context) });
     if (user?.id !== uid) throw new Error('signed out');
     return data?.feeds;
   }

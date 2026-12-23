@@ -10,9 +10,10 @@ Do these in order, before the version of the site that uses them goes live.
 2. **Update the table.** Supabase → SQL Editor → New query → paste all of `supabase/schema.sql` → Run. It's safe to run
    again. Until it's done, everything else keeps syncing, but something you delete from a calendar can come back from your
    other device.
-3. **Create the function.** Supabase → Edge Functions → **Deploy a new function** → **Via Editor**. Name it exactly
-   `calendars`. Replace the example code with all of `supabase/functions/calendars/index.ts`, then **Deploy function**.
-   If you see a "Verify JWT" setting, leave it on (that's the default).
+3. **Create the function.** Supabase → Edge Functions → **Deploy a new function** → **Via Editor**. Replace the example code
+   with all of `supabase/functions/calendars/index.ts`, then **Deploy function**. If you see a "Verify JWT" setting, leave
+   it on (that's the default). The end of the function's URL has to match `CALENDARS_FUNCTION` in `src/sync/config.js`.
+   Supabase makes that part up, and renaming the function doesn't change it. Val's is `bright-service` (shown as "calendars").
 4. **Copy the calendar links.**
    - Canvas: Calendar → **Calendar Feed** (in the right sidebar) → copy the link.
    - Google, on a computer: gear → **Settings** → under "Settings for my calendars", the calendar's name → **Integrate
@@ -39,23 +40,26 @@ Do these in order, before the version of the site that uses them goes live.
   shows up in Canvas later under the same name, class and day, the two become one.
 - **A Google link leaked:** same settings page → **Reset** next to the secret address, then save the new link in the secret.
 - **The Canvas link leaked:** Canvas's docs give no way to reset it. Ask Canvas support.
-- **After `index.ts` changes:** Edge Functions → `calendars` → paste the new code → **Deploy updates**.
+- **After `index.ts` changes:** Edge Functions → **calendars** → Code → paste the new code → **Deploy updates**.
 
 ## When something's off
 
 | The panel says | Check |
 |---|---|
 | not set up | that link's secret is missing or its name is misspelled |
-| couldn't read it, for one calendar | the link: copy it again and save the secret again |
-| couldn't read it, for both | the function is named `calendars` and deployed, and `CALENDAR_OWNER_ID` is your User UID |
+| link didn't open, isn't a calendar | copy that link again and save the secret again. "link 2" is the second one in `GOOGLE_ICS_URLS` |
+| wrong user id | `CALENDAR_OWNER_ID` has to be the User UID of the account the hub is signed in with |
+| no function there | the function's URL has to end in the name in `src/sync/config.js` |
+| blocked by Verify JWT | Edge Functions → **calendars** → Settings → turn off "Verify JWT". The function checks who's asking by itself |
+| sign-in refused | sign out of the hub and in again |
 | the chip says "calendar problem" | a calendar has been failing for over a day; open the chip to see which |
 
 Nothing is removed from the planner while a calendar can't be read.
 
 ## How fresh it is
 
-While you're signed in, the planner looks when you open it, come back to its tab or change something, at most once an hour,
-and whenever you press **sync now**. A tab left open and untouched doesn't look by itself. Google and Canvas may
+While you're signed in, the planner looks when you open it, come back to its tab or change something, at most once an hour
+(after a minute if the last try failed), and whenever you press **sync now**. A tab left open and untouched doesn't look by itself. Google and Canvas may
 take a while to put a change in the feed.
 
 What becomes what, and what happens when something changes: `docs/superpowers/specs/2026-12-22-calendar-sync-design.md`.

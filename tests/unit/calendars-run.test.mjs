@@ -45,12 +45,17 @@ const gate = () => { let open; const p = new Promise((r) => { open = r; }); retu
 
 { const t = setup(); await t.c.check(); t.reply = () => { throw new Error('offline'); }; t.now += H; await t.c.maybeCheck();
   is([S.deadlines.length, t.c.state().canvas.status, t.c.state().google.status, t.c.state().at], [2, 'error', 'error', T0], 'a failed check changes nothing');
-  t.now += 30 * 60e3; await t.c.maybeCheck(); is(t.fetches, 2, 'and waits the hour too');
+  t.now += 59e3; await t.c.maybeCheck(); is(t.fetches, 2, 'and isn’t tried again at once');
+  t.now += 1e3; await t.c.maybeCheck(); is(t.fetches, 3, 'but after a minute, not an hour');
   t.now += 22 * H; await t.c.check(); is(t.c.state().problem, false, 'under a day of failing: no fuss');
   t.now += 3 * H; is(t.c.state().problem, true, 'over a day: a problem');
   t.reply = () => [cf, gf]; await t.c.check(); is([t.c.state().problem, t.c.state().canvas.status], [false, 'ok'], 'cleared by a check that works'); }
 
 { const t = setup(() => [cf, gf, { id: 'g2', source: 'google', ok: false, error: 'http' }]); await t.c.check(); is([t.c.state().canvas.status, t.c.state().google.status], ['ok', 'error'], 'one of two Google calendars failing shows'); }
 { const t = setup(() => [cf]); await t.c.check(); t.now += 48 * H; await t.c.check(); is([t.c.state().google, t.c.state().problem], [{ status: 'unset', count: 0 }, false], 'a calendar that isn’t set up is not a problem'); }
+{ const why = async (...feeds) => { const t = setup(() => feeds); await t.c.check(); const s = t.c.state(); return [s.canvas.why, s.google.why]; }, bad = (source, error) => ({ id: source, source, ok: false, error });
+  is(await why(bad('canvas', 'http'), gf), ['link didn’t open', undefined], 'says why one calendar failed');
+  is(await why(cf, gf, bad('google', 'not-a-calendar')), [undefined, 'link 2 isn’t a calendar'], 'and which of several links it was');
+  const t = setup(() => { throw Object.assign(new Error('x'), { why: 'wrong user id' }); }); await t.c.check(); is([t.c.state().canvas.why, t.c.state().google.why], ['wrong user id', 'wrong user id'], 'says why the whole check failed'); }
 { const t = setup(() => 'nonsense'); await t.c.check(); is(t.c.state().canvas.status, 'error', 'a strange reply counts as a failure'); }
 done();
