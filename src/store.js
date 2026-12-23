@@ -31,7 +31,7 @@ const state = {
   // round 22: archived tasks (the desk drawer). Kept out of `tasks` so nothing else sees them, but saved and synced
   // inside the tasks slice with an `archived` stamp (sliceOut / setTasks below), so the server needs no new slice.
   archive: [],
-  // hard deadlines: { id, title, due (ISO), course (course id | null), kind: hw | lab | exam | admin | other }
+  // hard deadlines: { id, title, due (ISO), course (course id | null), kind: hw | lab | exam | admin | other, done? (ms, crossed off) }
   deadlines: emptySlice.deadlines(),
   // time blocks (minutes from midnight) on a local 'YYYY-MM-DD' day. kind deep|class|light|rest|review|blocked|task;
   // repeat: 'weekly' → same weekday every week from `day` on. `schedule` (below) is TODAY's slice of it.
@@ -188,6 +188,12 @@ const actions = {
     const { id: _i, ...rest } = patch; if (rest.due) rest.due = new Date(rest.due).toISOString();
     Object.assign(d, rest); emit('deadlines', state.deadlines); return d;
   },
+  /** Round 31: cross a hard deadline off (done = when, a timestamp) or put it back. Emits 'deadlines'. */
+  setDeadlineDone(did, done = true) {
+    const d = state.deadlines.find((x) => x.id === did); if (!d) return null;
+    if (done) d.done = d.done || Date.now(); else delete d.done;
+    emit('deadlines', state.deadlines); return d;
+  },
   removeDeadline(did) {
     const d = state.deadlines.find((x) => x.id === did); if (!d) return null;
     state.deadlines = state.deadlines.filter((x) => x !== d);
@@ -248,7 +254,7 @@ const withId = (arr) => (Array.isArray(arr) ? arr.filter((x) => isObj(x) && type
  *  Returns the cleaned copy, or null when it isn't the right shape at all. Scratch HTML goes through the sanitizer. */
 function cleanSlice(k, v) {
   if (k === 'tasks') return withId(v)?.map((t) => ({ ...t, text: str(t.text, 500), done: !!t.done, board: t.board === 'life' ? 'life' : undefined, prio: ['high', 'med', 'low'].includes(t.prio) ? t.prio : t.prio === null ? null : undefined, archived: num(t.archived) > 0 ? num(t.archived) : undefined, padText: t.archived && typeof t.padText === 'string' ? str(t.padText, 500) : undefined, x: Math.min(1, Math.max(0, num(t.x, .4))), y: Math.min(1, Math.max(0, num(t.y, .4))) })) ?? null;
-  if (k === 'deadlines') return withId(v)?.filter((d) => !Number.isNaN(Date.parse(d.due))).map((d) => ({ ...d, title: str(d.title, 200) || 'untitled', due: new Date(d.due).toISOString(), course: typeof d.course === 'string' ? d.course : null, kind: KINDS.has(d.kind) ? d.kind : 'other' })) ?? null;
+  if (k === 'deadlines') return withId(v)?.filter((d) => !Number.isNaN(Date.parse(d.due))).map((d) => ({ ...d, title: str(d.title, 200) || 'untitled', due: new Date(d.due).toISOString(), course: typeof d.course === 'string' ? d.course : null, kind: KINDS.has(d.kind) ? d.kind : 'other', done: num(d.done) > 0 ? num(d.done) : undefined })) ?? null;
   if (k === 'blocks') return withId(v)?.filter((b) => DAY_RE.test(b.day)).map((b) => { const start = Math.min(1425, Math.max(0, num(b.start, 540))); return { ...b, label: str(b.label, 200), start, end: Math.min(1440, Math.max(start + 15, num(b.end, start + 60))), skip: Array.isArray(b.skip) ? b.skip.filter((x) => DAY_RE.test(x)) : undefined }; }) ?? null;
   if (k === 'pad') { const lines = isObj(v) ? withId(v.lines) : null; return lines && { lines: lines.map((l) => ({ ...l, kind: str(l.kind, 20) || 'text', text: str(l.text, 2000) })) }; }
   if (k === 'scratch') { const notes = isObj(v) ? withId(v.notes) : null; return notes && { notes: notes.map((n) => ({ ...n, html: sanitizeHtml(n.html), pinned: !!n.pinned, created: num(n.created, Date.now()), updated: num(n.updated, Date.now()), deleted: n.deleted == null ? null : num(n.deleted, null) })), openId: typeof v.openId === 'string' ? v.openId : null }; }

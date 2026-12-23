@@ -40,7 +40,7 @@ export default {
     let wakeIn = 60000;   // ms until the shown text next changes
     function render() {
       const now = store.now ? store.now() : new Date(), s = store.state;
-      const all = s.deadlines.map((d) => ({ d, at: new Date(d.due) })).sort((a, b) => a.at - b.at);
+      const all = s.deadlines.filter((d) => !d.done).map((d) => ({ d, at: new Date(d.due) })).sort((a, b) => a.at - b.at);   // round 31: crossed-off ones are done
       const late = all.filter(({ at }) => at <= now && now - at < OVERDUE_MS).pop();
       const next = all.find(({ at }) => at > now);
       const pick = late || next;
@@ -51,7 +51,9 @@ export default {
       if (late) { const e = now - late.at; wakeIn = Math.min(tick(30000 - e % 60000 + 60000, 60000), OVERDUE_MS - e, toNext); }
       else wakeIn = toNext === Infinity ? 60000 : toNext <= 61000 ? tick(toNext, 1000) : tick(toNext, 60000);
       let html;
-      if (!all.length) {
+      if (!all.length && s.deadlines.length) {   // every one crossed off
+        html = `<a class="due due--none" href="#planner/calendar"><span class="due-k">next deadline</span><span class="due-cd due-cd--word"><b>all done</b></span></a>`;
+      } else if (!all.length) {
         html = `<a class="due due--empty" href="#planner/calendar"><span class="due-k">next deadline</span><span class="due-cd due-cd--word"><b>none yet</b></span></a>`;
       } else if (!pick) {
         html = `<a class="due due--none" href="#planner/calendar"><span class="due-k">next deadline</span><span class="due-cd due-cd--word"><b>none</b></span><span class="due-v">nothing due, enjoy it</span></a>`;
@@ -66,15 +68,34 @@ export default {
           <span class="due-k" aria-hidden="true">${isLate ? 'just passed' : 'next deadline'}</span>
           <span class="due-cd${c.word ? ' due-cd--word' : ''}" aria-hidden="true">${cd}</span>
           <span class="due-t" aria-hidden="true">${esc(d.title)}</span>
-          <span class="due-v" aria-hidden="true">${esc(when)}</span></a>`;
+          <span class="due-v" aria-hidden="true">${esc(when)}</span></a>
+          <button class="due-done" type="button" data-id="${esc(d.id)}" aria-label="Cross off ${esc(d.title)}" title="Done"><span aria-hidden="true">✓</span></button>`;
       }
+      // round 31: what was just crossed off, with undo, for a few seconds
+      if (crossed) html += `<p class="due-was" role="status"><span aria-hidden="true">✓ </span><s>${esc(crossed.title)}</s> crossed off <button class="due-undo" type="button" aria-label="Undo: put ${esc(crossed.title)} back">undo</button></p>`;
+      html = `<div class="due-box">${html}</div>`;
       if (html === lastHtml) return;            // nothing changed: leave the DOM (and keyboard focus) alone
       lastHtml = html;
-      const had = host.contains(document.activeElement);
+      const had = host.contains(document.activeElement) ? document.activeElement.className : null;
       host.innerHTML = html;
-      if (had) host.querySelector('a')?.focus({ preventScroll: true });
+      if (had) (host.querySelector(`.${had.split(' ')[0]}`) || host.querySelector('.due-undo') || host.querySelector('a'))?.focus({ preventScroll: true });
     }
     let lastHtml = '';
+    // round 31: cross the shown deadline off from the room; undo for 8 seconds
+    let crossed = null, crossT = 0;
+    host.addEventListener('click', (e) => {
+      const done = e.target.closest('.due-done'), undo = e.target.closest('.due-undo');
+      if (done) {
+        const d = store.actions.setDeadlineDone(done.dataset.id, true); if (!d) return;
+        clearTimeout(crossT); crossed = { id: d.id, title: d.title };
+        crossT = setTimeout(() => { crossed = null; render(); }, 8000);
+        render();
+      } else if (undo && crossed) {
+        clearTimeout(crossT); const id = crossed.id; crossed = null;
+        store.actions.setDeadlineDone(id, false);   // emits 'deadlines' → render
+        render(); host.querySelector('.due-done')?.focus({ preventScroll: true });
+      }
+    });
     // live countdown: wake when the shown text changes (wakeIn, set by render), at least once a minute, never while hidden
     let timer = 0;
     function schedule() {
@@ -88,7 +109,7 @@ export default {
     const offs = [store.on('change', ({ evt }) => { if (evt === 'deadlines') { render(); schedule(); } })];
     return {
       update() { render(); },
-      unmount() { offs.forEach((f) => f()); clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); el.innerHTML = ''; },
+      unmount() { offs.forEach((f) => f()); clearTimeout(timer); clearTimeout(crossT); document.removeEventListener('visibilitychange', onVis); el.innerHTML = ''; },
     };
   },
 };

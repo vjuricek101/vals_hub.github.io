@@ -874,7 +874,7 @@ export default {
 
       function renderNext() {
         const t = now();
-        const next = S.deadlines.map((d) => ({ ...d, at: new Date(d.due) })).filter((d) => d.at >= t).sort((a, b) => a.at - b.at)[0];
+        const next = S.deadlines.filter((d) => !d.done).map((d) => ({ ...d, at: new Date(d.due) })).filter((d) => d.at >= t).sort((a, b) => a.at - b.at)[0];
         nextChip.hidden = !next;
         if (next) {
           nextChip.replaceChildren(h('span', { class: 'pl-chip-dot', 'data-tint': tintOf(next.course), 'aria-hidden': 'true' }),
@@ -1337,8 +1337,8 @@ export default {
     const daysBetween = (a, b) => Math.round((keyDate(b) - keyDate(a)) / 864e5);
     const deadlineOf = (did) => S.deadlines.find((d) => d.id === did);
     const blockLabel = (b) => (b.taskId ? taskOf(b.taskId)?.text : b.deadlineId ? deadlineOf(b.deadlineId)?.title : null) || b.label || (b.kind === 'blocked' ? 'busy' : 'block');
-    const blockDone = (b) => (b.taskId ? !!taskOf(b.taskId)?.done : !!b.done);
-    const blockTint = (b) => (b.taskId ? taskOf(b.taskId)?.color || 'butter' : b.deadlineId ? tintOf(deadlineOf(b.deadlineId)?.course) : null);
+    const blockDone = (b) => (b.taskId ? !!taskOf(b.taskId)?.done : !!b.done || !!(b.deadlineId && deadlineOf(b.deadlineId)?.done));   // round 31: a crossed-off deadline's blocks read as done
+    const blockTint = (b) => (b.taskId ? taskOf(b.taskId)?.color || 'butter' : b.deadlineId ? tintOf(deadlineOf(b.deadlineId)?.course) : b.course ? tintOf(b.course) : null);   // round 31: a weekly class event wears its class colour
     const isFree = (day, s, e, skip) => !blocksOn(day).some((b) => b.id !== skip && b.start < e && s < b.end);
     // the first free stretch of `dur` minutes from now (today) or the start of the day — blocked time counts as taken
     // gap: minutes kept free before and after (round 20: auto-scheduling leaves AUTO_GAP breaks between blocks)
@@ -1362,7 +1362,7 @@ export default {
       const all = blocks(), t = now(), wk = +t + 7 * 864e5;
       const tasks = S.tasks.filter((x) => !x.done && !all.some((b) => b.taskId === x.id))
         .map((x) => ({ key: `t:${x.id}`, taskId: x.id, label: x.text, tint: x.color || 'butter', est: x.est || 30, meta: x.due || '', prio: prioOf(x), dueAt: x.dueAt ? +new Date(x.dueAt) : null }));
-      const dls = S.deadlines.map((d) => ({ d, at: new Date(d.due) })).filter(({ d, at }) => at >= t && at <= wk && !all.some((b) => b.deadlineId === d.id && !b.done))
+      const dls = S.deadlines.filter((d) => !d.done).map((d) => ({ d, at: new Date(d.due) })).filter(({ d, at }) => at >= t && at <= wk && !all.some((b) => b.deadlineId === d.id && !b.done))
         .sort((a, b) => a.at - b.at)
         .map(({ d, at }) => ({ key: `d:${d.id}`, deadlineId: d.id, label: d.title, tint: tintOf(d.course), est: EST[d.kind] || 60, meta: countdown(at, t).text, course: d.course, dueAt: +at }));
       return [...tasks.sort((a, b) => prioRank(a) - prioRank(b)), ...dls];
@@ -1561,7 +1561,7 @@ export default {
         return h('div', { class: `pl-tg-dh${day === tk ? ' is-today' : ''}${day < tk ? ' is-before' : ''}` },
           h('span', { class: 'pl-tg-dow', text: day === tk ? 'today' : DOW[d.getDay()] }),
           h('span', { class: 'pl-tg-date', text: d.getDate() }),
-          due.length ? h('span', { class: 'pl-tg-due' }, due.map((x) => h('span', { class: 'pl-tg-chip', 'data-tint': tintOf(x.course), title: `${x.title} · due ${fmtDue(new Date(x.due))}` }, `⚑ ${shortTitle(x)}`))) : null);
+          due.length ? h('span', { class: 'pl-tg-due' }, due.map((x) => h('span', { class: `pl-tg-chip${x.done ? ' is-done' : ''}`, 'data-tint': tintOf(x.course), title: `${x.done ? 'done · ' : ''}${x.title} · due ${fmtDue(new Date(x.due))}` }, `${x.done ? '✓' : '⚑'} ${shortTitle(x)}`))) : null);
       }
       function column(day) {
         const tk = todayKey();
@@ -1569,8 +1569,8 @@ export default {
         for (const x of S.deadlines) {   // timed hard deadlines: a fixed flag line — blocks move around it
           const at = new Date(x.due), mm = at.getHours() * 60 + at.getMinutes();
           if (dayKey(at) !== day || fmtDue(at) === 'end of day' || mm < DAY_START || mm >= DAY_END) continue;
-          col.append(h('div', { class: 'pl-tg-dl', 'data-tint': tintOf(x.course), style: `--p:${frac(mm)}`, role: 'note', 'aria-label': `Hard deadline: ${x.title}, ${fmtClock(mm)}` },
-            h('span', { text: `⚑ ${shortTitle(x)} · ${fmtClock(mm)}` })));
+          col.append(h('div', { class: `pl-tg-dl${x.done ? ' is-done' : ''}`, 'data-tint': tintOf(x.course), style: `--p:${frac(mm)}`, role: 'note', 'aria-label': `Hard deadline${x.done ? ', done' : ''}: ${x.title}, ${fmtClock(mm)}` },
+            h('span', { text: `${x.done ? '✓' : '⚑'} ${shortTitle(x)} · ${fmtClock(mm)}` })));
         }
         const list = blocksOn(day).sort((a, b) => a.start - b.start || b.end - a.end);
         const ln = lanes(list);
@@ -2297,10 +2297,161 @@ export default {
         fTitle.value = ''; fTime.value = ''; flag(null, ''); courseTouched = false;
         fTitle.focus();   // ready for the next one; Esc or cancel closes the form
       });
+      // round 31: a second tab on the card: recurring events (a lecture, a section, practice). Each weekday picked becomes a
+      // weekly block (repeat: 'weekly') on the schedule and the week; one series = the blocks added together (block.series).
+      const REP_KINDS = [['light', 'event'], ['class', 'class'], ['deep', 'study'], ['rest', 'rest']];
+      const rTitle = h('input', { class: 'pl-f-in', type: 'text', name: 'rtitle', maxlength: '120', autocomplete: 'off', placeholder: 'what repeats', 'aria-label': 'What repeats' });
+      const rDays = [1, 2, 3, 4, 5, 6, 0].map((w) => h('button', { class: 'pl-rep-day', type: 'button', 'data-w': w, 'aria-pressed': 'false', 'aria-label': DAYNAME[w], text: DOW[w].slice(0, 2),
+        onclick: (e) => { const b = e.currentTarget; b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); if (rDayBox.hasAttribute('aria-invalid')) rFlag(null, ''); } }));
+      const rDayBox = h('div', { class: 'pl-rep-days', role: 'group', 'aria-label': 'Every' }, rDays);
+      const rStart = h('input', { class: 'pl-f-in', type: 'time', name: 'rstart', step: '300', 'aria-label': 'Starts' });
+      const rEnd = h('input', { class: 'pl-f-in', type: 'time', name: 'rend', step: '300', 'aria-label': 'Ends' });
+      const rCourse = h('select', { class: 'pl-f-in', name: 'rcourse', 'aria-label': 'Class' },
+        h('option', { value: '', text: 'no class' }), S.courses.map((c) => h('option', { value: c.id, text: c.code })));
+      const rKind = h('select', { class: 'pl-f-in', name: 'rkind', 'aria-label': 'Kind' }, REP_KINDS.map(([v, t]) => h('option', { value: v, text: t })));
+      const rMsg = h('p', { class: 'pl-f-msg', id: 'pl-r-msg', role: 'status', 'aria-live': 'polite' });
+      const rForm = h('form', { class: 'pl-dl-form', hidden: true, 'aria-label': 'Add a recurring event', novalidate: true },
+        rTitle, rDayBox, h('div', { class: 'pl-f-row' }, rStart, rEnd), h('div', { class: 'pl-f-row' }, rCourse, rKind),
+        h('div', { class: 'pl-f-row pl-f-acts' }, rMsg, h('button', { class: 'pl-btn pl-btn-ink', type: 'button', text: 'cancel', onclick: () => openRep(false) }),
+          h('button', { class: 'pl-btn pl-btn-gold', type: 'submit', text: 'add' })));
+      const rAdd = h('button', { class: 'pl-btn pl-btn-ink pl-dl-add pl-rep-add', type: 'button', 'aria-expanded': 'false', text: '+ add', onclick: () => openRep(rForm.hidden, true) });
+      const repList = h('ol', { class: 'pl-dl-list pl-rep-list', 'aria-label': 'Recurring events' });
+      let rCourseTouched = false, gone = null, goneT = 0;
+      rTitle.addEventListener('input', () => {
+        if (rTitle.value.trim() && rTitle.hasAttribute('aria-invalid')) rFlag(null, '');
+        if (rCourseTouched) return;
+        const t = norm(rTitle.value), c = S.courses.find((x) => t.startsWith(norm(x.code)));
+        if ((c?.id || '') !== rCourse.value) { rCourse.value = c?.id || ''; rKind.value = c ? 'class' : 'light'; }
+      });
+      rCourse.addEventListener('input', () => { rCourseTouched = true; if (rCourse.value && rKind.value === 'light') rKind.value = 'class'; });
+      const toMin = (v) => { const [hh, mm] = v.split(':').map(Number); return hh * 60 + mm; };
+      const toVal = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      let rLen = 60;   // an hour by default; moving the start carries the end along, keeping the length last set
+      rStart.addEventListener('change', () => {
+        if (rStart.value) rEnd.value = toVal(Math.min(24 * 60 - 5, toMin(rStart.value) + rLen));
+        if (rStart.hasAttribute('aria-invalid')) rFlag(null, '');
+      });
+      rEnd.addEventListener('change', () => { if (rStart.value && rEnd.value && toMin(rEnd.value) > toMin(rStart.value)) rLen = toMin(rEnd.value) - toMin(rStart.value); });
+      rEnd.addEventListener('input', () => { if (rEnd.hasAttribute('aria-invalid')) rFlag(null, ''); });
+      function rFlag(field, text) {
+        for (const f of [rTitle, rDayBox, rStart, rEnd]) {
+          if (f === field) { f.setAttribute('aria-invalid', 'true'); f.setAttribute('aria-describedby', 'pl-r-msg'); }
+          else { f.removeAttribute('aria-invalid'); f.removeAttribute('aria-describedby'); }
+        }
+        rMsg.textContent = text;
+      }
+      function openRep(open, focus = false) {
+        rForm.hidden = !open; rAdd.setAttribute('aria-expanded', String(open)); rAdd.hidden = open;
+        if (open) {
+          if (!rDays.some((b) => b.getAttribute('aria-pressed') === 'true')) rDays.find((b) => +b.dataset.w === now().getDay()).setAttribute('aria-pressed', 'true');
+          rFlag(null, '');
+          if (focus) rTitle.focus();
+        } else if (focus !== false) rAdd.focus({ preventScroll: true });
+      }
+      rForm.addEventListener('keydown', (e) => { if (e.key === 'Escape' && series().length) { e.preventDefault(); e.stopPropagation(); openRep(false); rAdd.focus(); } });
+      rForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const label = rTitle.value.trim(), ws = rDays.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => +b.dataset.w);
+        if (!label) { rFlag(rTitle, 'name it first'); rTitle.focus(); return; }
+        if (!ws.length) { rFlag(rDayBox, 'pick a day'); rDays[0].focus(); return; }
+        if (!rStart.value) { rFlag(rStart, 'pick a start time'); rStart.focus(); return; }
+        const start = toMin(rStart.value), end = rEnd.value ? toMin(rEnd.value) : start + 60;
+        if (end <= start) { rFlag(rEnd, 'it ends before it starts'); rEnd.focus(); return; }
+        const sid = `s${Date.now().toString(36)}`, today = todayKey();
+        for (const w of ws) {   // the first one is this week's (today counts), then every week after
+          const day = addDays(today, (w - keyDate(today).getDay() + 7) % 7);
+          store.actions.addBlock({ kind: rKind.value, label, day, start, end, repeat: 'weekly', series: sid, ...(rCourse.value ? { course: rCourse.value } : {}) });
+        }
+        announce(`Added ${label}, every ${daysSay(ws)}.`);
+        rTitle.value = ''; rFlag(null, ''); rCourseTouched = false;
+        rTitle.focus();
+      });
+      const WEEKDAYS = [1, 2, 3, 4, 5];
+      const daysSay = (ws, short = false) => {
+        const s = [...new Set(ws)].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+        if (s.length === 7) return short ? 'every day' : 'day';
+        if (s.length === 5 && WEEKDAYS.every((w) => s.includes(w))) return short ? 'weekdays' : 'weekday';
+        return s.map((w) => (short ? DOW[w] : DAYNAME[w])).join(short ? ', ' : ' and ');
+      };
+      /** Every weekly block, gathered into series: added together, or (made weekly on the schedule) the same name and time. */
+      function series() {
+        const by = new Map();
+        for (const b of blocks()) {
+          if (b.repeat !== 'weekly') continue;
+          const k = b.series || `${blockLabel(b)}|${b.start}|${b.end}|${b.course || ''}`;
+          if (!by.has(k)) by.set(k, { key: k, label: blockLabel(b), start: b.start, end: b.end, course: b.course, kind: b.kind, tint: blockTint(b), ids: [], ws: [] });
+          const g = by.get(k); g.ids.push(b.id); g.ws.push(keyDate(dayOf(b)).getDay());
+        }
+        return [...by.values()].sort((a, b) => ((Math.min(...a.ws.map((w) => (w + 6) % 7)) - Math.min(...b.ws.map((w) => (w + 6) % 7))) || a.start - b.start));
+      }
+      function renderRep() {
+        const all = series(), out = [];
+        if (gone) out.push(h('li', { class: 'pl-rep-gone' }, h('span', {}, h('s', { text: gone.label }), ' removed'),
+          h('button', { class: 'pl-rep-undo', type: 'button', text: 'undo', 'aria-label': `Undo removing ${gone.label}`, onclick: undoGone })));
+        if (!all.length && !gone) {
+          out.push(h('li', { class: 'pl-dl-empty' }, 'nothing repeats yet'));
+          if (tab === 'rep' && rForm.hidden) openRep(true);
+        }
+        for (const g of all) {
+          const c = course(g.course), kindWord = REP_KINDS.find(([v]) => v === g.kind)?.[1] || (g.kind === 'task' ? 'to-do' : g.kind === 'blocked' ? 'busy' : g.kind);
+          const li = h('li', { 'data-key': g.key },
+            h('span', { class: 'pl-rep-row', 'data-kind': g.kind, ...(g.tint ? { 'data-tint': g.tint } : {}) },
+              h('span', { class: 'pl-dl-bar', 'aria-hidden': 'true' }),
+              h('span', { class: 'pl-dl-main' },
+                h('span', { class: 'pl-dl-name', text: g.label }),
+                h('span', { class: 'pl-dl-when', text: `${daysSay(g.ws, true)} · ${fmtRange(g.start, g.end)}` })),
+              h('span', { class: 'pl-dl-side' }, h('span', { class: 'pl-kind pl-rep-kind', text: c ? c.code : kindWord }))),
+            h('button', { class: 'pl-rep-x', type: 'button', title: 'Remove', 'aria-label': `Remove ${g.label}, every ${daysSay(g.ws)} ${fmtRange(g.start, g.end)}`,
+              onclick: () => removeSeries(g) }, h('span', { 'aria-hidden': 'true', text: '×' })));
+          out.push(li);
+        }
+        repList.replaceChildren(...out);
+      }
+      function removeSeries(g) {
+        const list0 = series(), i = list0.findIndex((x) => x.key === g.key);
+        const saved = g.ids.map((bid) => ({ ...blockById(bid) })).filter((b) => b.id);
+        clearTimeout(goneT);
+        gone = { label: g.label, blocks: saved };
+        goneT = setTimeout(() => { gone = null; const had = repList.contains(document.activeElement); renderRep(); if (had) (repList.querySelector('.pl-rep-x') || rAdd).focus({ preventScroll: true }); }, 8000);
+        saved.forEach((b) => store.actions.removeBlock(b.id));   // 'schedule' → renderRep
+        announce(`Removed ${g.label}.`);
+        const nxt = repList.querySelectorAll('.pl-rep-x')[Math.min(i, list0.length - 2)];
+        (nxt || repList.querySelector('.pl-rep-undo') || rAdd).focus({ preventScroll: true });
+      }
+      function undoGone() {
+        if (!gone) return;
+        const g = gone; gone = null; clearTimeout(goneT);
+        g.blocks.forEach((b) => store.actions.addBlock(b));
+        announce(`${g.label} is back.`);
+        repList.querySelector('.pl-rep-x')?.focus({ preventScroll: true });
+      }
+      cleanups.push(store.on('schedule', renderRep), () => clearTimeout(goneT));
+
+      // the two tabs: arrow keys move between them (and show the one they land on), Home / End jump
+      let tab = 'dl';
+      const tabs = [['dl', 'hard deadlines'], ['rep', 'recurring']].map(([k, t]) => h('button', {
+        class: 'pl-dl-tab', type: 'button', role: 'tab', id: `pl-tab-${k}`, 'aria-controls': `pl-pane-${k}`, 'aria-selected': String(k === tab),
+        tabindex: k === tab ? '0' : '-1', 'data-tab': k, text: t, onclick: () => setTab(k) }));
+      const tablist = h('div', { class: 'pl-dl-tabs', role: 'tablist', 'aria-label': 'Due dates and weekly events' }, tabs);
+      tablist.addEventListener('keydown', (e) => {
+        const i = tabs.findIndex((b) => b.dataset.tab === tab);
+        const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]; if (j == null) return;
+        e.preventDefault(); e.stopPropagation();
+        const k = tabs[(j + tabs.length) % tabs.length].dataset.tab; setTab(k); tabs.find((b) => b.dataset.tab === k).focus();
+      });
+      const paneDl = h('div', { class: 'pl-dl-pane', role: 'tabpanel', id: 'pl-pane-dl', 'aria-labelledby': 'pl-tab-dl' }, form, list);
+      const paneRep = h('div', { class: 'pl-dl-pane', role: 'tabpanel', id: 'pl-pane-rep', 'aria-labelledby': 'pl-tab-rep', hidden: true }, rForm, repList);
+      const adds = h('span', { class: 'pl-dl-adds', 'data-tab': tab }, addBtn, rAdd);
+      function setTab(k) {
+        tab = k; adds.dataset.tab = k;
+        tabs.forEach((b) => { const on = b.dataset.tab === k; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+        paneDl.hidden = k !== 'dl'; paneRep.hidden = k !== 'rep';
+        if (k === 'rep') renderRep();
+      }
       const cork = h('div', { class: 'pl-cork', 'data-view': view }, weekPaper, monthPaper,
         h('div', { class: 'pl-dl-card' },
           h('span', { class: 'pl-pin pl-pin-c', 'aria-hidden': 'true' }),
-          h('div', { class: 'pl-dl-headrow' }, h('h3', { class: 'pl-dl-title', text: 'hard deadlines' }), addBtn), form, list));
+          h('div', { class: 'pl-dl-headrow' }, tablist, adds), paneDl, paneRep));
       const sec = h('section', { class: 'pl-view pl-cal', 'data-sub': 'calendar', 'aria-label': 'Calendar' },
         viewHead('calendar', h('div', { class: 'pl-seg', role: 'group', 'aria-label': 'View' }, viewBtns)), cork);
 
@@ -2340,13 +2491,13 @@ export default {
           for (let i = 0; i < 7; i++) {
             const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + w * 7 + i);
             const k = dateKey(day), items = byKey.get(k) || [], inMonth = day.getMonth() === vm;
-            const label = `${DOW[day.getDay()]} ${MON[day.getMonth()]} ${day.getDate()}${items.length ? ': ' + items.map((x) => x.title).join(', ') : ''}`;
+            const label = `${DOW[day.getDay()]} ${MON[day.getMonth()]} ${day.getDate()}${items.length ? ': ' + items.map((x) => (x.done ? `${x.title} (done)` : x.title)).join(', ') : ''}`;
             const cell = h(items.length ? 'button' : 'div', {
-              class: `pl-day${inMonth ? '' : ' is-out'}${k === todayK ? ' is-today' : ''}${items.length ? ' has-dl' : ''}${items.some((x) => x.kind === 'exam') ? ' has-exam' : ''}${hl.key === k ? ' is-hl' : ''}`,
+              class: `pl-day${inMonth ? '' : ' is-out'}${k === todayK ? ' is-today' : ''}${items.length ? ' has-dl' : ''}${items.some((x) => x.kind === 'exam' && !x.done) ? ' has-exam' : ''}${hl.key === k ? ' is-hl' : ''}`,
               role: 'gridcell', 'data-key': k, 'aria-label': label, type: items.length ? 'button' : null,
               'aria-current': k === todayK ? 'date' : null,
             }, h('span', { class: 'pl-day-n', text: day.getDate() }),
-            h('span', { class: 'pl-stamps' }, items.map((x) => h('span', { class: `pl-stamp is-${x.kind}`, 'data-tint': tintOf(x.course), title: x.title },
+            h('span', { class: 'pl-stamps' }, items.map((x) => h('span', { class: `pl-stamp is-${x.kind}${x.done ? ' is-done' : ''}`, 'data-tint': tintOf(x.course), title: x.done ? `done · ${x.title}` : x.title },
               h('span', { class: 'pl-stamp-t', text: x.kind === 'exam' ? `★ ${shortTitle(x)}` : shortTitle(x) })))));
             if (items.length) cell.addEventListener('click', () => select({ key: k, id: null }, 'grid'));
             row.append(cell);
@@ -2362,25 +2513,39 @@ export default {
           if (form.hidden) openForm(true);
           return;
         }
-        list.replaceChildren(...all.map((d) => {
-          const cd = countdown(d.at, t), c = course(d.course);
-          const li = h('li', {}, h('button', {
-            class: `pl-dl is-${d.kind} lvl-${cd.level}${hl.id === d.id || hl.key === dateKey(d.at) ? ' is-hl' : ''}`, type: 'button', 'data-id': d.id, 'data-tint': tintOf(d.course),
-            'aria-label': `${d.title}, ${d.kind}, due ${DOW[d.at.getDay()]} ${MON[d.at.getMonth()]} ${d.at.getDate()} ${fmtDue(d.at)}, ${cd.text}`,
+        // round 31: open deadlines soonest first, then the crossed-off ones (still in date order) under a quiet "done"
+        const open = all.filter((d) => !d.done), done = all.filter((d) => d.done);
+        const row = (d) => {
+          const cd = countdown(d.at, t), c = course(d.course), when = `${DOW[d.at.getDay()]} ${MON[d.at.getMonth()]} ${d.at.getDate()}`;
+          const check = h('button', { class: 'pl-dl-check', type: 'button', 'data-id': d.id, 'aria-pressed': String(!!d.done),
+            'aria-label': d.done ? `${d.title}: done. Mark not done` : `Cross off ${d.title}`, title: d.done ? 'Not done' : 'Done',
+            onclick: (e) => crossOff(d, e.detail === 0) }, h('span', { 'aria-hidden': 'true', text: '✓' }));
+          const li = h('li', { class: d.done ? 'is-done' : null }, check, h('button', {
+            class: `pl-dl is-${d.kind} lvl-${cd.level}${d.done ? ' is-done' : ''}${hl.id === d.id || hl.key === dateKey(d.at) ? ' is-hl' : ''}`, type: 'button', 'data-id': d.id, 'data-tint': tintOf(d.course),
+            'aria-label': `${d.done ? 'Done: ' : ''}${d.title}, ${d.kind}, due ${when} ${fmtDue(d.at)}${d.done ? '' : `, ${cd.text}`}`,
             onclick: () => select({ id: d.id, key: dateKey(d.at) }, 'list'),
           },
           h('span', { class: 'pl-dl-bar', 'aria-hidden': 'true' }),
           h('span', { class: 'pl-dl-main' },
             h('span', { class: 'pl-dl-name', text: d.title }),
-            h('span', { class: 'pl-dl-when', text: `${DOW[d.at.getDay()]} ${MON[d.at.getMonth()]} ${d.at.getDate()} · ${fmtDue(d.at)}` })),
+            h('span', { class: 'pl-dl-when', text: `${when} · ${fmtDue(d.at)}` })),
           h('span', { class: 'pl-dl-side' },
             h('span', { class: `pl-kind is-${d.kind}`, text: d.kind }),
-            h('span', { class: 'pl-dl-cd', text: cd.text }))));
+            h('span', { class: 'pl-dl-cd', text: d.done ? 'done' : cd.text }))));
           if (c) li.dataset.course = c.code;
           if (hl.id === d.id) li.append(h('button', { class: 'pl-dl-x', type: 'button', text: 'remove', 'aria-label': `Remove ${d.title}`,
             onclick: () => { hl = { id: null, key: null }; store.actions.removeDeadline(d.id); announce(`Removed ${d.title}.`); addBtn.hidden ? fTitle.focus() : addBtn.focus(); } }));
           return li;
-        }));
+        };
+        list.replaceChildren(...open.map(row), ...(done.length ? [h('li', { class: 'pl-dl-sep', 'aria-hidden': 'true', text: 'done' })] : []), ...done.map(row));
+      }
+      /** Round 31: cross a deadline off (or put it back). It moves to the done group; focus follows its check. */
+      function crossOff(d, byKey) {
+        const was = !!d.done;
+        store.actions.setDeadlineDone(d.id, !was);   // 'deadlines' → tick() redraws the list, grid and week
+        announce(was ? `${d.title} is back on the list.` : `Crossed off ${d.title}.`);
+        const chk = list.querySelector(`.pl-dl-check[data-id="${d.id}"]`);
+        if (chk) { chk.focus({ preventScroll: !byKey }); if (byKey) chk.scrollIntoView({ block: 'nearest' }); }
       }
       function select(sel, from) {
         const same = hl.key === sel.key && hl.id === sel.id;

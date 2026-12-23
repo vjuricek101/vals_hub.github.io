@@ -482,7 +482,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   const MON_L = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
   function spotText() {
     const s = store?.state || {}, open = (s.tasks || []).filter((t) => !t.done).length, now = store?.now ? store.now() : new Date();
-    const next = [...(s.deadlines || [])].filter((d) => new Date(d.due) > now).sort((a, b) => new Date(a.due) - new Date(b.due))[0];
+    const next = [...(s.deadlines || [])].filter((d) => !d.done && new Date(d.due) > now).sort((a, b) => new Date(a.due) - new Date(b.due))[0];
     return {
       easel: [`to-do board`, `to-do board: ${open ? `${open} open sticky note${open === 1 ? '' : 's'}` : 'all clear'} (opens the planner)`],
       notepad: ['notepad · to-dos', "notepad: today's to-do list (opens the planner)"],

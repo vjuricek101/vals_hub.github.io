@@ -113,7 +113,7 @@ export function createNotepad(store, { w = 512, h = 680 } = {}) {
     page(lg, 'left');
     lg.fillStyle = TOK.sepiaDeep; lg.font = `700 64px ${HAND}`; lg.textBaseline = 'alphabetic'; lg.textAlign = 'left';
     lg.fillText(`${DAY[now.getDay()]} · ${MON[now.getMonth()]} ${now.getDate()}`, 34, 98);
-    const next = [...(s.deadlines || [])].filter((d) => new Date(d.due) > now).sort((a, b) => new Date(a.due) - new Date(b.due))[0];
+    const next = [...(s.deadlines || [])].filter((d) => !d.done && new Date(d.due) > now).sort((a, b) => new Date(a.due) - new Date(b.due))[0];
     lg.font = `700 40px ${HAND}`; lg.fillStyle = TOK.sepia; lg.fillText('next deadline', 34, 156);
     if (next) {
       const due = new Date(next.due); lg.fillStyle = TOK.sepiaDeep; lg.font = `700 46px ${HAND}`;
@@ -167,10 +167,15 @@ export function createCalendar(store, { w = 840, h = 1024 } = {}) {
       const i = d - 1 + first, col = i % 7, row = Math.floor(i / 7), x = gx + col * cw, y = top + row * ch;
       const due = deadlines.filter((k) => k.at.getFullYear() === Y && k.at.getMonth() === M && k.at.getDate() === d);
       const past = d < now.getDate();
-      if (due.length) {   // lantern wash + label
+      const open = due.filter((k) => !k.done);
+      if (open.length) {   // lantern wash + label
         g.fillStyle = 'rgba(245,196,106,.42)'; g.beginPath(); g.roundRect(x + 5, y + 6, cw - 10, ch - 12, 12); g.fill();
         g.fillStyle = TOK.sepiaDeep; g.font = `700 19px ${UI}`; g.textAlign = 'left';
-        g.fillText(wrap(g, due[0].title.replace(/^.*·\s*/, ''), cw - 18, 1)[0], x + 10, y + ch - 14);
+        g.fillText(wrap(g, open[0].title.replace(/^.*·\s*/, ''), cw - 18, 1)[0], x + 10, y + ch - 14);
+      } else if (due.length) {   // round 31: all crossed off: no wash, the label faded with a line through it
+        g.fillStyle = 'rgba(58,51,47,.42)'; g.font = `700 19px ${UI}`; g.textAlign = 'left';
+        const t = wrap(g, due[0].title.replace(/^.*·\s*/, ''), cw - 18, 1)[0], tw = g.measureText(t).width;
+        g.fillText(t, x + 10, y + ch - 14); g.fillRect(x + 10, y + ch - 21, tw, 2);
       }
       g.font = `600 36px ${UI}`; g.textAlign = 'left'; g.fillStyle = past ? 'rgba(58,51,47,.38)' : TOK.sepiaDeep;
       g.fillText(String(d), x + 12, y + 44);
@@ -180,7 +185,7 @@ export function createCalendar(store, { w = 840, h = 1024 } = {}) {
       }
     }
     // coming up
-    const up = deadlines.filter((k) => k.at > now).slice(0, 3), by = top + 6 * ch + 52;
+    const up = deadlines.filter((k) => !k.done && k.at > now).slice(0, 3), by = top + 6 * ch + 52;
     g.fillStyle = TOK.sepia; g.font = `700 26px ${UI}`; g.textAlign = 'left'; g.fillText('coming up', 56, by);
     up.forEach((k, i) => {
       const y = by + 46 + i * 44, days2 = Math.ceil((k.at - now) / 864e5);

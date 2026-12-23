@@ -73,6 +73,9 @@ are BEM (`.nt-cp__btn--go`). Keep each page's own convention when adding to it.
 | Desk button `.nt-deskbtn`, pager `.nt-pager__btn` | notes.css ~251 | — | `[hidden]` | |
 | Desk drawer `.pl-drawer` | planner.css (round 22) | `[data-kind]` school or life | `.is-open`, `.is-empty`, tray `.is-closing`; front has `aria-expanded` | Tray `.pl-drawer-tray` (z 9) rises over the desk; cards `.pl-drawer-item` rove with arrows, Enter/U unarchives |
 | Full-screen dialog `dialog.pl-full` | planner.css | — | sets `--grow-h: 0px` | Native `<dialog>`, Escape closes |
+| Cross-off check `.pl-dl-check`, `.due-done` | planner.css, world.css (round 31) | calendar list, room card | `aria-pressed="true"` = done (ink fill, cream ✓); done rows `.is-done` faded + struck under "done" | Same check on the room card, with an 8 s "crossed off · undo" line. Done marks elsewhere: `.pl-stamp.is-done`, `.pl-tg-chip.is-done`, `.pl-tg-dl.is-done` |
+| Card tabs `.pl-dl-tabs` / `.pl-dl-tab` | planner.css (round 31) | hard deadlines, recurring | `aria-selected` tab reads as the card title (21px, amber underline) | `role=tablist`; ← → Home End move and show; one Tab stop |
+| Recurring row `.pl-rep-row` + `.pl-rep-x` | planner.css (round 31) | bar from the block kind or class tint | removed → `.pl-rep-gone` line with undo (8 s) | Weekday toggles `.pl-rep-day` (`aria-pressed`) in the form |
 
 Disabled states are rare on purpose: the site hides an unavailable control with `visibility: hidden` so the
 layout doesn't move, rather than greying it out.

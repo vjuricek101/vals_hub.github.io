@@ -629,3 +629,28 @@ its time with the name clipped off the top, and lunch, gym or blocked time showe
 
 Checked at 1440×900, 1400×880, 1024×768, phone 375 and full screen, keyboard ‹ › today, with sample data in the
 browser pane only. Lint and store tests pass.
+
+
+## Round 31: cross off hard deadlines, and weekly events (2026-12-22)
+
+Val: "add an easy feature for crossing off hard deadlines before they pass", then "there should additionally be a
+second tab similar to hard deadlines for adding recurring events".
+
+- **Crossing off.** Each row in the calendar's hard deadlines list has a round check in front (like a sticky note's).
+  One click or Space crosses it off: the row moves under a quiet handwritten "done", faded and struck through, and focus
+  follows its check. Clicking it again puts it back, so no separate undo is needed there. The room's "next deadline"
+  card has the same check beside the countdown; it moves on to the next deadline and shows "✓ ~~name~~ crossed off ·
+  undo" for 8 seconds. A done deadline stays on the month (faded stamp, struck) and the week (faded chip or flag line)
+  so the record is still there, but it leaves everything that counts down: room card, spot text, wall calendar, ice
+  constellation, today chip, schedule tray. Store: `done` = when (ms), `setDeadlineDone`.
+- **Recurring.** The card now has two tabs, "hard deadlines" and "recurring"; the chosen one reads as the card's title.
+  The recurring form: name, weekday toggles (today's is picked to start), start and end (the end follows the start and
+  keeps the length last set, an hour at first), class, kind (event, class, study, rest). Typing a class code picks the
+  class, like the deadline form. Adding makes one weekly block per weekday, starting this week, so it shows on the
+  schedule and both calendars at once. The list groups each series ("Tue, Thu · 10:30–11:50am") with a × to remove the
+  whole series and an 8-second undo. Blocks made weekly on the schedule with R show up there too.
+- A weekly class event wears its class's colour on the schedule and week (`.pl-tb[data-kind=class][data-tint]`).
+
+Checked at 1440×900, 1024×768 and phone 375 (no sideways scroll), the tab keys (← → Home End), add, remove + undo,
+and the room card check + undo, with sample data in the browser pane only.
+

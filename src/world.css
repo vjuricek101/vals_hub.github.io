@@ -144,8 +144,10 @@ a { color: inherit; }
 .hub { position: absolute; inset: 0; pointer-events: none; }
 .hub::before { content: ""; position: absolute; left: 0; bottom: 0; width: min(760px, 90vw); height: 340px;
   background: radial-gradient(farthest-side at 0% 100%, color-mix(in srgb, var(--night-0) 82%, transparent), color-mix(in srgb, var(--night-0) 50%, transparent) 45%, transparent); }
+/* round 31: the box holds the deadline link, its cross-off check beside it, and the "crossed off · undo" line */
+.due-box { position: absolute; left: 32px; bottom: max(36px, calc(env(safe-area-inset-bottom) + 16px)); pointer-events: auto;
+  display: grid; grid-template-columns: auto auto; align-items: end; justify-content: start; column-gap: 18px; row-gap: 12px; }
 .due {
-  position: absolute; left: 32px; bottom: max(36px, calc(env(safe-area-inset-bottom) + 16px)); pointer-events: auto;
   display: flex; flex-direction: column; gap: 6px; padding: 4px 0 4px 18px; border-left: 2px solid color-mix(in srgb, var(--lantern) 70%, transparent);
   text-decoration: none; color: var(--frost);
 }
@@ -166,6 +168,20 @@ a { color: inherit; }
 .due--empty .due-v { color: var(--lantern); }
 .due--empty:hover .due-v, .due--none:hover .due-v { text-decoration: underline 1.5px; text-underline-offset: 4px; }
 .due:focus-visible { outline: 2px solid var(--lantern); outline-offset: 8px; border-radius: 4px; }
+.due-done {
+  width: 44px; height: 44px; margin-bottom: 2px; border-radius: 50%; padding: 0; display: grid; place-items: center; cursor: pointer;
+  border: 1.5px solid color-mix(in srgb, var(--lantern) 70%, transparent); background: color-mix(in srgb, var(--night-0) 35%, transparent);
+  color: color-mix(in srgb, var(--lantern) 55%, transparent); font: 700 19px/1 var(--font-ui);
+  transition: background var(--dur-base) var(--ease), color var(--dur-base) var(--ease), transform var(--dur-base) var(--spring);
+}
+.due-done:hover { background: var(--lantern); color: var(--night-0); transform: scale(1.06); }
+.due-done:active { transform: scale(.94); }
+.due-done:focus-visible { outline: 2px solid var(--lantern); outline-offset: 4px; }
+.due-was { grid-column: 1 / -1; margin: 0; padding-left: 20px; font: 400 15px/1.3 var(--font-ui); color: var(--frost); }
+.due-was s { color: var(--starlight); text-decoration-color: var(--lantern); text-decoration-thickness: 1.5px; }
+.due-undo { margin-left: 6px; min-height: 32px; padding: 4px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--lantern) 60%, transparent); background: transparent; color: var(--lantern); font: 600 14px/1 var(--font-ui); }
+.due-undo:hover { background: color-mix(in srgb, var(--lantern) 18%, transparent); }
 
 /* ---------- outside card ---------- */
 
@@ -193,7 +209,8 @@ a { color: inherit; }
   .panel[data-station="outside"] { left: 12px; right: 12px; bottom: 12px; width: auto; }
   [data-station="planner"] .panels::before, [data-station="notes"] .panels::before { background: linear-gradient(180deg, transparent 4%, color-mix(in srgb, var(--night-0) 55%, transparent) 14%, color-mix(in srgb, var(--night-0) 70%, transparent)); }
   .hub::before { width: 100%; height: 260px; }
-  .due { left: 20px; bottom: max(24px, calc(env(safe-area-inset-bottom) + 12px)); padding-left: 14px; }
+  .due-box { left: 20px; bottom: max(24px, calc(env(safe-area-inset-bottom) + 12px)); column-gap: 14px; }
+  .due { padding-left: 14px; }
   .due-cd b { font-size: 48px; }
   .due-cd i { font-size: 22px; }
   .due-cd--word b { font-size: 34px; }
@@ -208,7 +225,7 @@ a { color: inherit; }
 
 @media (prefers-reduced-motion: reduce) {
   .panel, .panel.is-out { transition: opacity var(--dur-base) var(--ease); transform: none !important; }
-  .wm, .wm-star, .nav-top a, .due-t { transition: none; }
+  .wm, .wm-star, .nav-top a, .due-t, .due-done { transition: none; }
 }
 .reduced-motion .panel, .reduced-motion .panel.is-out { transition: opacity var(--dur-base) var(--ease); transform: none !important; }
 /* headings receive programmatic focus on navigation (for screen readers); they aren't controls, so no ring */

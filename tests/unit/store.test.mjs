@@ -25,6 +25,15 @@ const d = store.actions.addDeadline({ title: '  EE 180 · HW 2 ', due: '2027-01-
 ok(d && d.title === 'EE 180 · HW 2' && S.deadlines.length === 1, 'addDeadline trims and stores');
 ok(store.actions.addDeadline({ title: '', due: 'x' }) === null, 'addDeadline rejects bad input');
 ok(persistence.updated().deadlines > before && localEvts.includes('deadlines'), 'local edit bumps updated + local-change');
+// round 31: crossing a deadline off
+store.actions.setDeadlineDone(d.id, true);
+const doneAt = S.deadlines[0].done;
+ok(doneAt > 0, 'setDeadlineDone stamps when it was crossed off');
+store.actions.setDeadlineDone(d.id, true);
+ok(S.deadlines[0].done === doneAt, 'crossing off twice keeps the first time');
+store.actions.setDeadlineDone(d.id, false);
+ok(!('done' in S.deadlines[0]), 'setDeadlineDone(false) puts it back');
+ok(store.actions.setDeadlineDone('nope', true) === null, 'setDeadlineDone ignores unknown ids');
 const b = store.actions.addBlock({ day: '2027-01-14', deadlineId: d.id });
 store.actions.removeDeadline(d.id);
 ok(S.deadlines.length === 0 && !S.blocks.find((x) => x.id === b.id).deadlineId && S.blocks.find((x) => x.id === b.id).label === 'EE 180 · HW 2', 'removeDeadline unlinks its block, keeps the label');
@@ -35,6 +44,9 @@ ok(S.tasks[0].id === 'tR' && at === persistence.updated().tasks && at > stampBef
 ok(persistence.applyRemote('tasks', 'nope') === null && S.tasks[0].id === 'tR', 'remote apply rejects a slice of the wrong type');
 persistence.applyRemote('tasks', [{ nope: 1 }, { id: 'tS', text: 'ok' }]);
 ok(S.tasks.map((t) => t.id).join() === 'tS', 'remote apply drops items without ids');
+persistence.applyRemote('deadlines', [{ id: 'dA', title: 'a', due: '2027-01-15T07:59:00.000Z', done: 1767000000000 }, { id: 'dB', title: 'b', due: '2027-01-16T07:59:00.000Z', done: 'yes' }]);
+ok(S.deadlines[0].done === 1767000000000 && S.deadlines[1].done === undefined, 'remote deadlines keep a real done stamp, drop junk');
+persistence.applyRemote('deadlines', []);
 persistence.applyRemote('scratch', { notes: [{ id: 'nX', html: '<img src=x onerror=alert(1)>hi<script>bad()</script>' }], openId: null });
 ok(!/[<>]/.test(S.scratch.notes[0].html.replace(/&lt;|&gt;/g, '')) && S.scratch.notes[0].html.includes('hi'), 'remote scratch html is sanitized');
 const file = JSON.parse(JSON.stringify(store.actions.exportData()));

@@ -50,6 +50,10 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
   optional `skip: [dayKey…]` = weeks left out of the series (one copy deleted). `moveBlock` with a new `day` shifts `skip` by the same days.
   Optional `done` on non-task blocks. `addBlock(fields)` (keeps `fields.id` if free — undo), `updateBlock(id, patch)`,
   `removeBlock(id)` → the removed block. All emit `'schedule'` once.
+  Round 31: optional `series` (string) ties the weekly blocks added together on the calendar's "recurring" tab (one
+  per weekday); the tab lists weekly blocks grouped by `series` (else by name + time) and removes a series at once.
+  A block with `course` and no taskId/deadlineId wears that class's tint. A `deadlineId` block reads as done once its
+  deadline is crossed off (one way: checking the block doesn't cross off the deadline).
 - **Tasks, more fields (round 5b).** Optional `line` (the notes-pad line that made it; board-made notes have none),
   `course`, `due` (label: 'today' | 'tomorrow' | 'Fri' | 'Jan 8' …), `dueAt` (ISO), `priority` (bool), `est` (minutes).
   Round 19: optional `board: 'life'` puts a task on the Today pegboard instead of the cork (pad lines under a `life` heading get it).
@@ -194,7 +198,9 @@ skater draws a heart beside it, and re-entering the mode each time the pond open
   signed-in browser; everyone else never loads the client.
 - Planner data starts empty. Slices `tasks`, `deadlines`, `blocks`, `pad`, `scratch` persist under `hub.v1.planner` with a
   per-slice `updated` time; edits emit `local-change` (sync listens). Deadlines: `addDeadline({ title, due, course, kind })`,
-  `updateDeadline(id, patch)`, `removeDeadline(id)` (emits `deadlines`). Backup: `exportData()` / `importData(file)`.
+  `updateDeadline(id, patch)`, `setDeadlineDone(id, done = true)` (round 31: stamps `done` = ms the first time, `false`
+  removes it), `removeDeadline(id)` (all emit `deadlines`). Crossed-off deadlines drop out of every "next / coming up"
+  view (room card, spot text, wall calendar, ice, today chip, schedule tray) but stay on the calendar, struck through. Backup: `exportData()` / `importData(file)`.
   Sync writes through `persistence.applyRemote()`, never through actions, so remote changes don't echo back.
   Sync never compares device clocks: server versions (`updated_at`, checked against `base_at`) decide, and a
   conflict merges by id (`src/sync/merge.js`). Planner HTML (scratch notes) passes `sanitizeHtml()` on the way in and out.

@@ -595,7 +595,7 @@ function constellationMode(I) {
   const nowMs = () => I.originMs + I.day * 864e5 + I.clockMin * 6e4;
   const place = (days) => { const r = .1 + .33 * Math.sqrt(clamp(days / 45, 0, 1)), a = -Math.PI / 2 + days * TAU / 30; return [.5 + Math.cos(a) * r, .5 + Math.sin(a) * r]; };
   function layout() {
-    const now = nowMs(), ds = (I.store?.state?.deadlines || []).slice().sort((a, b) => new Date(a.due) - new Date(b.due));
+    const now = nowMs(), ds = (I.store?.state?.deadlines || []).filter((d) => !d.done).sort((a, b) => new Date(a.due) - new Date(b.due));
     stars = []; missed = [];
     for (const d of ds) {
       const days = (new Date(d.due).getTime() - now) / 864e5;
