@@ -32,6 +32,9 @@ The links in each class folder are a newer slice. Run all of `supabase/schema.sq
 New query → paste → Run) so the server accepts it. Until then the rest of the planner keeps syncing and the
 links stay on the device you added them on.
 
+The calendar sync adds another one (what Val deleted from an imported calendar): same step, and the rest of its setup is in
+`docs/calendar-setup.md`.
+
 ## Course pages (private, for Val only)
 
 The class pages themselves never go in the public repo. Signed-in Val can still open them on the live site,
@@ -58,7 +61,7 @@ The free tier holds 1 GB of storage, and the six classes take about 50 MB. One f
 
 ## How sync decides
 
-Each slice (tasks, deadlines, blocks, pad, scratchpad, links) is saved whole. The server gives every saved copy a version
+Each slice (tasks, deadlines, blocks, pad, scratchpad, links, calendars) is saved whole. The server gives every saved copy a version
 (its own clock, set by a trigger in `supabase/schema.sql`), and a device sends its edit along with the version it
 started from. If someone else saved first, the server refuses the write instead of overwriting it.
 

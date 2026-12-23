@@ -6,6 +6,7 @@
 import './planner.css';
 import { mountDataPanel } from './planner-data.js';
 import { sanitizeHtml } from '../sanitize.js';
+import { occursOn } from '../occurs.js';
 
 const NOTE_COLORS = ['sage', 'blush', 'lilac', 'butter', 'sky'];   // rose stays drawable (old notes) but is out of the mix: too close to blush
 const NOTE_WEIGHT = { sage: 2, blush: 2, lilac: 2 };   // round 17: the soft trio comes up twice as often in the mix
@@ -1332,8 +1333,9 @@ export default {
     const blocks = () => S.blocks || S.schedule;
     const dayOf = (b) => b.day || todayKey();
     const blockById = (bid) => blocks().find((b) => b.id === bid);
-    const occurs = (b, day) => { const bd = dayOf(b); if (b.skip?.includes(day)) return false; return bd === day || (b.repeat === 'weekly' && bd < day && keyDate(bd).getDay() === keyDate(day).getDay()); };
-    const blocksOn = (day) => blocks().filter((b) => occurs(b, day));
+    /** Round 32: the calendar that sets this block's time (so it can't be moved here), or null. Val can still rename or delete it. */
+    const fixedBy = (b) => (b?.src?.key.startsWith('google:') ? 'google calendar' : b?.src?.key.startsWith('canvas:') ? 'canvas' : null);
+    const blocksOn = (day) => blocks().filter((b) => occursOn(b, day));
     const daysBetween = (a, b) => Math.round((keyDate(b) - keyDate(a)) / 864e5);
     const deadlineOf = (did) => S.deadlines.find((d) => d.id === did);
     const blockLabel = (b) => (b.taskId ? taskOf(b.taskId)?.text : b.deadlineId ? deadlineOf(b.deadlineId)?.title : null) || b.label || (b.kind === 'blocked' ? 'busy' : 'block');
@@ -1427,6 +1429,7 @@ export default {
 
       const helpId = `pl-tg-help-${uid}`, gridHelpId = `pl-tg-ghelp-${uid}`;
       const help = h('p', { class: 'pl-sr', id: helpId, text: `Arrow keys move the block by 15 minutes, left and right by a day. Shift with up or down changes its length. Delete removes it. N moves it to the next day. Space checks off a to-do. R repeats it weekly. F2 renames. Enter keeps, Escape puts it back.` });
+      const helpFixed = h('p', { class: 'pl-sr', id: `${helpId}-fixed`, text: 'Its time comes from a calendar. Delete removes it. F2 renames.' });
       const gridHelp = h('p', { class: 'pl-sr', id: gridHelpId, text: `Arrow keys pick a time${fixedDay ? '' : ' and day'}. Enter adds a block there.` });
       const range = h('h3', { class: 'pl-tg-range' });
       const prevBtn = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Previous week', title: 'Previous week', text: '‹', onclick: () => shiftWeek(-1) });
@@ -1446,7 +1449,7 @@ export default {
       const status = h('div', { class: 'pl-tg-status', role: 'status', hidden: true }, statusText, undoBtn);
       // round 18b: the schedule's edges, shown while a block or chip is carried: held there, the day turns (turnDay)
       const flipL = h('span', { class: 'pl-tg-flip is-l', 'aria-hidden': 'true', text: '‹' }), flipR = h('span', { class: 'pl-tg-flip is-r', 'aria-hidden': 'true', text: '›' });
-      const el = h('div', { class: `pl-tg is-${theme}${fixedDay ? ' is-fixed' : ''}` }, help, gridHelp, top, pills, scroller, status, fixedDay ? [flipL, flipR] : null);
+      const el = h('div', { class: `pl-tg is-${theme}${fixedDay ? ' is-fixed' : ''}` }, help, helpFixed, gridHelp, top, pills, scroller, status, fixedDay ? [flipL, flipR] : null);
 
       // ---------- days ----------
       const windowDays = () => Array.from({ length: 7 }, (_, i) => addDays(anchor, i));
@@ -1549,6 +1552,9 @@ export default {
           pt.hidden = !pr; pt.dataset.prio = pr || '';
           pt.replaceChildren(...(pr ? [h('span', { class: 'pl-prio-dot' }), PRIO_WORD[pr]] : []));
         }
+        const fixed = !!fixedBy(b);   // round 32: a calendar's block stays where the calendar puts it
+        n.classList.toggle('is-cal', fixed);
+        n.setAttribute('aria-roledescription', fixed ? 'block' : 'movable block'); n.setAttribute('aria-describedby', fixed ? helpFixed.id : helpId);
         n.querySelector('.pl-tb-rep').setAttribute('aria-pressed', String(b.repeat === 'weekly'));
         n.querySelector('.pl-tb-next').hidden = b.repeat === 'weekly';   // a weekly block moves as a series (drag / arrows)
         n.setAttribute('aria-label', [lbl, pr ? PRIO_SAY[pr] : '', b.kind === 'blocked' ? 'blocked' : '', done ? 'done' : '', b.repeat === 'weekly' ? 'every week' : '', dayLong(day), fmtRange(b.start, b.end)].filter(Boolean).join(', '));
@@ -1664,6 +1670,12 @@ export default {
         else if (u.type === 'unplan') { u.blocks.forEach((b) => store.actions.addBlock({ ...b })); const n = u.blocks.length; announce(`${n} to-do${n === 1 ? '' : 's'} back on the day`); }
         setStatus('undone', null);
       }
+      /** Round 32: a calendar sets this block's time: say so instead of moving it. Returns true when it did. */
+      function refuse(b) {
+        const by = fixedBy(b); if (!by) return false;
+        setStatus(`set in ${by}`, null); announce(`${blockLabel(b)} is set in ${by}.`);
+        return true;
+      }
       function commit(id, from, to, how, viewDay = to.day) {
         if (sameP(from, to)) return;
         ensureVisible(viewDay); showDay(viewDay);
@@ -1697,7 +1709,7 @@ export default {
       }
       // → / N: same time on the next day; the view stays where it is (undo in the status line)
       function nextDay(bid, view) {
-        const b = blockById(bid); if (!b || b.repeat === 'weekly') return;
+        const b = blockById(bid); if (!b || refuse(b) || b.repeat === 'weekly') return;
         const from = placement(b);
         if (kb?.id === bid) kb.base = from;
         commit(bid, from, { ...from, day: addDays(from.day, 1) }, 'next', view);
@@ -1739,7 +1751,7 @@ export default {
         announce(`${blockLabel(b)} ${blockDone(blockById(bid) || b) ? 'done' : 'not done'}.`);
       }
       function toggleRepeat(bid) {
-        const b = blockById(bid); if (!b) return;
+        const b = blockById(bid); if (!b || refuse(b)) return;
         store.actions.updateBlock(bid, { repeat: b.repeat === 'weekly' ? undefined : 'weekly' });
         const on = blockById(bid)?.repeat === 'weekly';
         setStatus(on ? `every ${DAYNAME[keyDate(dayOf(b)).getDay()]}` : 'one-off', null);
@@ -1888,6 +1900,7 @@ export default {
       }
       function lift() {
         if (!drag || drag.lifted) return;
+        if ((drag.mode === 'move' || drag.mode === 'resize') && refuse(blockById(drag.id))) { endDrag().n.focus({ preventScroll: true }); if (pending) render(); return; }
         drag.lifted = true;
         el.classList.add('is-dragging', drag.mode === 'resize' ? 'is-dragging-resize' : 'is-dragging-move');
         if (drag.mode === 'move') { drag.n.classList.add('is-from'); const b = blockById(drag.id); mkGhost(b.kind, blockLabel(b), blockTint(b)); }
@@ -2090,6 +2103,7 @@ export default {
         const b = blockById(id); if (!b) return;
         const cur = placement(b), dur = b.end - b.start, occ = e.currentTarget.dataset.day || cur.day;
         if (!kb || kb.id !== id) kb = { id, base: cur };
+        if (e.key.startsWith('Arrow') && fixedBy(b)) { e.preventDefault(); refuse(b); return; }
         let to = null, view = occ;   // a weekly copy in a later week: the series shifts, the view stays on this week
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           const dm = e.key === 'ArrowUp' ? -SNAP : SNAP;
@@ -2377,7 +2391,7 @@ export default {
       function series() {
         const by = new Map();
         for (const b of blocks()) {
-          if (b.repeat !== 'weekly') continue;
+          if (b.repeat !== 'weekly' || (b.until && b.until < todayKey())) continue;   // round 32: a finished class leaves the list
           const k = b.series || `${blockLabel(b)}|${b.start}|${b.end}|${b.course || ''}`;
           if (!by.has(k)) by.set(k, { key: k, label: blockLabel(b), start: b.start, end: b.end, course: b.course, kind: b.kind, tint: blockTint(b), ids: [], ws: [] });
           const g = by.get(k); g.ids.push(b.id); g.ws.push(keyDate(dayOf(b)).getDay());
@@ -2506,8 +2520,29 @@ export default {
         }
         grid.replaceChildren(...rows);
       }
+      // round 32: a removed deadline can be put back for 8 seconds (an imported one would otherwise be gone for good)
+      let goneDl = null, goneDlT = 0;
+      cleanups.push(() => clearTimeout(goneDlT));
+      function removeDl(d) {
+        const at = [...list.querySelectorAll('.pl-dl')].findIndex((x) => x.dataset.id === d.id);
+        clearTimeout(goneDlT); hl = { id: null, key: null };
+        const gone = store.actions.removeDeadline(d.id); if (!gone) return;
+        goneDl = { d: gone, at: Math.max(0, at) };
+        goneDlT = setTimeout(() => { goneDl = null; const had = list.contains(document.activeElement); renderList(); if (had) (addBtn.hidden ? fTitle : addBtn).focus({ preventScroll: true }); }, 8000);
+        renderList(); announce(`Removed ${d.title}.`);
+        list.querySelector('.pl-rep-undo')?.focus({ preventScroll: true });
+      }
+      function undoDl() {
+        if (!goneDl) return;
+        const { d } = goneDl; goneDl = null; clearTimeout(goneDlT);
+        store.actions.restoreDeadline(d); renderList(); announce(`${d.title} is back.`);
+        list.querySelector(`.pl-dl[data-id="${d.id}"]`)?.focus({ preventScroll: true });
+      }
       function renderList() {
         const t = now(), all = deadlines();
+        const goneRow = goneDl && h('li', { class: 'pl-rep-gone' }, h('span', {}, h('s', { text: goneDl.d.title }), ' removed'),
+          h('button', { class: 'pl-rep-undo', type: 'button', text: 'undo', 'aria-label': `Undo removing ${goneDl.d.title}`, onclick: undoDl }));
+        if (!all.length && goneRow) { list.replaceChildren(goneRow); return; }
         if (!all.length) {
           list.replaceChildren(h('li', { class: 'pl-dl-empty' }, 'nothing due yet'));
           if (form.hidden) openForm(true);
@@ -2534,10 +2569,13 @@ export default {
             h('span', { class: 'pl-dl-cd', text: d.done ? 'done' : cd.text }))));
           if (c) li.dataset.course = c.code;
           if (hl.id === d.id) li.append(h('button', { class: 'pl-dl-x', type: 'button', text: 'remove', 'aria-label': `Remove ${d.title}`,
-            onclick: () => { hl = { id: null, key: null }; store.actions.removeDeadline(d.id); announce(`Removed ${d.title}.`); addBtn.hidden ? fTitle.focus() : addBtn.focus(); } }));
+            onclick: () => removeDl(d) }));
           return li;
         };
-        list.replaceChildren(...open.map(row), ...(done.length ? [h('li', { class: 'pl-dl-sep', 'aria-hidden': 'true', text: 'done' })] : []), ...done.map(row));
+        const rows = [...open, ...done].map(row);
+        if (goneRow) rows.splice(Math.min(goneDl.at, rows.length), 0, goneRow);
+        list.replaceChildren(...rows);
+        if (done.length) list.querySelector('li.is-done').before(h('li', { class: 'pl-dl-sep', 'aria-hidden': 'true', text: 'done' }));
       }
       /** Round 31: cross a deadline off (or put it back). It moves to the done group; focus follows its check. */
       function crossOff(d, byKey) {

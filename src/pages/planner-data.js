@@ -83,6 +83,18 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
       el('div', { class: 'pl-data-row' }, input, el('button', { class: 'pl-btn pl-btn-gold', type: 'submit', text: 'send code', disabled: busy || !sync })));
   }
 
+  // round 32: Canvas and Google → the planner (src/calendars/). "sync now" looks at them too
+  function calendarsSection() {
+    const c = st.email && st.calendars; if (!c || !(c.at || c.busy || c.canvas || c.google)) return null;
+    const line = (name, l, word) => l && [el('dt', { text: name }), el('dd', { class: l.status === 'error' ? 'is-bad' : null, text: l.status === 'error' ? 'couldn’t read it' : l.status === 'unset' ? 'not set up' : `${l.count} ${word}${l.count === 1 ? '' : 's'}` })];
+    const lines = [line('canvas', c.canvas, 'deadline'), line('google', c.google, 'event')].filter(Boolean).flat();
+    const at = c.at ? new Date(c.at) : null, today = at && at.toDateString() === new Date().toDateString();
+    return el('section', { class: 'pl-data-sec' },
+      el('h3', { class: 'pl-data-h', text: 'calendars' }),
+      lines.length ? el('dl', { class: 'pl-cal-lines' }, lines) : null,
+      c.busy || at ? el('p', { class: 'pl-data-p pl-data-dim', text: c.busy ? 'checking…' : `checked ${at.toLocaleString([], { ...(today ? {} : { month: 'short', day: 'numeric' }), hour: 'numeric', minute: '2-digit' })}` }) : null);
+  }
+
   // dev server only: copy the course pages (content/) to Val's private storage, so the live site can show them to Val
   function coursesSection() {
     if (!import.meta.env.DEV || !st.email) return null;
@@ -144,12 +156,14 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
   }
 
   function paint() {
-    chip.dataset.status = st.status; chipText.textContent = LABEL[st.status] || st.status;
-    chip.setAttribute('aria-label', `Planner data: ${LABEL[st.status] || st.status}`);
+    const trouble = st.status === 'synced' && st.calendars?.problem;   // the calendars haven't loaded for a day
+    const label = trouble ? 'calendar problem' : LABEL[st.status] || st.status;
+    chip.dataset.status = trouble ? 'error' : st.status; chipText.textContent = label;
+    chip.setAttribute('aria-label', `Planner data: ${label}`);
     if (pop.hidden) return;
     const had = pop.contains(document.activeElement) ? document.activeElement : null;
     const keep = had?.getAttribute('aria-label') || had?.textContent;
-    pop.replaceChildren(...[syncSection(), coursesSection(), fileSection(), msg].filter(Boolean));
+    pop.replaceChildren(...[syncSection(), calendarsSection(), coursesSection(), fileSection(), msg].filter(Boolean));
     if (had && !pop.contains(had)) {   // repainted: put focus back on the matching control
       const match = [...pop.querySelectorAll('input, button')].find((x) => (x.getAttribute('aria-label') || x.textContent) === keep);
       (match || pop.querySelector('input, button'))?.focus();

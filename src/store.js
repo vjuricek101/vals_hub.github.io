@@ -3,18 +3,18 @@
 // keys). src/sync/ mirrors it to Val's own account when signed in. Nothing personal is ever bundled with the site.
 import { sanitizeHtml } from './sanitize.js';
 import { parseLinks, safeUrl } from './links-format.js';
+import { occursOn } from './occurs.js';
+import { cut } from './text.js';
 
 let seq = 100;
 const dayKey = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
 const id = (p) => `${p}${Date.now().toString(36)}${(++seq).toString(36)}`;   // unique across devices (sync merges by id)
 const keyMs = (k) => { const [y, m, dd] = k.split('-').map(Number); return new Date(y, m - 1, dd).getTime(); };
-const wday = (k) => { const [y, m, dd] = k.split('-').map(Number); return new Date(y, m - 1, dd).getDay(); };
-const occursOn = (b, k) => { const bd = b.day || k; if (b.skip?.includes(k)) return false; return bd === k || (b.repeat === 'weekly' && bd < k && wday(bd) === wday(k)); };
 
 /** The planner slices: what persists, exports and syncs. Each one is replaced whole (last write wins per slice). */
-export const SLICES = ['tasks', 'deadlines', 'blocks', 'pad', 'scratch', 'links'];
-const EVENT_OF = { tasks: 'tasks', deadlines: 'deadlines', blocks: 'schedule', pad: 'pad', scratch: 'scratch', links: 'links' };
-const SLICE_OF = { tasks: 'tasks', deadlines: 'deadlines', schedule: 'blocks', pad: 'pad', scratch: 'scratch', links: 'links' };
+export const SLICES = ['tasks', 'deadlines', 'blocks', 'pad', 'scratch', 'links', 'calendars'];
+const EVENT_OF = { tasks: 'tasks', deadlines: 'deadlines', blocks: 'schedule', pad: 'pad', scratch: 'scratch', links: 'links', calendars: 'calendars' };
+const SLICE_OF = { tasks: 'tasks', deadlines: 'deadlines', schedule: 'blocks', pad: 'pad', scratch: 'scratch', links: 'links', calendars: 'calendars' };
 const emptySlice = {
   tasks: () => [],
   deadlines: () => [],
@@ -22,6 +22,7 @@ const emptySlice = {
   pad: () => ({ lines: [{ id: 'p0', kind: 'title', text: 'today' }] }),
   scratch: () => ({ notes: [], openId: null }),
   links: () => ({ items: [] }),
+  calendars: () => ({ hidden: {} }),
 };
 
 const state = {
@@ -31,7 +32,8 @@ const state = {
   // round 22: archived tasks (the desk drawer). Kept out of `tasks` so nothing else sees them, but saved and synced
   // inside the tasks slice with an `archived` stamp (sliceOut / setTasks below), so the server needs no new slice.
   archive: [],
-  // hard deadlines: { id, title, due (ISO), course (course id | null), kind: hw | lab | exam | admin | other, done? (ms, crossed off) }
+  // hard deadlines: { id, title, due (ISO), course (course id | null), kind: hw | lab | exam | admin | other, done? (ms, crossed off), src? }
+  // src (round 32, also on blocks) = where a calendar item came from and what its calendar last said (docs/contract.md)
   deadlines: emptySlice.deadlines(),
   // time blocks (minutes from midnight) on a local 'YYYY-MM-DD' day. kind deep|class|light|rest|review|blocked|task;
   // repeat: 'weekly' → same weekday every week from `day` on. `schedule` (below) is TODAY's slice of it.
@@ -42,7 +44,7 @@ const state = {
     { id: 'ee180', code: 'EE 180', title: 'Digital Systems', glass: 'fluted', tint: 'sage', page: 'classes/ee180/html/ee180_coursepage.html' },
     { id: 'ee292a', code: 'EE 292A', title: 'Digital Design Flow', glass: 'fluted', tint: 'blush', page: 'classes/ee292a/html/ee292a_coursepage.html' },
     { id: 'ee272', code: 'EE 272', title: 'Accelerator Design', glass: 'fluted', tint: 'sage', page: 'classes/ee272/html/ee272_coursepage.html' },
-    { id: 'physics41', code: 'PHYS 41', title: 'Mechanics', glass: 'fluted', tint: 'blush', page: 'classes/physics41/html/ph41_coursepage.html' },
+    { id: 'physics41', code: 'PHYS 41', aliases: ['PHYSICS 41'], title: 'Mechanics', glass: 'fluted', tint: 'blush', page: 'classes/physics41/html/ph41_coursepage.html' },
     { id: 'ee102a', code: 'EE 102A', title: 'Signals & Systems', glass: 'fluted', tint: 'lavender', page: 'classes/ee102a/html/ee102a_coursepage.html' },
   ],
   notes: [],      // notes desk fills: { id, course, title, updated, blocks:[{type,text}] }
@@ -53,6 +55,8 @@ const state = {
   scratch: emptySlice.scratch(),   // note: { id, html, pinned, created, updated, deleted: null | ms }
   // Useful links, filed in each class folder: { items: [{ id, course, href, title, note, created }] } (newest first)
   links: emptySlice.links(),
+  // Calendar sync (round 32): the imported items Val deleted, so they never come back. hidden: { [src.key or src.series]: ms }
+  calendars: emptySlice.calendars(),
   nav: { station: 'hub', sub: null, course: null },
   focus: null,    // { label, minutes, startedAt }
 };
@@ -64,6 +68,27 @@ const emit = (evt, payload) => {
   if (evt !== 'change') for (const fn of subs.get('change') || []) { try { fn({ evt, payload }); } catch (e) { console.error(e); } }
 };
 const task = (tid) => state.tasks.find((t) => t.id === tid);
+
+/** Val deleted an imported item: remember it. Deleting the last weekday of a weekly event hides the whole series (a half that
+ *  already ended, from before Google split it, doesn't count). `also` = Val's own copy that a real assignment replaced. */
+function hideImported(x) {
+  const s = x.src; if (!s) return;
+  const hidden = { ...state.calendars.hidden, [s.key]: Date.now(), ...(s.also ? { [s.also]: Date.now() } : {}) }, today = dayKey(now());
+  if (s.series && x.repeat === 'weekly' && !state.blocks.some((b) => b !== x && b.repeat === 'weekly' && b.src?.series === s.series && !(b.until && b.until < today))) hidden[s.series] = Date.now();
+  state.calendars = { hidden }; emit('calendars', state.calendars);
+}
+/** ...and it's back (undo). */
+function unhideImported(x) {
+  const s = x.src, h = state.calendars.hidden; if (!s || !(s.key in h || s.series in h || s.also in h)) return;
+  const { [s.key]: _k, [s.series]: _s, [s.also]: _a, ...hidden } = h;
+  state.calendars = { hidden }; emit('calendars', state.calendars);
+}
+/** a scheduled block for a removed deadline falls back to its own label instead of pointing at nothing. Returns true if any did. */
+function unlinkDeadline(d) {
+  let any = false;
+  for (const b of state.blocks) if (b.deadlineId === d.id) { b.label = b.label || d.title; delete b.deadlineId; any = true; }
+  return any;
+}
 
 const actions = {
   addTask(text, { x = .4, y = .4, color = 'butter' } = {}) { const t = { id: id('t'), text, done: false, color, x, y }; state.tasks.push(t); emit('tasks', state.tasks); return t; },
@@ -105,10 +130,10 @@ const actions = {
     const b = { kind: 'light', label: '', day: dayKey(now()), start: 9 * 60, end: 10 * 60, ...fields };
     if (!b.id || state.blocks.some((x) => x.id === b.id)) b.id = id('b');
     b.start = Math.max(0, Math.min(24 * 60 - 15, b.start)); b.end = Math.max(b.start + 15, Math.min(24 * 60, b.end));
-    state.blocks.push(b); emit('schedule', state.schedule); return b;
+    state.blocks.push(b); unhideImported(b); emit('schedule', state.schedule); return b;
   },
   updateBlock(bid, patch = {}) { const b = state.blocks.find((x) => x.id === bid); if (!b) return null; const { id: _i, ...rest } = patch; Object.assign(b, rest); emit('schedule', state.schedule); return b; },
-  removeBlock(bid) { const b = state.blocks.find((x) => x.id === bid); if (!b) return null; state.blocks = state.blocks.filter((x) => x !== b); emit('schedule', state.schedule); return b; },
+  removeBlock(bid) { const b = state.blocks.find((x) => x.id === bid); if (!b) return null; state.blocks = state.blocks.filter((x) => x !== b); hideImported(b); emit('schedule', state.schedule); return b; },
   // Batched post-it changes (the notes pad): ONE 'tasks' event, then 'task:done' for each first-time completion made by an
   // update (adds never fire it — a line that was already ticked isn't a new win). add[].id is kept if unused (undo).
   /** round 22: put a task in the desk drawer (padText: its notes-pad line, so unarchiving can write it back) */
@@ -197,9 +222,36 @@ const actions = {
   removeDeadline(did) {
     const d = state.deadlines.find((x) => x.id === did); if (!d) return null;
     state.deadlines = state.deadlines.filter((x) => x !== d);
-    // a scheduled block for it falls back to its own label instead of pointing at nothing
-    for (const b of state.blocks) if (b.deadlineId === did) { b.label = b.label || d.title; delete b.deadlineId; }
+    unlinkDeadline(d); hideImported(d);
     emit('deadlines', state.deadlines); emit('schedule', state.schedule); return d;
+  },
+  /** Undo removeDeadline: the same deadline goes back, and an imported one isn't hidden any more. */
+  restoreDeadline(d) {
+    if (!d || state.deadlines.some((x) => x.id === d.id)) return null;
+    state.deadlines.push(d); unhideImported(d); emit('deadlines', state.deadlines); return d;
+  },
+  /** Round 32: what a calendar check changes (src/calendars/reconcile.js), all at once: at most one 'deadlines' and one
+   *  'schedule' event, none when nothing changed. A removal here is the calendar's doing, so it isn't added to `hidden`.
+   *  Ops = { add: item[], update: { id, patch }[], remove: id[] }; an undefined value in a patch deletes that field. */
+  applyCalendar({ deadlines = {}, blocks = {} } = {}) {
+    let schedule = false;
+    const run = (k, { add = [], update = [], remove = [] }) => {
+      const out = new Set(remove), gone = state[k].filter((x) => out.has(x.id));
+      state[k] = state[k].filter((x) => !out.has(x.id));
+      let n = gone.length;
+      if (k === 'deadlines') for (const d of gone) if (unlinkDeadline(d)) schedule = true;
+      for (const u of update) {
+        const x = state[k].find((y) => y.id === u.id); if (!x) continue;
+        for (const [f, v] of Object.entries(u.patch)) if (v === undefined) delete x[f]; else x[f] = v;
+        n++;
+      }
+      for (const a of add) if (!state[k].some((x) => x.id === a.id)) { state[k].push(a); n++; }
+      return n > 0;
+    };
+    const dl = run('deadlines', deadlines); if (run('blocks', blocks)) schedule = true;
+    if (dl) emit('deadlines', state.deadlines);
+    if (schedule) emit('schedule', state.schedule);
+    return dl || schedule;
   },
   /** Everything the planner holds, as one JSON-safe object (the export file, minus its wrapper). */
   snapshot() { return JSON.parse(JSON.stringify(Object.fromEntries(SLICES.map((k) => [k, sliceOut(k)])))); },
@@ -239,7 +291,7 @@ const EXPORT_APP = 'vals-hub';
 const SAMPLE_IDS = new Set([...'12345'].map((n) => `t${n}`).concat([...'012345'].map((n) => `p${n}`), Array.from({ length: 24 }, (_, i) => `s${i + 1}`)));
 const updated = Object.fromEntries(SLICES.map((k) => [k, 0]));
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-const str = (v, max = 2000) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, max);
+const str = (v, max = 2000) => cut(typeof v === 'string' ? v : v == null ? '' : String(v), max);
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
 const KINDS = new Set(['hw', 'lab', 'exam', 'admin', 'other']);
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -249,15 +301,23 @@ function cleanLink(l) {
   if (!u || typeof l.id !== 'string' || !l.id) return null;
   return { id: l.id, course: typeof l.course === 'string' ? l.course : null, href: u.href.slice(0, 2000), title: str(l.title, 300).trim(), note: str(l.note, 1000).trim(), created: num(l.created, Date.now()) };
 }
+const days = (v) => (Array.isArray(v) ? v.filter((x) => DAY_RE.test(x)) : undefined);
+/** Where an imported item came from (round 32), type-checked; undefined when it isn't usable. */
+function cleanSrc(s) {
+  if (!isObj(s) || typeof s.key !== 'string' || !s.key || typeof s.feed !== 'string' || !s.feed) return undefined;
+  return { key: s.key, feed: s.feed, title: str(s.title, 200), course: typeof s.course === 'string' ? s.course : null, kind: str(s.kind, 20),
+    ...(typeof s.series === 'string' && s.series ? { series: s.series } : {}), ...(days(s.skip)?.length ? { skip: days(s.skip) } : {}), ...(s.linked === true ? { linked: true } : {}), ...(typeof s.also === 'string' && s.also ? { also: s.also } : {}) };
+}
 const withId = (arr) => (Array.isArray(arr) ? arr.filter((x) => isObj(x) && typeof x.id === 'string' && x.id) : null);
 /** Type-check and clean a slice that came from outside this browser (an import file, the sync server).
  *  Returns the cleaned copy, or null when it isn't the right shape at all. Scratch HTML goes through the sanitizer. */
 function cleanSlice(k, v) {
   if (k === 'tasks') return withId(v)?.map((t) => ({ ...t, text: str(t.text, 500), done: !!t.done, board: t.board === 'life' ? 'life' : undefined, prio: ['high', 'med', 'low'].includes(t.prio) ? t.prio : t.prio === null ? null : undefined, archived: num(t.archived) > 0 ? num(t.archived) : undefined, padText: t.archived && typeof t.padText === 'string' ? str(t.padText, 500) : undefined, x: Math.min(1, Math.max(0, num(t.x, .4))), y: Math.min(1, Math.max(0, num(t.y, .4))) })) ?? null;
-  if (k === 'deadlines') return withId(v)?.filter((d) => !Number.isNaN(Date.parse(d.due))).map((d) => ({ ...d, title: str(d.title, 200) || 'untitled', due: new Date(d.due).toISOString(), course: typeof d.course === 'string' ? d.course : null, kind: KINDS.has(d.kind) ? d.kind : 'other', done: num(d.done) > 0 ? num(d.done) : undefined })) ?? null;
-  if (k === 'blocks') return withId(v)?.filter((b) => DAY_RE.test(b.day)).map((b) => { const start = Math.min(1425, Math.max(0, num(b.start, 540))); return { ...b, label: str(b.label, 200), start, end: Math.min(1440, Math.max(start + 15, num(b.end, start + 60))), skip: Array.isArray(b.skip) ? b.skip.filter((x) => DAY_RE.test(x)) : undefined }; }) ?? null;
+  if (k === 'deadlines') return withId(v)?.filter((d) => !Number.isNaN(Date.parse(d.due))).map((d) => ({ ...d, title: str(d.title, 200) || 'untitled', due: new Date(d.due).toISOString(), course: typeof d.course === 'string' ? d.course : null, kind: KINDS.has(d.kind) ? d.kind : 'other', done: num(d.done) > 0 ? num(d.done) : undefined, src: cleanSrc(d.src) })) ?? null;
+  if (k === 'blocks') return withId(v)?.filter((b) => DAY_RE.test(b.day)).map((b) => { const start = Math.min(1425, Math.max(0, num(b.start, 540))); return { ...b, label: str(b.label, 200), start, end: Math.min(1440, Math.max(start + 15, num(b.end, start + 60))), skip: days(b.skip), until: DAY_RE.test(b.until) ? b.until : undefined, src: cleanSrc(b.src) }; }) ?? null;
   if (k === 'pad') { const lines = isObj(v) ? withId(v.lines) : null; return lines && { lines: lines.map((l) => ({ ...l, kind: str(l.kind, 20) || 'text', text: str(l.text, 2000) })) }; }
   if (k === 'scratch') { const notes = isObj(v) ? withId(v.notes) : null; return notes && { notes: notes.map((n) => ({ ...n, html: sanitizeHtml(n.html), pinned: !!n.pinned, created: num(n.created, Date.now()), updated: num(n.updated, Date.now()), deleted: n.deleted == null ? null : num(n.deleted, null) })), openId: typeof v.openId === 'string' ? v.openId : null }; }
+  if (k === 'calendars') return isObj(v) && isObj(v.hidden) ? { hidden: Object.fromEntries(Object.entries(v.hidden).filter(([, t]) => num(t) > 0).map(([key, t]) => [key, num(t)])) } : null;
   if (k === 'links') {
     if (isObj(v) && Array.isArray(v.items)) return { items: v.items.map(cleanLink).filter(Boolean) };
     if (isObj(v) && typeof v.text === 'string') {   // the short-lived notepad version (one text for every class): file each link under the class its heading named
@@ -268,7 +328,7 @@ function cleanSlice(k, v) {
   }
   return null;
 }
-const isEmptySlice = (k) => (k === 'pad' ? !state.pad.lines.some((l) => l.id !== 'p0') : k === 'scratch' ? !state.scratch.notes.length : k === 'links' ? !state.links.items.length : k === 'tasks' ? !state.tasks.length && !state.archive.length : !state[k].length);
+const isEmptySlice = (k) => (k === 'pad' ? !state.pad.lines.some((l) => l.id !== 'p0') : k === 'scratch' ? !state.scratch.notes.length : k === 'links' ? !state.links.items.length : k === 'calendars' ? !Object.keys(state.calendars.hidden).length : k === 'tasks' ? !state.tasks.length && !state.archive.length : !state[k].length);
 /** round 22: the tasks slice as saved / synced = live tasks + archived ones (each with its `archived` stamp) */
 const sliceOut = (k) => (k === 'tasks' ? [...state.tasks, ...state.archive] : state[k]);
 function setTasks(all) { state.tasks = all.filter((t) => !t.archived); state.archive = all.filter((t) => t.archived); }

@@ -46,6 +46,7 @@ The prototype is kept as the local tag `prototype-final` (pushed only with Val's
 - [x] Sync: `src/sync/` adapter behind the same store API (email-code sign-in, pull, push with debounce, server-stamped versions with a stale-write check, merge by id on conflict, realtime, offline handling). SQL schema and RLS policies in `supabase/schema.sql`. The public URL and publishable key live in `src/sync/config.js`, so there's no env setup.
 - [x] Supabase set up by Val (2026-12-20). Verified end to end between two browsers: upload, live updates (~4 s), first sign-in merge, same-moment edits on both (both kept), deletes, scratch notes. Anonymous reads and writes are refused.
 - [x] Val turned off new sign-ups (Authentication → Sign In / Providers), 2026-12-20.
+- [ ] Calendar sync (round 32): Canvas and Google Calendar into the planner. Built and tested with invented feeds. Left: Val's setup (`docs/calendar-setup.md`), then a first check against the real calendars.
 - [x] Deadlines are real data: add from the calendar's "hard deadlines" card (the class is picked from the title), remove from a selected deadline.
 
 ### 3. Content pipeline
@@ -95,6 +96,6 @@ now runs the colour check and the store tests, then builds and deploys.
 
 ## Needs Val along the way
 - Approve each commit and push.
-- Workstream 2: ~~create the Supabase project and sign in once~~ (done). ~~Turn off new sign-ups~~ (done). ~~Re-run `supabase/schema.sql` for the class links slice~~ (done).
+- Workstream 2: ~~create the Supabase project and sign in once~~ (done). ~~Turn off new sign-ups~~ (done). ~~Re-run `supabase/schema.sql` for the class links slice~~ (done). Calendar sync: the steps in `docs/calendar-setup.md`, before it goes live.
 - Workstream 7: ~~switch GitHub Pages to the Actions source~~ (done).
 - Sign-off on each page in the browser.

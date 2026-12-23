@@ -55,15 +55,15 @@ export function titleFromUrl(u) {
   return last.charAt(0).toUpperCase() + last.slice(1);
 }
 
-/** A course whose code appears in the text ("CS 217", "cs217", "ee 292a"), or null. */
+/** A course whose code (or one of its `aliases`) appears in the text ("CS 217", "cs217", "ee 292a"), or null. */
 export function courseIn(text, courses = []) {
   const t = text.toLowerCase();
-  return courses.find((c) => {
-    const [, letters, rest] = c.code.toLowerCase().match(/^([a-z]+)\s*(.*)$/) || [];
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return courses.find((c) => [c.code, ...(c.aliases || [])].some((code) => {
+    const [, letters, rest] = code.toLowerCase().match(/^([a-z]+)\s*(.*)$/) || [];
     if (!letters) return false;
-    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return new RegExp(`(?<![a-z])${esc(letters)}[\\s_-]*${esc(rest.replace(/\s+/g, ''))}(?![0-9])`).test(t);
-  }) || null;
+  })) || null;
 }
 
 const SEP_RE = /^[\s\-–—:|·•>,.;]+|[\s\-–—:|·•<,.;]+$/g;   // separators left around the title once the URL is cut out

@@ -654,3 +654,26 @@ second tab similar to hard deadlines for adding recurring events".
 Checked at 1440×900, 1024×768 and phone 375 (no sideways scroll), the tab keys (← → Home End), add, remove + undo,
 and the room card check + undo, with sample data in the browser pane only.
 
+
+## Round 32: Canvas and Google Calendar in the planner (2026-12-22)
+
+Val asked for their Canvas, Gradescope and Google calendars in the planner. Design and rules:
+`docs/superpowers/specs/2026-12-22-calendar-sync-design.md`. Setup: `docs/calendar-setup.md`.
+
+- **One way.** Into the hub only; nothing is written back. Gradescope has no feed, so Val types what Canvas is missing into
+  their own Canvas calendar.
+- **They look like everything else.** Canvas due dates join the hard deadlines and Google events join the schedule in their
+  class's colour. No badge, no source label, no instructions.
+- **The calendar decides when; Val decides the rest.** An imported block has no handle, → or ↻, and trying to move it says
+  "set in google calendar". Renaming, deleting and crossing off work as usual and survive every sync.
+- **Undo on hard deadlines.** Removing one leaves "~~name~~ removed · undo" in its place for 8 seconds, like the recurring
+  tab. An imported deadline would otherwise be gone for good after one wrong tap.
+- **The sync panel** gets a "calendars" section: a count for each, when they were last read, and "couldn't read it" in the
+  error colour. The chip says "calendar problem" only after a day of failing.
+- **Recurring tab:** a class that has ended leaves the list; its past weeks stay on the calendar.
+- Fixed in passing (already there): the calendar week's date header covered part of the sync panel, and on a phone the panel
+  ran 49px off the left edge.
+
+Checked at 1440×900, 1024×768 and phone 375 with invented calendars and a pretend sign-in in the browser pane only: import,
+a second sync that changes nothing, refused arrows and drags, rename, remove + undo, a failing calendar. The real calendars
+have not been read yet; that first check is Val's.

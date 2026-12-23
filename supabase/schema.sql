@@ -16,10 +16,11 @@ create table if not exists public.planner_slices (
   constraint planner_slices_data_size check (pg_column_size(data) < 2000000)   -- 2 MB per slice is plenty
 );
 
--- which slices exist (re-run this file after adding one; 'links' = the useful links in each class folder)
+-- which slices exist (re-run this file after adding one; 'links' = the useful links in each class folder,
+-- 'calendars' = the imported calendar items Val deleted)
 alter table public.planner_slices drop constraint if exists planner_slices_slice_check;
 alter table public.planner_slices add constraint planner_slices_slice_check
-  check (slice in ('tasks', 'deadlines', 'blocks', 'pad', 'scratch', 'links'));
+  check (slice in ('tasks', 'deadlines', 'blocks', 'pad', 'scratch', 'links', 'calendars'));
 
 alter table public.planner_slices enable row level security;
 

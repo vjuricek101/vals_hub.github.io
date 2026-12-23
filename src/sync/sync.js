@@ -14,7 +14,7 @@
 // Sign-in: an emailed 6-digit code (typed here), or the email's link (PKCE: ?code=… on return, no hash involved).
 import { createClient } from '@supabase/supabase-js';
 import { store, persistence, SLICES } from '../store.js';
-import { mergeSlice } from './merge.js';
+import { mergeSlice, newestUnsupported } from './merge.js';
 import { SUPABASE_URL, SUPABASE_KEY, AUTH_STORAGE_KEY } from './config.js';
 
 const TABLE = 'planner_slices';
@@ -23,7 +23,7 @@ const META_KEY = 'hub.v1.sync';
 const PUSH_DELAY = 1200;
 // slices added after the table was first set up: if the server hasn't been updated for one yet (its check constraint
 // refuses the row), that slice stays on this device and the rest of the planner keeps syncing
-const NEWER = ['links'];
+const NEWER = ['links', 'calendars'];   // oldest first
 const OFFLINE_NOTE = 'changes are saved here and will sync when you’re back online';
 
 const loadMeta = () => { try { const m = JSON.parse(localStorage.getItem(META_KEY) || 'null'); if (m && m.v === 1) return m; } catch { /* */ } return { v: 1, owner: null, base: {}, synced: {} }; };
@@ -42,17 +42,38 @@ export function createSync() {
   const listeners = new Set();
   const setStatus = (s, d = '') => { status = s; detail = d; for (const fn of listeners) { try { fn(api.state()); } catch (e) { console.error(e); } } };
 
+  // ---------- calendars (round 32): Canvas and Google → the planner, after a planner sync ----------
+  let calendars = null, loadingCalendars = null;
+  /** The calendar module (and its feed parser), loaded once someone is signed in. */
+  const getCalendars = () => (loadingCalendars ??= import('../calendars/index.js').then((m) => {
+    calendars = m.createCalendars({ store, fetchFeeds, onChange: () => setStatus(status, detail) });
+    return calendars;
+  }));
+  async function fetchFeeds() {
+    const uid = user?.id; if (!uid) throw new Error('signed out');
+    const { data, error } = await client.functions.invoke('calendars', { method: 'POST' });
+    if (error) throw error;
+    if (user?.id !== uid) throw new Error('signed out');
+    return data?.feeds;
+  }
+  /** Look at the calendars if it's time (or `now`), but only on top of an up-to-date planner. */
+  async function lookAtCalendars(now = false) {
+    if (!user || status !== 'synced') return;
+    try { const c = await getCalendars(); if (user) await (now ? c.check() : c.maybeCheck()); } catch (e) { console.warn('[calendars] couldn’t start:', e?.message || e); }
+  }
+  async function forgetCalendars() { try { (await getCalendars()).reset(); } catch { /* it never loaded: nothing under way */ } }
+
   // ---------- auth ----------
   client.auth.onAuthStateChange((evt, session) => {
     const next = session?.user || null;
     if (next?.id === user?.id) return;
     user = next;
     if (user) setTimeout(() => { claim(user.id); subscribe(); run(); }, 0);   // outside the auth callback (supabase-js advice)
-    else { unsubscribe(); setStatus('signed-out'); }
+    else { unsubscribe(); calendars?.reset(); setStatus('signed-out'); }
   });
   /** This device's planner now belongs to `uid`. If it belonged to someone else, clear it before syncing. */
   function claim(uid) {
-    if (meta.owner && meta.owner !== uid) { persistence.reset(); meta = { v: 1, owner: uid, base: {}, synced: {} }; }
+    if (meta.owner && meta.owner !== uid) { forgetCalendars(); persistence.reset(); meta = { v: 1, owner: uid, base: {}, synced: {} }; }
     else meta.owner = uid;
     saveMeta();
   }
@@ -115,9 +136,10 @@ export function createSync() {
       const stamps = persistence.updated();
       const batch = ks.map((k) => ({ user_id: user.id, slice: k, data: persistence.read(k), base_at: meta.base[k] || null }));
       const { data, error } = await client.from(TABLE).upsert(batch, { onConflict: 'user_id,slice' }).select('slice, updated_at');
-      if (error?.code === '23514' && ks.some((k) => NEWER.includes(k))) {
-        for (const k of NEWER) unsupported.add(k);
-        console.warn('[sync] this Supabase project doesn’t accept class links yet: re-run supabase/schema.sql (docs/sync-setup.md). It stays on this device until then.');
+      const held = error?.code === '23514' ? newestUnsupported(ks, NEWER, unsupported) : null;
+      if (held) {
+        unsupported.add(held);
+        console.warn(`[sync] this Supabase project doesn’t accept “${held}” yet: re-run supabase/schema.sql (docs/sync-setup.md). It stays on this device until then.`);
         continue;
       }
       if (error) throw error;
@@ -143,7 +165,7 @@ export function createSync() {
     busy = (async () => {
       try {
         do { again = false; await pull(); await push(); } while (again);
-        lastSynced = Date.now(); setStatus('synced');
+        lastSynced = Date.now(); setStatus('synced'); lookAtCalendars();
       } catch (e) { offlineOr(e); }
       finally { busy = null; }
     })();
@@ -176,10 +198,10 @@ export function createSync() {
   addEventListener('pagehide', flush);
 
   const api = {
-    state: () => ({ status, detail, email: user?.email || null, lastSynced, pending: SLICES.filter((k) => isDirty(k) && !unsupported.has(k)).length }),
+    state: () => ({ status, detail, email: user?.email || null, lastSynced, calendars: user ? calendars?.state() || null : null, pending: SLICES.filter((k) => isDirty(k) && !unsupported.has(k)).length }),
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     sendCode, verifyCode, signOut,
-    syncNow: () => run(),
+    syncNow: () => run().then(() => lookAtCalendars(true)),
     /** The signed-in person's id once the saved session is read (null when signed out). */
     async userId() { const { data } = await client.auth.getSession(); return data?.session?.user?.id || null; },
     /** The private course-pages bucket (src/sync/course-pages.js uses it). */

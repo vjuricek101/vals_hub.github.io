@@ -8,13 +8,14 @@
     "build": "vite build",
     "preview": "vite preview",
     "sync": "tools/sync-courses.sh",
-    "test:unit": "node tests/unit/store.test.mjs",
+    "test:unit": "node tests/unit/store.test.mjs && node tests/unit/calendars-read.test.mjs && node tests/unit/calendars-reconcile.test.mjs && node tests/unit/calendars-function.test.mjs && node tests/unit/calendars-run.test.mjs",
     "lint:colours": "node tools/check-colours.mjs",
     "lint:tokens": "node tools/check-tokens.mjs",
     "lint": "node tools/check-colours.mjs && node tools/check-tokens.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.1",
+    "ical.js": "2.2.1",
     "three": "0.170.0",
     "three-gpu-pathtracer": "0.0.23",
     "three-mesh-bvh": "0.8.3"

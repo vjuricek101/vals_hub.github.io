@@ -72,6 +72,10 @@
 .pl-data-h { margin: 0; font: 500 18px/1.2 var(--font-display); color: var(--starlight); }
 .pl-data-p { margin: 0; overflow-wrap: anywhere; }
 .pl-data-dim { color: var(--frost-dim); font-size: 13px; }
+.pl-cal-lines { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 14px; }
+.pl-cal-lines dt { color: var(--frost-dim); }
+.pl-cal-lines dd { margin: 0; }
+.pl-cal-lines dd.is-bad { color: var(--error-on-dark); }
 .pl-data-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .pl-data-row .pl-btn { min-height: 40px; }
 .pl-data-in {
@@ -947,6 +951,9 @@
 }
 .pl-tb.is-done .pl-tb-label { text-decoration: line-through; text-decoration-thickness: 1.5px; opacity: .7; }
 .pl-tb.is-rep .pl-tb-time::after { content: " ↻"; }
+/* round 32: a block from Google or Canvas stays where its calendar puts it, so it has no handle, → or ↻ */
+.pl-tb.is-cal { cursor: default; }
+.pl-tb.is-cal :is(.pl-tb-grip, .pl-tb-next, .pl-tb-rep) { display: none !important; }
 .pl-tb-tools { position: absolute; top: 3px; right: 3px; z-index: 3; display: none; gap: 2px; }
 .pl-tb:hover .pl-tb-tools, .pl-tb.is-sel .pl-tb-tools { display: flex; }
 .pl-tb:not([data-kind="task"]) .pl-tb-check, .pl-tb.is-ghost .pl-tb-check { display: none; }
@@ -1329,8 +1336,11 @@
    ROUND 20 — priority pills (HIGH · MED · LOW), the life heading in the pad, the sync chip in the header row
    ===================================================================== */
 .pl-eyebrow:empty { display: none; }
-.pl-head { position: relative; z-index: 5; }   /* the sync popover opens over the desk below */
+.pl-head { position: relative; z-index: 10; }   /* the sync popover opens over the desk below, and over the week's sticky dates (8) */
 .pl-head .pl-data-wrap { margin-left: 0; }
+@media (max-width: 640px) {   /* the chip isn't at the row's end on a phone: hang the popover from the row, or its left side leaves the screen */
+  .pl-head .pl-data-wrap { position: static; }
+}
 
 /* the pill on a post-it / tag: the word + a dot; unset = a quiet flag */
 .pl-prio-wrap { position: relative; display: flex; margin-top: 6px; }

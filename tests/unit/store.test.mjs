@@ -61,7 +61,7 @@ ok(persistence.updated().scratch === scrStamp && !scrEvt && S.scratch.openId ===
 ok(!('openId' in persistence.read('scratch')), 'open note stays out of what sync sends');
 persistence.applyRemote('scratch', { notes: [{ id: 'nX', html: 'hi' }], openId: 'other' });
 ok(S.scratch.openId === 'nX', 'remote scratch keeps this device\'s open note'); offS();
-const { mergeSlice } = await import(new URL('../../src/sync/merge.js', import.meta.url));
+const { mergeSlice, newestUnsupported } = await import(new URL('../../src/sync/merge.js', import.meta.url));
 const m1 = mergeSlice('deadlines', [{ id: 'a', title: 'mine' }, { id: 'b' }], [{ id: 'a', title: 'theirs' }, { id: 'c' }]);
 ok(m1.map((x) => x.id).join() === 'a,b,c' && m1[0].title === 'mine', 'merge: union by id, this device wins on the same id');
 const m2 = mergeSlice('pad', { lines: [{ id: 'p0' }, { id: 'p1' }] }, { lines: [{ id: 'p0' }, { id: 'p9' }] });
@@ -118,6 +118,44 @@ const page = withClipLinks('<!doctype html><html><head><meta charset="utf-8"><ti
 ok(page.indexOf('<script>') > page.indexOf('<head>') && page.indexOf('<script>') < page.indexOf('<meta') && page.includes('https://s.example/a?token=1'), 'course page: clip links script goes first in <head>');
 ok(!page.slice(page.indexOf('<script>') + 8, page.indexOf('</script>')).includes('</'), 'course page: links JSON cannot close the script early');
 ok(withClipLinks('<p>no head</p>', {}).startsWith('<script>'), 'course page: a page without <head> still gets the script');
+// round 32: calendar sync (imported items, the hidden list, end dates)
+persistence.reset();
+const src = { key: 'canvas:assignment_1', feed: 'f1', title: 'HW 1', course: 'ee180', kind: 'hw' };
+let evts = []; const offA = store.on('change', ({ evt }) => evts.push(evt));
+ok(store.actions.applyCalendar({ deadlines: { add: [{ id: 'dx1', title: 'HW 1', due: '2027-01-15T07:59:00.000Z', course: 'ee180', kind: 'hw', src }] } }) && S.deadlines[0].src.key === src.key, 'applyCalendar adds with src');
+ok(evts.filter((e) => e === 'deadlines').length === 1 && !evts.includes('schedule'), 'applyCalendar: one event, only for what changed');
+evts = []; ok(store.actions.applyCalendar({ deadlines: { add: [], update: [], remove: [] } }) === false && !evts.length, 'applyCalendar: no changes, no event');
+const bx = store.actions.addBlock({ deadlineId: 'dx1' });
+store.actions.applyCalendar({ deadlines: { remove: ['dx1'] } });
+ok(!S.calendars.hidden[src.key] && !S.blocks.find((b) => b.id === bx.id).deadlineId, 'a calendar removal is not a deletion by Val, and unlinks its block');
+store.actions.applyCalendar({ deadlines: { add: [{ id: 'dx1', title: 'HW 1', due: '2027-01-15T07:59:00.000Z', course: 'ee180', kind: 'hw', src }] } });
+const rm = store.actions.removeDeadline('dx1');
+ok(S.calendars.hidden[src.key] > 0, 'Val removing an imported deadline hides it');
+store.actions.restoreDeadline(rm);
+ok(S.deadlines.some((d) => d.id === 'dx1' && d.src) && !(src.key in S.calendars.hidden), 'restoreDeadline undoes both');
+const wk = (id, wd, day) => ({ id, label: 'CS 217', kind: 'class', day, start: 630, end: 710, repeat: 'weekly', until: '2027-03-12', src: { ...src, key: `google:u1:${wd}`, series: 'google:u1' } });
+store.actions.applyCalendar({ blocks: { add: [wk('bm', 'MO', '2027-01-04'), wk('bw', 'WE', '2027-01-06')] } });
+store.actions.removeBlock('bm'); ok(S.calendars.hidden['google:u1:MO'] && !S.calendars.hidden['google:u1'], 'one weekday deleted: only it is hidden');
+const last = store.actions.removeBlock('bw'); ok(S.calendars.hidden['google:u1'] > 0, 'last weekday deleted: the series is hidden');
+store.actions.addBlock(last); ok(!S.calendars.hidden['google:u1'] && !S.calendars.hidden['google:u1:WE'], 'undo un-hides the weekday and the series');
+persistence.applyRemote('blocks', [{ id: 'j', day: '2027-01-04', until: 'soon', src: { key: 5 } }]);
+ok(S.blocks[0].until === undefined && S.blocks[0].src === undefined, 'bad until / src are dropped');
+{ const wkOld = { ...wk('bo', 'MO', '2026-01-05'), until: '2026-02-01' }, cur = { ...wk('bc', 'MO', '2026-02-02'), until: undefined }; cur.src = { ...cur.src, key: 'google:u1_R20260202T183000:MO' };
+  persistence.applyRemote('calendars', { hidden: {} }); persistence.applyRemote('blocks', [wkOld, cur]);
+  const gone = store.actions.removeBlock('bc'); ok(S.calendars.hidden['google:u1'] > 0, 'the half of a split class that already ended doesn’t keep the series alive');
+  store.actions.addBlock(gone); ok(!S.calendars.hidden['google:u1'], 'and undo brings the series back'); }
+{ persistence.applyRemote('deadlines', [{ id: 'dm', title: 'HW 4', due: '2027-01-15T07:59:00.000Z', course: 'ee180', kind: 'hw', src: { ...src, also: 'canvas:calendar_event_7' } }]);
+  const gone = store.actions.removeDeadline('dm'); ok(S.calendars.hidden['canvas:calendar_event_7'] > 0, 'deleting a merged deadline hides Val’s personal copy too');
+  store.actions.restoreDeadline(gone); ok(!('canvas:calendar_event_7' in S.calendars.hidden), 'and undo un-hides it'); }
+persistence.applyRemote('deadlines', [{ id: 'dz', title: `${'x'.repeat(199)}🎉`, due: '2027-01-15T07:59:00.000Z' }]); ok(S.deadlines[0].title === 'x'.repeat(199), 'a long name is never cut through an emoji');
+persistence.applyRemote('calendars', { hidden: { a: 5, b: 'x' } }); ok(S.calendars.hidden.a === 5 && !('b' in S.calendars.hidden), 'calendars slice is cleaned');
+ok(Object.keys(mergeSlice('calendars', { hidden: { a: 1 } }, { hidden: { b: 2 } }).hidden).join() === 'a,b', 'merge: hidden lists union');
+ok(newestUnsupported(['links', 'calendars'], ['links', 'calendars'], new Set()) === 'calendars' && newestUnsupported(['links'], ['links', 'calendars'], new Set(['calendars'])) === 'links', 'an old schema drops the newest slice first');
+// the last day of a weekly block, seen through today's schedule
+const dk = (n) => { const d = store.now(); d.setDate(d.getDate() + n); return store.dayKey(d); };
+persistence.applyRemote('blocks', [{ id: 'e1', day: dk(-14), start: 600, end: 660, repeat: 'weekly', until: dk(-1) }, { id: 'e2', day: dk(-14), start: 600, end: 660, repeat: 'weekly', until: dk(0) }]);
+ok(S.schedule.map((b) => b.id).join() === 'e2', 'a weekly block stops after its last day');
+offA();
 // round 22: the desk drawer (archive) rides inside the tasks slice
 persistence.applyRemote('tasks', [{ id: 'tA', text: 'keep me', prio: 'med', line: 'pA' }, { id: 'tB', text: 'other' }]);
 const arc = store.actions.archiveTask('tA', 'keep me fri');

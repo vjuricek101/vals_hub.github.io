@@ -71,6 +71,15 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
   Not planner data — nothing reads it but the planner's scratchpad. `scratchSave(note)` upserts, `scratchNew()` → a blank
   note, `scratchOpen(id)`, `scratchPurge(id)` (hard delete; "Recently Deleted" is `deleted` set). All emit `'scratch'`.
   Export: the planner handle's `exportScratch()` → `[{ id, title, text }]` (plain text, `- [ ]`/`- [x]` checklists).
+- **Calendar sync (round 32).** Items that came from Canvas or Google carry `src = { key, feed, title, course, kind, series?,
+  skip?, linked?, also? }`: where the item came from and what its calendar last said (`also` = the personal Canvas event
+  it replaced). A current value that differs from `src` is
+  Val's own. `linked` = Val had typed it before the calendar did. The calendar decides when it happens. Weekly blocks may
+  have `until: 'YYYY-MM-DD'`, the last day they can appear (`occursOn(block, day)` in `src/occurs.js` is the one rule for
+  which days a block falls on). `state.calendars = { hidden: { [key | series]: ms } }` is a
+  slice (event `calendars`, merged as a union) of what Val deleted: `removeDeadline` / `removeBlock` add to it, `addBlock`
+  / `restoreDeadline(d)` take it back out. `applyCalendar({ deadlines, blocks })`, each `{ add, update: [{ id, patch }],
+  remove: [ids] }`, applies a check's changes with at most one `deadlines` and one `schedule` event, and hides nothing.
 - **Useful links.** `state.links = { items: [{ id, course, href, title, note, created }] }`, newest first: the "links"
   file in each class folder (`src/pages/notes-links.js`). The + box's pasted text is read by `src/links-format.js` (pure,
   unit-tested). Only http(s) hrefs survive `cleanLink`. An empty title means "name it from the address". A planner slice:

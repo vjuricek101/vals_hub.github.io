@@ -17,5 +17,10 @@ export function mergeSlice(k, mine, theirs) {
   if (k === 'pad') return { ...mine, lines: byId(mine?.lines, theirs?.lines) };
   if (k === 'scratch') return { ...mine, notes: byIdNewest(mine?.notes, theirs?.notes) };
   if (k === 'links') return { ...mine, items: byId(mine?.items, theirs?.items) };
+  if (k === 'calendars') return { hidden: { ...mine?.hidden, ...theirs?.hidden } };   // what either device hid stays hidden
   return byId(mine, theirs);
 }
+
+/** The server refused these slices because schema.sql hasn't been re-run: which one to hold back first. `newer` lists the
+ *  slices added since the table was set up, oldest first, so an older one that already works keeps syncing. */
+export const newestUnsupported = (ks, newer, unsupported) => newer.findLast((k) => ks.includes(k) && !unsupported.has(k)) ?? null;
