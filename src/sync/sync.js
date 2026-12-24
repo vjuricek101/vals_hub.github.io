@@ -11,9 +11,10 @@
 //   pull: a server version we haven't seen is applied when nothing changed here, merged when both changed.
 //   first sign-in on a device: anything already here is merged into the account, never replacing it.
 //   another account signs in on this device: the previous person's planner is cleared from it first.
+//   several tabs: they share one saved planner and one set of these maps, so both are read again before each use (catchUp).
 // Sign-in: an emailed 6-digit code (typed here), or the email's link (PKCE: ?code=… on return, no hash involved).
 import { createClient } from '@supabase/supabase-js';
-import { store, persistence, SLICES } from '../store.js';
+import { store, persistence, SLICES, PAD_FIRST } from '../store.js';
 import { mergeSlice, newestUnsupported } from './merge.js';
 import { SUPABASE_URL, SUPABASE_KEY, AUTH_STORAGE_KEY, CALENDARS_FUNCTION } from './config.js';
 
@@ -21,21 +22,34 @@ const TABLE = 'planner_slices';
 const COURSE_BUCKET = 'course-pages';   // private files (supabase/schema.sql): Val's course pages
 const META_KEY = 'hub.v1.sync';
 const PUSH_DELAY = 1200;
+const LIVE_DELAY = 200;
 // slices added after the table was first set up: if the server hasn't been updated for one yet (its check constraint
 // refuses the row), that slice stays on this device and the rest of the planner keeps syncing
 const NEWER = ['links', 'calendars'];   // oldest first
 const OFFLINE_NOTE = 'changes are saved here and will sync when you’re back online';
 
-const loadMeta = () => { try { const m = JSON.parse(localStorage.getItem(META_KEY) || 'null'); if (m && m.v === 1) return m; } catch { /* */ } return { v: 1, owner: null, base: {}, synced: {} }; };
+/** The same planner data? Postgres hands keys back in its own order. */
+const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
+const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 
 export function createSync() {
   const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { storageKey: AUTH_STORAGE_KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
   });
-  let user = null, channel = null, pushTimer = 0, busy = null, again = false, lastSynced = 0;
-  let meta = loadMeta();
+  let user = null, channel = null, pushTimer = 0, liveTimer = 0, busy = null, again = false, lastSynced = 0;
+  let meta = { v: 1, owner: null, base: {}, synced: {} }, metaRaw = null;
   const unsupported = new Set();   // NEWER slices this server refused (supabase/schema.sql not re-run yet)
-  const saveMeta = () => { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* private mode */ } };
+  const readMeta = () => { try { const raw = localStorage.getItem(META_KEY); if (!raw || raw === metaRaw) return; const m = JSON.parse(raw); metaRaw = raw; if (m?.v === 1) meta = m; } catch { /* private mode */ } };
+  const saveMeta = () => { try { const raw = JSON.stringify(meta); localStorage.setItem(META_KEY, raw); metaRaw = raw; } catch { /* private mode */ } };
+  readMeta();
+  /** Other tabs save the planner and these maps too: start from what's there now. */
+  function catchUp() {
+    persistence.settle(); readMeta();
+    const at = persistence.updated();
+    // saved here is older than what was agreed: a tab on an earlier version wrote its old copy back, so take the server's again
+    for (const k of SLICES) if ((at[k] || 0) < (meta.synced[k] || 0)) { delete meta.base[k]; meta.synced[k] = at[k] || 0; }
+  }
+  const mine = () => !!user && (!meta.owner || meta.owner === user.id);   // another tab may just have changed accounts
   const isDirty = (k) => (persistence.updated()[k] || 0) > (meta.synced[k] || 0);
 
   let status = 'signed-out', detail = '';
@@ -77,7 +91,8 @@ export function createSync() {
   });
   /** This device's planner now belongs to `uid`. If it belonged to someone else, clear it before syncing. */
   function claim(uid) {
-    if (meta.owner && meta.owner !== uid) { forgetCalendars(); persistence.reset(); meta = { v: 1, owner: uid, base: {}, synced: {} }; }
+    catchUp();
+    if (meta.owner && meta.owner !== uid) { forgetCalendars(); persistence.reset(uid); meta = { v: 1, owner: uid, base: {}, synced: {} }; }
     else meta.owner = uid;
     saveMeta();
   }
@@ -113,8 +128,10 @@ export function createSync() {
   /** Bring one server row into this browser. Returns true if this slice still needs to go up. */
   function takeRow(row) {
     if (!row || !SLICES.includes(row.slice)) return false;
+    catchUp(); if (!mine()) return false;
     const k = row.slice, v = norm(row.updated_at);
     if (meta.base[k] === v) return isDirty(k);                  // we already agree with this version (or wrote it)
+    if (same(persistence.read(k), row.data)) { meta.base[k] = v; meta.synced[k] = persistence.updated()[k] || 0; saveMeta(); return false; }   // another tab sent it
     if (!isDirty(k) || persistence.isEmpty(k)) {                 // nothing new here: take theirs
       const at = persistence.applyRemote(k, row.data);
       if (at != null) { meta.base[k] = v; meta.synced[k] = at; saveMeta(); }
@@ -126,20 +143,26 @@ export function createSync() {
     return true;
   }
   async function pull() {
+    const uid = user?.id;
     const { data, error } = await client.from(TABLE).select('slice, data, updated_at');
+    if (user?.id !== uid) return;   // signed out, or someone else signed in, while this was on its way
     if (error) throw error;
     const seen = new Set();
-    for (const row of data) { seen.add(row.slice); takeRow(row); }
+    for (const row of [...data].sort((a, b) => PAD_FIRST.indexOf(a.slice) - PAD_FIRST.indexOf(b.slice))) { seen.add(row.slice); takeRow(row); }
+    catchUp(); if (!mine()) return;
     for (const k of SLICES) if (!seen.has(k) && meta.base[k]) { delete meta.base[k]; meta.synced[k] = 0; }   // row vanished: re-upload
     saveMeta();
   }
   async function push() {
+    const uid = user?.id;
     for (let round = 0; round < 4; round++) {
+      catchUp(); if (!mine()) return;
       const ks = SLICES.filter((k) => isDirty(k) && !unsupported.has(k) && !(persistence.isEmpty(k) && !meta.base[k]));   // an untouched empty slice needn't exist
       if (!ks.length) return;
       const stamps = persistence.updated();
       const batch = ks.map((k) => ({ user_id: user.id, slice: k, data: persistence.read(k), base_at: meta.base[k] || null }));
       const { data, error } = await client.from(TABLE).upsert(batch, { onConflict: 'user_id,slice' }).select('slice, updated_at');
+      if (user?.id !== uid) return;
       const held = error?.code === '23514' ? newestUnsupported(ks, NEWER, unsupported) : null;
       if (held) {
         unsupported.add(held);
@@ -147,15 +170,17 @@ export function createSync() {
         continue;
       }
       if (error) throw error;
+      catchUp(); if (!mine()) return;
       const landed = new Map(data.map((r) => [r.slice, norm(r.updated_at)]));
       const rejected = [];
       for (const k of ks) {
-        if (landed.has(k)) { meta.base[k] = landed.get(k); meta.synced[k] = stamps[k]; }   // edited again meanwhile → still dirty
-        else rejected.push(k);
+        if (!landed.has(k)) rejected.push(k);
+        else if (!(meta.base[k] > landed.get(k))) { meta.base[k] = landed.get(k); meta.synced[k] = Math.max(meta.synced[k] || 0, stamps[k]); }   // edited again meanwhile → still dirty
       }
       saveMeta();
       if (!rejected.length) continue;
       const { data: rows, error: e2 } = await client.from(TABLE).select('slice, data, updated_at').in('slice', rejected);   // someone else wrote first
+      if (user?.id !== uid) return;
       if (e2) throw e2;
       for (const row of rows) takeRow(row);
     }
@@ -186,20 +211,29 @@ export function createSync() {
     if (!user || channel) return;
     channel = client.channel(`planner:${user.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: TABLE, filter: `user_id=eq.${user.id}` },
-        (p) => { if (busy) { again = true; return; } if (takeRow(p.new)) schedule(); })
+        (p) => {
+          if (busy) { again = true; return; }
+          catchUp();
+          if (p.new?.slice && meta.base[p.new.slice] === norm(p.new.updated_at)) return;   // this browser's own write
+          // One save arrives as one message per slice, in any order. Fetch them together a moment later, so the pad and its
+          // post-its always change as a pair. Unsaved work here waits longer: this may be another tab's write, not noted down yet.
+          clearTimeout(liveTimer); liveTimer = setTimeout(run, isDirty(p.new?.slice) ? PUSH_DELAY : LIVE_DELAY);
+        })
       .subscribe();
   }
-  function unsubscribe() { if (channel) { client.removeChannel(channel); channel = null; } }
+  function unsubscribe() { clearTimeout(liveTimer); if (channel) { client.removeChannel(channel); channel = null; } }
 
   const offLocal = store.on('local-change', () => { if (user) schedule(); });
   const onVisible = () => { if (!document.hidden && user) run(); };
   const onOnline = () => { if (user) run(); };
   const onOffline = () => { if (user) setStatus('offline', OFFLINE_NOTE); };
+  const onStorage = (e) => { if (e.key === META_KEY) { readMeta(); setStatus(status, detail); } };   // another tab synced: the panel's count
   const flush = () => { if (user && pushTimer) run(); };
   document.addEventListener('visibilitychange', onVisible);
   addEventListener('online', onOnline);
   addEventListener('offline', onOffline);
   addEventListener('pagehide', flush);
+  addEventListener('storage', onStorage);
 
   const api = {
     state: () => ({ status, detail, email: user?.email || null, lastSynced, calendars: user ? calendars?.state() || null : null, pending: SLICES.filter((k) => isDirty(k) && !unsupported.has(k)).length }),
@@ -210,7 +244,7 @@ export function createSync() {
     async userId() { const { data } = await client.auth.getSession(); return data?.session?.user?.id || null; },
     /** The private course-pages bucket (src/sync/course-pages.js uses it). */
     files: () => client.storage.from(COURSE_BUCKET),
-    destroy() { offLocal(); unsubscribe(); document.removeEventListener('visibilitychange', onVisible); removeEventListener('online', onOnline); removeEventListener('offline', onOffline); removeEventListener('pagehide', flush); },
+    destroy() { offLocal(); unsubscribe(); document.removeEventListener('visibilitychange', onVisible); removeEventListener('online', onOnline); removeEventListener('offline', onOffline); removeEventListener('pagehide', flush); removeEventListener('storage', onStorage); },
   };
   return api;
 }

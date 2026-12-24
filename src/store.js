@@ -5,14 +5,18 @@ import { sanitizeHtml } from './sanitize.js';
 import { parseLinks, safeUrl } from './links-format.js';
 import { occursOn } from './occurs.js';
 import { cut } from './text.js';
+import { mergeSlice } from './sync/merge.js';
 
 let seq = 100;
 const dayKey = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
-const id = (p) => `${p}${Date.now().toString(36)}${(++seq).toString(36)}`;   // unique across devices (sync merges by id)
+const TAB = Math.random().toString(36).slice(2, 6);
+const id = (p) => `${p}${Date.now().toString(36)}${(++seq).toString(36)}${TAB}`;   // unique across devices and tabs (saves and sync merge by id)
 const keyMs = (k) => { const [y, m, dd] = k.split('-').map(Number); return new Date(y, m - 1, dd).getTime(); };
 
 /** The planner slices: what persists, exports and syncs. Each one is replaced whole (last write wins per slice). */
 export const SLICES = ['tasks', 'deadlines', 'blocks', 'pad', 'scratch', 'links', 'calendars'];
+/** The order to take several slices in from outside: a post-it's line has to be there before the post-it looks for it. */
+export const PAD_FIRST = ['pad', ...SLICES.filter((k) => k !== 'pad')];
 const EVENT_OF = { tasks: 'tasks', deadlines: 'deadlines', blocks: 'schedule', pad: 'pad', scratch: 'scratch', links: 'links', calendars: 'calendars' };
 const SLICE_OF = { tasks: 'tasks', deadlines: 'deadlines', schedule: 'blocks', pad: 'pad', scratch: 'scratch', links: 'links', calendars: 'calendars' };
 const emptySlice = {
@@ -281,7 +285,10 @@ const actions = {
 function now() { return new Date(); }
 
 // ---------- persistence (planner slices only) ----------
-// hub.v1.planner = { v: 1, seq, updated: { [slice]: ms of the last local change }, ...slices }
+// hub.v1.planner = { v: 1, seq, cleared, updated: { [slice]: ms of the last local change }, ...slices }
+// Every open tab keeps its own copy in memory, so a tab looks at what's saved before it writes, and whenever another tab has
+// written (refresh, below): a slice only another tab changed is taken as it is, one changed in both is merged item by item.
+// `cleared` = when the planner was last emptied on purpose (another account, "sign out and clear"): every tab follows that.
 // `updated` only ever moves forward. Sync compares it with its own `synced` stamp (src/sync/sync.js) to know which
 // slices changed here; it is never compared with another device's clock. Untouched slices stay at 0.
 const SAVE_KEY = 'hub.v1.planner';
@@ -290,6 +297,11 @@ const EXPORT_APP = 'vals-hub';
 // ids of the prototype's sample data: dropped when migrating, so only what Val actually typed survives
 const SAMPLE_IDS = new Set([...'12345'].map((n) => `t${n}`).concat([...'012345'].map((n) => `p${n}`), Array.from({ length: 24 }, (_, i) => `s${i + 1}`)));
 const updated = Object.fromEntries(SLICES.map((k) => [k, 0]));
+const seen = { ...updated };   // each slice's stamp in localStorage when this tab last read or wrote it: a different one there = another tab
+let seenRaw = null, cleared = 0;
+/** Whose planner is saved here (src/sync/sync.js notes it down), and whose this tab holds in memory. */
+const ownerNow = () => { try { return JSON.parse(localStorage.getItem('hub.v1.sync') || 'null')?.owner || null; } catch { return null; } };
+let holder = ownerNow();
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const str = (v, max = 2000) => cut(typeof v === 'string' ? v : v == null ? '' : String(v), max);
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -334,21 +346,22 @@ const sliceOut = (k) => (k === 'tasks' ? [...state.tasks, ...state.archive] : st
 function setTasks(all) { state.tasks = all.filter((t) => !t.archived); state.archive = all.filter((t) => t.archived); }
 const stamp = (k) => { updated[k] = Math.max(Date.now(), (updated[k] || 0) + 1); return updated[k]; };   // never goes backwards
 /** Swap a whole slice (import, sync). opts.remote = it came from sync, so its change event must not be counted as a
- *  local edit (no echo back to the server). */
-function replaceSlice(k, v, { remote = false } = {}) {
+ *  local edit (no echo back to the server). opts.at = the stamp it already has (another tab's). */
+function replaceSlice(k, v, { remote = false, at = null } = {}) {
   if (k === 'tasks') setTasks(v); else state[k] = k === 'pad' && !v.lines.length ? emptySlice.pad() : v;
-  stamp(k);
+  if (at == null) stamp(k); else updated[k] = at;
   applying = remote ? k : null;
   try { emit(EVENT_OF[k], k === 'blocks' ? state.schedule : state[k]); if (k === 'tasks') emit('archive', state.archive); } finally { applying = null; }
 }
 let applying = null;   // the slice a remote update is writing right now (its own change event must not count as local)
+let adopting = false;  // ...and it came from localStorage, so there's nothing to save back
 
 function load() {
   if (/[?&]fresh\b/.test(location.search)) { localStorage.removeItem(SAVE_KEY); return; }
   const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
   if (saved?.v === 1) {
     for (const k of SLICES) if (k in saved) { const c = cleanSlice(k, saved[k]); if (c) { if (k === 'tasks') setTasks(c); else state[k] = c; } }
-    Object.assign(updated, saved.updated || {});
+    Object.assign(updated, saved.updated || {}); Object.assign(seen, updated); cleared = num(saved.cleared);
     if (saved.seq > seq) seq = saved.seq;
     return;
   }
@@ -365,17 +378,57 @@ function load() {
   if (old.seq > seq) seq = old.seq;
   writeNow();   // the legacy key stays put (harmless) so a rollback to the prototype still finds it
 }
-const payload = () => JSON.stringify({ v: 1, seq, updated, ...Object.fromEntries(SLICES.map((k) => [k, sliceOut(k)])) });
-function writeNow() { try { localStorage.setItem(SAVE_KEY, payload()); } catch { /* full / private mode: in-memory only */ } }
+const payload = () => JSON.stringify({ v: 1, seq, cleared, updated, ...Object.fromEntries(SLICES.map((k) => [k, sliceOut(k)])) });
+/** Bring in what other tabs saved since this one last looked. Never an edit of this tab's own, so nothing here counts as local. */
+function refresh() {
+  let disk = null;
+  const owner = ownerNow(), handedOver = !!holder && !!owner && owner !== holder;
+  if (owner) holder = owner;
+  try { const raw = localStorage.getItem(SAVE_KEY); if (!raw || raw === seenRaw) return; disk = JSON.parse(raw); seenRaw = raw; } catch { return; }
+  if (disk?.v !== 1) return;
+  if (disk.seq > seq) seq = disk.seq;
+  // a tab still open on the version before this one saves no `cleared`: all its stamps at 0 is how it empties the planner
+  const oldTab = !('cleared' in disk), oldClear = oldTab && SLICES.every((k) => !num(disk.updated?.[k])) && SLICES.some((k) => seen[k]);
+  const emptied = num(disk.cleared) > cleared || oldClear || handedOver;   // what this tab holds is someone else's now, or gone
+  if (emptied) { cleared = oldClear ? Math.max(Date.now(), cleared + 1) : Math.max(cleared, num(disk.cleared)); holder = owner; clearTimeout(saveTimer); saveTimer = 0; if (oldTab) save(); }
+  for (const k of PAD_FIRST) {
+    const at = num(disk.updated?.[k]), unsaved = updated[k] !== seen[k];
+    if (at === seen[k] && !emptied) continue;
+    const older = at < seen[k]; seen[k] = at;
+    if (older && !emptied) { save(); continue; }   // a tab still on the version before this one wrote its old copy: put this one back
+    const theirs = cleanSlice(k, disk[k]); if (!theirs) continue;
+    if (unsaved && !emptied) { updated[k] = Math.max(updated[k], at); replaceSlice(k, keepOpen(k, mergeSlice(k, sliceOut(k), theirs)), { remote: true }); continue; }
+    if (oldTab && !emptied) {   // it saved a real edit, but on top of its own old copy: keep what it never knew about
+      updated[k] = at; replaceSlice(k, keepOpen(k, mergeSlice(k, theirs, sliceOut(k))), { remote: true }); continue;
+    }
+    if (k === 'scratch' && !emptied) {   // words being typed are in memory a moment before they count as an edit
+      const here = new Map(state.scratch.notes.map((n) => [n.id, n]));
+      theirs.notes = theirs.notes.map((n) => (here.get(n.id)?.updated > n.updated ? here.get(n.id) : n));
+    }
+    adopting = true;
+    try { replaceSlice(k, keepOpen(k, theirs), { remote: true, at }); } finally { adopting = false; }
+  }
+}
+/** Which note is open is each tab's own business. */
+const keepOpen = (k, v) => (k === 'scratch' ? { ...v, openId: v.notes.some((n) => n.id === state.scratch.openId) ? state.scratch.openId : null } : v);
+function writeNow({ over = false } = {}) {
+  clearTimeout(saveTimer); saveTimer = 0;
+  if (!over) { refresh(); clearTimeout(saveTimer); saveTimer = 0; }
+  try { const raw = payload(); localStorage.setItem(SAVE_KEY, raw); seenRaw = raw; Object.assign(seen, updated); } catch { /* full / private mode: in-memory only */ }
+}
+let saveTimer = 0;
+const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(writeNow, 300); };
 try { load(); } catch { /* no storage / bad JSON: start empty */ }
 
-let saveTimer = 0;
-const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveTimer = 0; writeNow(); }, 300); };
 for (const [evt, k] of Object.entries(SLICE_OF)) on(evt, () => {
   if (applying !== k) { stamp(k); emit('local-change', k); }   // a real edit here (sync listens)
+  else if (adopting) return;
   save();
 });
-addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; writeNow(); } });
+const settle = () => { if (saveTimer) writeNow(); else refresh(); };
+addEventListener('pagehide', () => { if (saveTimer) writeNow(); });
+addEventListener('storage', (e) => { if (e.key === SAVE_KEY) refresh(); });   // another tab saved
+for (const evt of ['pageshow', 'focus']) addEventListener(evt, refresh);       // back from sleep, where storage events don't arrive
 
 /** For src/sync/: read and write slices with their timestamps, without echoing remote writes back as local edits. */
 export const persistence = {
@@ -385,11 +438,13 @@ export const persistence = {
   /** Write a slice from the sync server. Returns this browser's new stamp for it, or null if the data was unusable. */
   applyRemote(k, v) {
     const c = cleanSlice(k, v); if (!c) return null;
-    if (k === 'scratch') c.openId = c.notes.some((n) => n.id === state.scratch.openId) ? state.scratch.openId : null;   // keep this device's open note
-    replaceSlice(k, c, { remote: true }); return updated[k];
+    replaceSlice(k, keepOpen(k, c), { remote: true });
+    const at = updated[k]; writeNow(); return at;   // saved before sync notes it down, so the two never disagree
   },
   /** Empty every planner slice on this device (another account signed in, or "sign out and clear"). */
-  reset() { for (const k of SLICES) { replaceSlice(k, emptySlice[k](), { remote: true }); updated[k] = 0; } writeNow(); },
+  reset(owner = null) { holder = owner; for (const k of PAD_FIRST) { replaceSlice(k, emptySlice[k](), { remote: true }); updated[k] = 0; } cleared = Math.max(Date.now(), cleared + 1); writeNow({ over: true }); },
+  /** Save what's waiting and bring in what other tabs saved, so this tab and localStorage agree. */
+  settle,
   EXPORT_APP,
 };
 

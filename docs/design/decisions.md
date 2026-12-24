@@ -698,3 +698,20 @@ the keyboard, the hub also fell into its desktop layout (it goes by the window's
 Val: "let's remove canvas sync now and ill sync it directly with my google calendar instead". The hub now looks at Google
 only, and the panel lists Google only. Deadlines Canvas already brought in stay. The Canvas reader and its tests stay in
 the code, unused, so it can come back (`SOURCES` in `src/calendars/index.js`).
+
+
+## Round 35: Notes that disappeared (2026-12-24)
+
+Val: "i had left a lot of notes on the github version that have now disappeared". Three ways the planner could put an old copy
+over a newer one, each reproduced with invented notes. The first most likely took Val's: only the post-its that never had a
+line on the pad were left.
+
+- **The Notes pad never redrew.** When newer notes arrived from another device, an open page kept showing the old pad, and
+  clicking out of it saved the old pad over the new one, with the sticky notes made from the missing lines. It redraws now,
+  and only removes a sticky note when its line was deleted on that same page. Leaving the pad unchanged is no longer an edit.
+- **The scratchpad** had the same gap for a note left open with the cursor in it.
+- **Two tabs** each kept their own copy and saved all of it, so any change in an older tab dropped what the newer one had
+  added. Tabs now read what's saved before writing, and follow each other (`refresh` in `src/store.js`, `catchUp` in
+  `src/sync/sync.js`, tests in `tests/unit/tabs.test.mjs`).
+
+A tab opened before this round still runs the old code until it's reloaded.

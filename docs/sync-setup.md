@@ -73,4 +73,8 @@ started from. If someone else saved first, the server refuses the write instead 
 - Device clocks are never compared, so a phone with the wrong time can't win or lose by it.
 - The one trade-off: something deleted on one device while the other was offline with its own edits to the same
   slice comes back after the merge. Delete it again.
+- Several tabs in one browser share one saved planner. Each tab looks at what's saved before it writes, and takes in what
+  the others saved, so an old tab can't put its old copy back.
+- An open planner shows changes from elsewhere at once, also in the Notes pad and the open scratchpad note. Words being typed
+  at that moment stay.
 - If a different account signs in on a device, the previous person's planner is cleared from that device first.

@@ -232,13 +232,17 @@ export default {
           setText(d, l.text || '');
           return d;
         }
-        for (const l of S.pad?.lines || []) { page.append(mkLine(l)); Object.assign(metaOf(l.id), { task: l.task || null, sig: l.sig, off: l.off ?? null, tt: l.tt }); }
-        if (!page.firstChild) page.append(mkLine({ kind: 'title' }));
+        const linkMeta = (l) => Object.assign(metaOf(l.id), { task: l.task || null, sig: l.sig, off: l.off ?? null, tt: l.tt });
+        for (const l of S.pad?.lines || []) { page.append(mkLine(l)); linkMeta(l); }
         // round 20: every pad has a life heading (a new pad: title, a blank line for today's list, then life)
-        if (![...page.children].slice(1).some((d) => isLifeHead(lineText(d)))) {
-          if (page.children.length === 1 || lineText(page.lastElementChild).trim()) page.append(mkLine());
-          page.append(mkLine({ text: 'life' }));
+        function ensureHeads() {
+          if (!page.firstChild) page.append(mkLine({ kind: 'title' }));
+          if ([...page.children].slice(1).some((d) => isLifeHead(lineText(d)))) return;
+          const add = (l) => { const d = mkLine(l); d.dataset.auto = '1'; page.append(d); };   // not an edit until something is written
+          if (page.children.length === 1 || lineText(page.lastElementChild).trim()) add();
+          add({ text: 'life' });
         }
+        ensureHeads();
 
         // ---- caret ----
         function caret() {
@@ -409,8 +413,64 @@ export default {
           const m = metaOf(d.dataset.lid);
           return { id: d.dataset.lid, kind: d.dataset.kind, text: lineText(d), done: !!d.dataset.done, indent: +d.dataset.indent || 0, task: m.task, sig: m.sig, off: m.off, tt: m.tt };
         });
-        const saveNow = () => { clearTimeout(saveT); saveT = 0; store.actions.setPad?.(serialize()); };
+        const asSaved = (l) => JSON.stringify([l.id, l.kind, l.text, !!l.done, +l.indent || 0, l.task || null, l.sig ?? null, l.off ?? null, l.tt ?? null]);
+        const written = (l) => JSON.stringify([l.kind, l.text, !!l.done, +l.indent || 0]);   // what Val sees of a line
+        let base = new Map((S.pad?.lines || []).map((l) => [l.id, written(l)]));   // each line as this page last read or saved it
+        let selfWrite = false, composing = false, redrawDue = false;
+        const saveNow = () => {
+          clearTimeout(saveT); saveT = 0;
+          if (redrawDue) { if (composing) { saveSoon(); return; } redraw(true); clearTimeout(saveT); saveT = 0; }
+          const lines = serialize(), was = S.pad?.lines || [];
+          const own = lines.filter((l, i) => { const d = page.children[i]; return !(d.dataset.auto && l.kind === 'text' && !l.indent && ['', 'life'].includes(l.text)); });
+          if (own.length === was.length && own.every((l, i) => asSaved(l) === asSaved(was[i]))) return;   // nothing new: not an edit
+          for (const d of page.children) delete d.dataset.auto;
+          base = new Map(lines.map((l) => [l.id, written(l)]));
+          selfWrite = true; try { store.actions.setPad?.(lines); } finally { selfWrite = false; }
+        };
         const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 150); };
+        // The pad changed somewhere else (sync, another tab, an import): show it, or the next save here would put the old page back.
+        // Lines edited here in the last moment (not saved yet) stay as they are; every other line is taken from the store.
+        function redraw(unsaved = !!saveT) {
+          redrawDue = false;
+          if (S.pad?.lines.length === 1 && S.pad.lines[0].id === 'p0') { unsaved = false; clearTimeout(saveT); saveT = 0; }   // the planner was emptied: nothing carries over
+          const c = document.activeElement === page ? caret() : null, at = c ? [...page.children].indexOf(c.line) : -1;
+          const theirs = S.pad?.lines || [], known = new Set(theirs.map((l) => l.id)), life = theirs.some((l) => isLifeHead(l.text));
+          const here = new Map([...page.children].map((d) => [d.dataset.lid, d])), now_ = unsaved ? new Map(serialize().map((l) => [l.id, l])) : new Map();
+          const edited = (id) => now_.has(id) && base.get(id) !== written(now_.get(id));
+          const next = [];
+          for (const l of theirs) {
+            let d = here.get(l.id);
+            if (d && edited(l.id)) { next.push(d); continue; }
+            if (unsaved && !d && base.get(l.id) === written(l)) continue;   // deleted here a moment ago
+            if (!d) d = mkLine(l);
+            else {
+              if (lineText(d) !== (l.text || '')) setText(d, l.text || '');
+              d.dataset.kind = l.kind || 'text';
+              if (l.done) d.dataset.done = '1'; else delete d.dataset.done;
+              if (l.indent) d.dataset.indent = String(l.indent); else delete d.dataset.indent;
+            }
+            linkMeta(l); next.push(d);
+          }
+          for (const [id, d] of here) {   // lines the store doesn't have
+            const tx = lineText(d).trim();
+            if (known.has(id) || !edited(id) || (!tx && d !== c?.line) || (life && isLifeHead(tx))) { if (!known.has(id)) { d.remove(); meta.delete(id); } continue; }
+            let p = d.previousElementSibling; while (p && !next.includes(p)) p = p.previousElementSibling;   // typed here just now: it keeps its place
+            next.splice(p ? next.indexOf(p) + 1 : Math.min(1, next.length), 0, d);
+          }
+          for (const d of [...page.children]) if (!next.includes(d)) d.remove();
+          next.forEach((d, i) => { if (page.children[i] !== d) page.insertBefore(d, page.children[i] || null); });
+          ensureHeads();
+          base = new Map(theirs.map((l) => [l.id, written(l)]));
+          if (c) {
+            const line = c.line.isConnected ? c.line : page.children[Math.min(at, page.children.length - 1)], off = c.line.isConnected ? Math.min(c.off, lineText(line).length) : lineText(line).length, k = caret();
+            if (k?.line !== line || k.off !== off) setCaret(line, off);
+          }
+          decorateAll();
+          if (unsaved) saveSoon();
+        }
+        page.addEventListener('compositionstart', () => { composing = true; });
+        page.addEventListener('compositionend', () => { composing = false; if (redrawDue) redraw(true); });
+        cleanups.push(store.on('pad', () => { if (selfWrite) return; if (composing) redrawDue = true; else redraw(); }));
 
         // ---- parse a line into a post-it ----
         const COURSE_RES = S.courses.map((c) => [c.id, new RegExp(`\\b${c.code.replace(/\s+/g, '\\s*-?\\s*')}\\b`, 'i')]);
@@ -549,7 +609,7 @@ export default {
               m.sig = sig;
             }
           });
-          for (const t of S.tasks) if (t.line && !liveIds.has(t.line)) { remove.push(t.id); rec.removed.push({ ...t }); }   // its line was deleted
+          for (const t of S.tasks) if (t.line && !liveIds.has(t.line) && meta.has(t.line)) { remove.push(t.id); rec.removed.push({ ...t }); }   // its line was deleted on this page (one this page never had may still be on its way from another device)
           if (add.some((a) => !a.color)) {
             const gone = new Set(remove), handed = { life: [], school: [] };
             for (const a of add) if (a.color) handed[a.board === 'life' ? 'life' : 'school'].push(a.color);
@@ -587,6 +647,7 @@ export default {
             if (!t) { m.task = null; m.off = lineText(d); changed = true; continue; }
             if (t.done !== !!d.dataset.done && (d.dataset.kind === 'check' || t.done)) { d.dataset.kind = 'check'; if (t.done) d.dataset.done = '1'; else delete d.dataset.done; changed = true; }
             if (m.tt === undefined) { m.tt = t.text; changed = true; }
+            else if (t.text !== m.tt && parseOf(d)?.text === t.text) { m.tt = t.text; m.sig = sigOf(parseOf(d)); changed = true; }   // the line already says so (typed in another tab or on another device)
             else if (t.text !== m.tt && d !== typing) { writeBack(d, m, t); changed = true; }   // edited on the board
           }
           if (relink()) changed = true;
@@ -2865,6 +2926,29 @@ export default {
         ed.focus({ preventScroll: true });
         const s = getSelection(), r = document.createRange(); r.setStart(ed.firstElementChild, 0); r.collapse(true); s.removeAllRanges(); s.addRange(r);
       }
+      /** The open note may have changed somewhere else (sync, another tab): show it, or the next key typed here would put the old
+       *  words back. Typing that isn't saved yet wins over it. */
+      function showLatest() {
+        const n = noteById(openId);
+        if (saveT) { n.html = ed.innerHTML; n.updated = Date.now(); return; }
+        const html = sanitizeHtml(n.html) || '<div><br></div>';
+        if (html !== sanitizeHtml(ed.innerHTML)) {
+          const s = getSelection(), had = document.activeElement === ed && s.rangeCount && ed.contains(s.focusNode);
+          let i = 0, off = 0;
+          if (had) {   // the caret stays on its line, as far along as it was
+            let x = s.focusNode; while (x !== ed && x.parentNode !== ed) x = x.parentNode;
+            if (x !== ed) { i = [...ed.childNodes].indexOf(x); const r = document.createRange(); r.selectNodeContents(x); r.setEnd(s.focusNode, s.focusOffset); off = r.toString().length; }
+          }
+          ed.innerHTML = html;
+          if (had) {
+            const x = ed.childNodes[Math.min(i, ed.childNodes.length - 1)], w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), r = document.createRange();
+            r.selectNodeContents(x); r.collapse(false);
+            for (let t; (t = w.nextNode()); off -= t.length) if (off <= t.length) { r.setStart(t, off); r.collapse(true); break; }
+            s.removeAllRanges(); s.addRange(r);
+          }
+        }
+        paintBar();
+      }
       function ensureOpen() { if (!openId) newNote(); }
       function flush() {
         if (!saveT) return; clearTimeout(saveT); saveT = 0;
@@ -3022,7 +3106,7 @@ export default {
       renderList();
       open(start, false);
       if (!start) shell.dataset.pane = 'list';
-      cleanups.push(store.on('scratch', () => { if (selfWrite) return; renderList(); if (openId && !noteById(openId)) open(null, false); else if (openId && document.activeElement !== ed) { ed.innerHTML = sanitizeHtml(noteById(openId).html) || '<div><br></div>'; paintBar(); } }),
+      cleanups.push(store.on('scratch', () => { if (selfWrite) return; renderList(); if (openId && !noteById(openId)) open(null, false); else if (openId) showLatest(); }),
         () => { clearTimeout(listT); flush(); });
       return {
         sec,
