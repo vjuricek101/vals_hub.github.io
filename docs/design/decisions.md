@@ -687,4 +687,7 @@ the keyboard, the hub also fell into its desktop layout (it goes by the window's
 
 - **On a touch screen or a narrow window the sync panel is a sheet** at the top of the screen. The page behind is dimmed and
   off, and ×, a tap outside, Esc or going back closes it. On a computer it is still the small panel under the chip.
+- **A press inside the panel no longer closes it.** Since round 20 moved the chip into each tab's header, the panel took any
+  press on its own buttons for a press outside and shut before the button worked, on every screen size. On a phone the
+  tap went to nothing, or to the page behind. Only the keyboard still worked. Found when Val said it "immediately close[s]".
 - Its fields are 16px, so an iPhone doesn't zoom in, and the code box is ready to type in once the code is sent.

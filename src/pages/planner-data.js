@@ -34,7 +34,8 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
   // for the Notes pad, and its layout doesn't depend on the height the keyboard leaves.
   const pop = el('dialog', { class: 'pl-data', 'aria-label': 'Planner data', hidden: true });
   const sheetMq = matchMedia('(max-width: 640px), (pointer: coarse)');
-  host.append(el('span', { class: 'pl-data-wrap' }, chip, pop));
+  const wrap = el('span', { class: 'pl-data-wrap' }, chip, pop);
+  host.append(wrap);   // the planner then moves it into the open tab's header (dockChip), so `host` no longer holds it
 
   function attach(s) {
     sync = s; offSync = s.onChange((x) => { st = x; paint(); }); st = s.state(); paint();
@@ -52,12 +53,12 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
       (pop.querySelector('input, button:not([disabled])') || pop).focus({ preventScroll: true });   // it opens right under the chip
     }
   }
-  const onDoc = (e) => { if (!pop.hidden && !host.contains(e.target)) toggle(false); };
+  const onDoc = (e) => { if (!pop.hidden && !wrap.contains(e.target)) toggle(false); };
   const onLeave = () => { if (pop.open) toggle(false); };   // back gesture: the chip moves to another tab's header, which would leave the sheet half open
   const onKey = (e) => { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); e.stopPropagation(); toggle(false); chip.focus(); } };
   document.addEventListener('pointerdown', onDoc); addEventListener('hashchange', onLeave);
   pop.addEventListener('keydown', onKey);
-  pop.addEventListener('close', () => { if (!pop.hidden) toggle(false); });   // the phone's back gesture, or the page closing it
+  pop.addEventListener('close', () => { if (!pop.hidden && !pop.open && pop.classList.contains('is-sheet')) toggle(false); });   // the phone's back gesture, or the page closing it
   pop.addEventListener('click', (e) => {   // a tap on the dimmed page around the sheet
     if (e.target !== pop || !pop.open) return;
     const r = pop.getBoundingClientRect();
