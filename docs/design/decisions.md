@@ -715,3 +715,15 @@ line on the pad were left.
   `src/sync/sync.js`, tests in `tests/unit/tabs.test.mjs`).
 
 A tab opened before this round still runs the old code until it's reloaded.
+
+
+## Round 36: Newer words win when two devices edit at once (2026-12-24)
+
+Val, after round 35: "this isn't even the most updated text … i just want this corrected for future". When two devices both had
+unsent changes, the device that synced second kept its own copy of every line, so its old copy of a line replaced newer words
+from the other, and lines deleted on one came back.
+
+- Each browser now keeps the copy both sides last agreed on (`hub.v1.base`), so only what someone changed counts (`merge3` in
+  `src/sync/merge.js`). A deletion stays deleted.
+- If the same line or scratchpad note was rewritten on both, both versions stay: the other device's becomes a line or note of
+  its own. On the same sticky note, the device that syncs second wins.

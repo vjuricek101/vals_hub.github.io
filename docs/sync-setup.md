@@ -67,12 +67,10 @@ started from. If someone else saved first, the server refuses the write instead 
 
 - Changed only here: it goes up.
 - Changed only on the server: this device takes the server's copy.
-- Changed on both, or a device signs in for the first time with its own planner: the two copies are merged item by
-  item, so nothing either side added is lost (a note edited on both keeps the newer edit; for anything else this
-  device's version wins), and the merge goes up.
+- Changed on both: the two are merged by what each side changed since they last agreed, line by line. An old copy never
+  replaces newer words. If both rewrote the same line or note, both versions are kept.
+- A device signs in for the first time with its own planner: the two are put together item by item, nothing is dropped.
 - Device clocks are never compared, so a phone with the wrong time can't win or lose by it.
-- The one trade-off: something deleted on one device while the other was offline with its own edits to the same
-  slice comes back after the merge. Delete it again.
 - Several tabs in one browser share one saved planner. Each tab looks at what's saved before it writes, and takes in what
   the others saved, so an old tab can't put its old copy back.
 - An open planner shows changes from elsewhere at once, also in the Notes pad and the open scratchpad note. Words being typed

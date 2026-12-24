@@ -140,5 +140,37 @@ try {
     for (const k of ['tasks', 'pad']) { const r = rows.get(k); if (k === 'tasks') r.data[0].text = 'changed'; else r.data.lines[1].text = 'changed'; r.updated_at = new Date(clock += 1000).toISOString(); }
     for (const k of ['tasks', 'pad']) { live[0]({ new: copy(rows.get(k)) }); await wait(20); }
     await wait(500); is([order, a.S.pad.lines[1].text, a.S.tasks[0].text], [['pad', 'tasks'], 'changed', 'changed'], 'live updates bring the pad in before its post-its'); }
+
+  // another device changed the same slice while this one had its own unsent edit: `far` edits the server's copy, unseen here
+  const far = (k, change) => { const r = rows.get(k); change(r.data); r.updated_at = new Date(clock += 1000).toISOString(); };
+  const L = (id, text) => ({ id, kind: id === 'p0' ? 'title' : 'text', text, done: false, indent: 0 });
+  { newBrowser(); newServer(); const a = await signedTab('a'); live = [];
+    a.A.setPad([L('p0', 'today'), L('l1', 'read chapter'), L('l2', 'call home'), L('l3', 'old plan'), L('l4', 'both')]); a.A.addTask('mine'); note(a, 'shared'); await wait(SENT);
+    far('pad', (d) => { d.lines[1].text = 'read chapter four and five'; d.lines[4].text = 'both, from the phone'; d.lines.splice(3, 1); d.lines.splice(2, 0, L('l9', 'new on the phone')); });
+    far('scratch', (d) => { d.notes[0].html = 'phone words'; d.notes[0].updated = Date.now() + 1; });
+    const ls = copy(a.S.pad.lines); ls[2].text = 'call home tonight'; ls[4].text = 'both, from the laptop'; a.A.setPad(ls);
+    const x = a.S.scratch.notes[0]; x.html = 'laptop words'; x.updated = Date.now() + 2; a.A.scratchSave(x); await wait(SENT);
+    const want = ['today', 'read chapter four and five', 'new on the phone', 'call home tonight', 'both, from the laptop', 'both, from the phone'];
+    is(a.S.pad.lines.map((l) => l.text), want, 'two devices edit the pad: each line keeps its newer words, and a deleted one stays deleted');
+    is(rows.get('pad').data.lines.map((l) => l.text), want, 'and the account has the same');
+    is(notes(a), ['laptop words', 'phone words'], 'one note edited on both keeps both versions'); is(new Set(a.S.pad.lines.map((l) => l.id)).size, 6, 'no id is used twice');
+    const w = writes; await a.sync.syncNow(); await wait(300); is(writes, w, 'and it settles'); }
+  { newBrowser(); newServer(); const a = await signedTab('a'); live = []; a.A.setPad([L('p0', 'today'), L('l1', 'old words'), L('l2', 'x')]); await wait(SENT);
+    mem.delete('hub.v1.base'); await a.sync.syncNow();   // a browser last synced before there were base copies
+    far('pad', (d) => { d.lines[1].text = 'newer words'; }); const ls = copy(a.S.pad.lines); ls[2].text = 'y'; a.A.setPad(ls); await wait(SENT);
+    is(a.S.pad.lines.map((l) => l.text), ['today', 'newer words', 'y'], 'the first merge after updating the site knows what was agreed too'); }
+
+  { const { mergeSlice, same } = await import('../../src/sync/merge.js'); let bad = 0, r = 7; const rnd = (m) => (r = (r * 48271) % 2147483647) % m;
+    for (let run = 0; run < 4000; run++) for (const k of ['pad', 'tasks', 'scratch']) {
+      const f = { pad: 'lines', scratch: 'notes' }[k], w = k === 'scratch' ? 'html' : 'text', wrap = (x) => (f ? { [f]: x } : x);
+      const base = Array.from({ length: rnd(6) }, (_, i) => ({ id: `i${i}`, [w]: `base${i}`, updated: 1, done: false }));
+      const edit = (who) => { const out = []; for (const x of base) { const c = rnd(5); if (c === 0) continue; out.push(c === 1 ? { ...x, [w]: `${who} ${x.id} ${rnd(99)}`, updated: 2 + rnd(9) } : c === 2 ? { ...x, done: true } : x); } if (rnd(2)) out.splice(rnd(out.length + 1), 0, { id: `new-${who}`, [w]: `${who} new`, updated: 5 }); return out; };
+      const m = edit('m'), t = edit('t'), got = mergeSlice(k, wrap(m), wrap(t), wrap(base)), g = f ? got[f] : got, all = g.map((x) => x[w]), B = new Map(base.map((x) => [x.id, x]));
+      const kept = [...m, ...t].filter((x) => x[w] !== B.get(x.id)?.[w]).every((x) => all.includes(x[w]) || (k === 'tasks' && m.some((y) => y.id === x.id && all.includes(y[w]))));
+      const gone = base.every((x) => !(m.every((y) => y.id !== x.id) && t.every((y) => y.id !== x.id)) || !g.some((y) => y.id === x.id));
+      const stale = base.every((x) => { const a = m.find((y) => y.id === x.id), b = t.find((y) => y.id === x.id); return !(a && b && (a[w] !== x[w] || b[w] !== x[w])) || g.find((y) => y.id === x.id)[w] !== x[w]; });
+      const again = mergeSlice(k, got, wrap(t), wrap(t)); if (!kept || !gone || !stale || !same(again, got) || new Set(g.map((x) => x.id)).size !== g.length) bad++;
+    }
+    is(bad, 0, '12,000 random edits on two devices: no words lost, no old words back, no id twice'); }
 } finally { rmSync(dir, { recursive: true, force: true }); }
 done();

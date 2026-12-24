@@ -11,16 +11,18 @@
 //   pull: a server version we haven't seen is applied when nothing changed here, merged when both changed.
 //   first sign-in on a device: anything already here is merged into the account, never replacing it.
 //   another account signs in on this device: the previous person's planner is cleared from it first.
+//   base copy (hub.v1.base): each slice as it was in version base[k], so a merge can tell who changed what.
 //   several tabs: they share one saved planner and one set of these maps, so both are read again before each use (catchUp).
 // Sign-in: an emailed 6-digit code (typed here), or the email's link (PKCE: ?code=… on return, no hash involved).
 import { createClient } from '@supabase/supabase-js';
 import { store, persistence, SLICES, PAD_FIRST } from '../store.js';
-import { mergeSlice, newestUnsupported } from './merge.js';
+import { mergeSlice, newestUnsupported, same } from './merge.js';
 import { SUPABASE_URL, SUPABASE_KEY, AUTH_STORAGE_KEY, CALENDARS_FUNCTION } from './config.js';
 
 const TABLE = 'planner_slices';
 const COURSE_BUCKET = 'course-pages';   // private files (supabase/schema.sql): Val's course pages
 const META_KEY = 'hub.v1.sync';
+const BASE_KEY = 'hub.v1.base';
 const PUSH_DELAY = 1200;
 const LIVE_DELAY = 200;
 // slices added after the table was first set up: if the server hasn't been updated for one yet (its check constraint
@@ -28,9 +30,6 @@ const LIVE_DELAY = 200;
 const NEWER = ['links', 'calendars'];   // oldest first
 const OFFLINE_NOTE = 'changes are saved here and will sync when you’re back online';
 
-/** The same planner data? Postgres hands keys back in its own order. */
-const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
-const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
 
 export function createSync() {
   const client = createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -42,6 +41,10 @@ export function createSync() {
   const readMeta = () => { try { const raw = localStorage.getItem(META_KEY); if (!raw || raw === metaRaw) return; const m = JSON.parse(raw); metaRaw = raw; if (m?.v === 1) meta = m; } catch { /* private mode */ } };
   const saveMeta = () => { try { const raw = JSON.stringify(meta); localStorage.setItem(META_KEY, raw); metaRaw = raw; } catch { /* private mode */ } };
   readMeta();
+  const readBases = () => { try { return JSON.parse(localStorage.getItem(BASE_KEY) || 'null') || {}; } catch { return {}; } };
+  /** This browser and the server now agree on version `v` of a slice, and this is what it held. */
+  const agree = (k, v, data) => { meta.base[k] = v; try { localStorage.setItem(BASE_KEY, JSON.stringify({ ...readBases(), [k]: { v, data } })); } catch { /* full / private mode: merges keep everything instead */ } };
+  const baseCopy = (k) => { const b = readBases()[k]; return b && b.v === meta.base[k] ? b.data : null; };
   /** Other tabs save the planner and these maps too: start from what's there now. */
   function catchUp() {
     persistence.settle(); readMeta();
@@ -130,16 +133,16 @@ export function createSync() {
     if (!row || !SLICES.includes(row.slice)) return false;
     catchUp(); if (!mine()) return false;
     const k = row.slice, v = norm(row.updated_at);
-    if (meta.base[k] === v) return isDirty(k);                  // we already agree with this version (or wrote it)
-    if (same(persistence.read(k), row.data)) { meta.base[k] = v; meta.synced[k] = persistence.updated()[k] || 0; saveMeta(); return false; }   // another tab sent it
+    if (meta.base[k] === v) { if (!baseCopy(k)) agree(k, v, row.data); return isDirty(k); }                  // we already agree with this version (or wrote it)
+    if (same(persistence.read(k), row.data)) { agree(k, v, row.data); meta.synced[k] = persistence.updated()[k] || 0; saveMeta(); return false; }   // another tab sent it
     if (!isDirty(k) || persistence.isEmpty(k)) {                 // nothing new here: take theirs
       const at = persistence.applyRemote(k, row.data);
-      if (at != null) { meta.base[k] = v; meta.synced[k] = at; saveMeta(); }
+      if (at != null) { agree(k, v, row.data); meta.synced[k] = at; saveMeta(); }
       return false;
     }
-    const merged = mergeSlice(k, persistence.read(k), row.data);  // both changed: keep everything, then send the merge
+    const merged = mergeSlice(k, persistence.read(k), row.data, baseCopy(k));  // both changed: keep everything, then send the merge
     persistence.applyRemote(k, merged);
-    meta.base[k] = v; meta.synced[k] = 0; saveMeta();            // 0 = still needs to go up
+    agree(k, v, row.data); meta.synced[k] = 0; saveMeta();            // 0 = still needs to go up
     return true;
   }
   async function pull() {
@@ -161,6 +164,7 @@ export function createSync() {
       if (!ks.length) return;
       const stamps = persistence.updated();
       const batch = ks.map((k) => ({ user_id: user.id, slice: k, data: persistence.read(k), base_at: meta.base[k] || null }));
+      const sent = new Map(batch.map((b) => [b.slice, b.data]));
       const { data, error } = await client.from(TABLE).upsert(batch, { onConflict: 'user_id,slice' }).select('slice, updated_at');
       if (user?.id !== uid) return;
       const held = error?.code === '23514' ? newestUnsupported(ks, NEWER, unsupported) : null;
@@ -175,7 +179,7 @@ export function createSync() {
       const rejected = [];
       for (const k of ks) {
         if (!landed.has(k)) rejected.push(k);
-        else if (!(meta.base[k] > landed.get(k))) { meta.base[k] = landed.get(k); meta.synced[k] = Math.max(meta.synced[k] || 0, stamps[k]); }   // edited again meanwhile → still dirty
+        else if (!(meta.base[k] > landed.get(k))) { agree(k, landed.get(k), sent.get(k)); meta.synced[k] = Math.max(meta.synced[k] || 0, stamps[k]); }   // edited again meanwhile → still dirty
       }
       saveMeta();
       if (!rejected.length) continue;

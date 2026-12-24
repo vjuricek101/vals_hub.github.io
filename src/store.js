@@ -384,6 +384,7 @@ function refresh() {
   let disk = null;
   const owner = ownerNow(), handedOver = !!holder && !!owner && owner !== holder;
   if (owner) holder = owner;
+  const lastRaw = seenRaw;
   try { const raw = localStorage.getItem(SAVE_KEY); if (!raw || raw === seenRaw) return; disk = JSON.parse(raw); seenRaw = raw; } catch { return; }
   if (disk?.v !== 1) return;
   if (disk.seq > seq) seq = disk.seq;
@@ -391,13 +392,14 @@ function refresh() {
   const oldTab = !('cleared' in disk), oldClear = oldTab && SLICES.every((k) => !num(disk.updated?.[k])) && SLICES.some((k) => seen[k]);
   const emptied = num(disk.cleared) > cleared || oldClear || handedOver;   // what this tab holds is someone else's now, or gone
   if (emptied) { cleared = oldClear ? Math.max(Date.now(), cleared + 1) : Math.max(cleared, num(disk.cleared)); holder = owner; clearTimeout(saveTimer); saveTimer = 0; if (oldTab) save(); }
+  let last; const lastSaved = (k) => { try { last ??= JSON.parse(lastRaw); return last ? cleanSlice(k, last[k]) : null; } catch { return null; } };   // what both tabs had
   for (const k of PAD_FIRST) {
     const at = num(disk.updated?.[k]), unsaved = updated[k] !== seen[k];
     if (at === seen[k] && !emptied) continue;
     const older = at < seen[k]; seen[k] = at;
     if (older && !emptied) { save(); continue; }   // a tab still on the version before this one wrote its old copy: put this one back
     const theirs = cleanSlice(k, disk[k]); if (!theirs) continue;
-    if (unsaved && !emptied) { updated[k] = Math.max(updated[k], at); replaceSlice(k, keepOpen(k, mergeSlice(k, sliceOut(k), theirs)), { remote: true }); continue; }
+    if (unsaved && !emptied) { updated[k] = Math.max(updated[k], at); replaceSlice(k, keepOpen(k, mergeSlice(k, sliceOut(k), theirs, oldTab ? null : lastSaved(k))), { remote: true }); continue; }
     if (oldTab && !emptied) {   // it saved a real edit, but on top of its own old copy: keep what it never knew about
       updated[k] = at; replaceSlice(k, keepOpen(k, mergeSlice(k, theirs, sliceOut(k))), { remote: true }); continue;
     }
@@ -442,7 +444,7 @@ export const persistence = {
     const at = updated[k]; writeNow(); return at;   // saved before sync notes it down, so the two never disagree
   },
   /** Empty every planner slice on this device (another account signed in, or "sign out and clear"). */
-  reset(owner = null) { holder = owner; for (const k of PAD_FIRST) { replaceSlice(k, emptySlice[k](), { remote: true }); updated[k] = 0; } cleared = Math.max(Date.now(), cleared + 1); writeNow({ over: true }); },
+  reset(owner = null) { try { localStorage.removeItem('hub.v1.base'); } catch { /* private mode */ } holder = owner; for (const k of PAD_FIRST) { replaceSlice(k, emptySlice[k](), { remote: true }); updated[k] = 0; } cleared = Math.max(Date.now(), cleared + 1); writeNow({ over: true }); },
   /** Save what's waiting and bring in what other tabs saved, so this tab and localStorage agree. */
   settle,
   EXPORT_APP,
