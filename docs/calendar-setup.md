@@ -1,6 +1,9 @@
 # Calendar sync: one-time setup
 
-Canvas due dates and Google Calendar events flow into the planner, never back. A small Supabase function
+**Canvas is switched off (2026-12-23), so skip its steps.** To bring it back, add `'canvas'` to `SOURCES` in
+`src/calendars/index.js` and save `CANVAS_ICS_URL` again.
+
+Google Calendar events flow into the planner, never back. A small Supabase function
 (`supabase/functions/calendars/index.ts`) fetches the calendars. Their links are private: anyone who has one can read
 that calendar. They go in Supabase's secrets and nowhere else, not in this repo, a chat or an email.
 

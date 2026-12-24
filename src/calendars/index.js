@@ -9,15 +9,16 @@ const KEY = 'hub.v1.calendars';   // this device's own notes: when it last looke
 const EVERY = 3600e3;             // look once an hour
 const RETRY = 60e3;               // sooner when the last look failed: a fixed link or setting should show on the next visit
 const FUSS = 24 * 3600e3;         // failing this long is worth saying on the chip
-const SOURCES = ['canvas', 'google'];
+const SOURCES = ['google'];       // Canvas is switched off (Val, 2026-12-23): add 'canvas' to bring it back, its reader is still here
 const WHY = { http: 'didn’t open', timeout: 'took too long', 'too-big': 'is too big', 'not-a-calendar': 'isn’t a calendar' };   // the function's fixed words
 
-export function createCalendars({ store, fetchFeeds, storage = localStorage, nowMs = Date.now, onChange = () => {} }) {
+export function createCalendars({ store, fetchFeeds, storage = localStorage, sources = SOURCES, nowMs = Date.now, onChange = () => {} }) {
   const fresh = () => ({ v: 1, tried: 0, at: 0, failing: 0, status: {}, why: {} });   // tried / at = last look / last answer; failing = since when; why = what went wrong, never a link
   let saved = fresh(), pending = null, turn = 0;
   try { const s = JSON.parse(storage.getItem(KEY) || 'null'); if (s?.v === 1) saved = { ...saved, ...s }; } catch { /* private mode */ }
   const save = () => { try { storage.setItem(KEY, JSON.stringify(saved)); } catch { /* private mode */ } };
 
+  const all = (v) => Object.fromEntries(sources.map((s) => [s, v]));
   function note(status, answered, why = {}) {
     const t = nowMs(), bad = Object.values(status).includes('error');
     saved = { v: 1, tried: t, at: answered ? t : saved.at, failing: bad ? saved.failing || t : 0, status, why };
@@ -27,13 +28,14 @@ export function createCalendars({ store, fetchFeeds, storage = localStorage, now
     let feeds = null, why;
     try { feeds = await fetchFeeds(); } catch (e) { why = e?.why; console.warn('[calendars] couldn’t load them:', why || e?.name || 'error'); }
     if (mine !== turn) return;   // signed out (or someone else signed in) while it loaded
-    if (!Array.isArray(feeds)) { note({ canvas: 'error', google: 'error' }, false, { canvas: why, google: why }); return; }
+    if (!Array.isArray(feeds)) { note(all('error'), false, all(why)); return; }
+    feeds = feeds.filter((f) => sources.includes(f?.source));   // the function still sends Canvas while its link is saved
     // from here on nothing waits, so the planner can't change between reading it and writing to it
     const { deadlines, blocks, calendars, courses } = store.state, now = nowMs();
     saved.tried = now; save();   // first, so nothing in a calendar can stop the page again on every load
     const { results, items } = readFeeds(feeds, { courses, nowMs: now });
     store.actions.applyCalendar(reconcile({ deadlines, blocks, hidden: calendars.hidden, results, items, courses, nowMs: now }));
-    const of = (s) => results.filter((r) => r.source === s), each = (fn) => Object.fromEntries(SOURCES.map((s) => [s, fn(of(s))]));
+    const of = (s) => results.filter((r) => r.source === s), each = (fn) => Object.fromEntries(sources.map((s) => [s, fn(of(s))]));
     note(each((rs) => (!rs.length ? 'unset' : rs.every((r) => r.ok) ? 'ok' : 'error')), true,
       each((rs) => { const i = rs.findIndex((r) => !r.ok); return i < 0 ? undefined : `link ${rs.length > 1 ? `${i + 1} ` : ''}${WHY[rs[i].error] || WHY.http}`; }));   // links are in the order Val saved them
   }
@@ -41,7 +43,7 @@ export function createCalendars({ store, fetchFeeds, storage = localStorage, now
   function check() {
     if (pending) return pending;
     const mine = turn;
-    const p = look(mine).catch((e) => { console.error(e); if (mine === turn) note({ canvas: 'error', google: 'error' }, false); }).finally(() => { if (pending === p) { pending = null; onChange(); } });
+    const p = look(mine).catch((e) => { console.error(e); if (mine === turn) note(all('error'), false); }).finally(() => { if (pending === p) { pending = null; onChange(); } });
     pending = p; onChange();
     return p;
   }
@@ -57,7 +59,7 @@ export function createCalendars({ store, fetchFeeds, storage = localStorage, now
     check,
     maybeCheck() { return pending || (nowMs() - saved.tried >= (saved.failing ? RETRY : EVERY) ? check() : Promise.resolve()); },
     state() {
-      const line = (s) => (saved.status[s] ? { status: saved.status[s], count: count(s), ...(saved.status[s] === 'error' && saved.why?.[s] ? { why: saved.why[s] } : {}) } : null);
+      const line = (s) => (sources.includes(s) && saved.status[s] ? { status: saved.status[s], count: count(s), ...(saved.status[s] === 'error' && saved.why?.[s] ? { why: saved.why[s] } : {}) } : null);
       return { at: saved.at, busy: !!pending, problem: saved.failing > 0 && nowMs() - saved.failing > FUSS, canvas: line('canvas'), google: line('google') };
     },
     /** Signed out or another account: forget this device's notes, and drop a look that's still under way. */

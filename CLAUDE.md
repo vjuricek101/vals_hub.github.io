@@ -22,13 +22,13 @@ Status: **in production work**. The plan and its progress live in `docs/producti
   Planner → sync chip → **upload course pages** (dev only) puts a private copy in Supabase Storage for the live site.
 - Debug switches: `?rt=1` path tracing, `?reduced` reduced-motion path, `?fresh` resets planner data, `?q=low|high` quality tier, `?webgl=0` the no-WebGL still.
 - Store tests: `npm run test:unit`. Colour and token checks: `npm run lint` (`lint:colours` + `lint:tokens`). Planner sync setup (Supabase): `docs/sync-setup.md`.
-  Canvas and Google Calendar into the planner: `docs/calendar-setup.md`. The feed links live only in Supabase's secrets.
+  Google Calendar into the planner (Canvas is switched off): `docs/calendar-setup.md`. The feed links live only in Supabase's secrets.
 
 ## Layout
 
 `index.html` entry · `src/main.js` hash router + nav · `src/world.js` renderer, camera, post, the one rAF loop ·
 `src/world/*` room, outside, fog glass, fairy lights, path tracer · `src/pond.js`, `src/landing.js`, `src/ice.js` the pond ·
-`src/pages/*` hub, planner, notes (each page imports its own CSS) · `src/store.js` shared state + persistence · `src/calendars/` Canvas and Google feeds → planner ·
+`src/pages/*` hub, planner, notes (each page imports its own CSS) · `src/store.js` shared state + persistence · `src/calendars/` Google feeds → planner (Canvas switched off) ·
 `src/tokens.css` design tokens · `public/` static files (`prototype/world/` there redirects old bookmarks) · `tools/` scripts.
 
 ## The office (subagents in `.claude/agents/`)

@@ -691,3 +691,10 @@ the keyboard, the hub also fell into its desktop layout (it goes by the window's
   press on its own buttons for a press outside and shut before the button worked, on every screen size. On a phone the
   tap went to nothing, or to the page behind. Only the keyboard still worked. Found when Val said it "immediately close[s]".
 - Its fields are 16px, so an iPhone doesn't zoom in, and the code box is ready to type in once the code is sent.
+
+
+## Round 34: Canvas sync switched off (2026-12-23)
+
+Val: "let's remove canvas sync now and ill sync it directly with my google calendar instead". The hub now looks at Google
+only, and the panel lists Google only. Deadlines Canvas already brought in stay. The Canvas reader and its tests stay in
+the code, unused, so it can come back (`SOURCES` in `src/calendars/index.js`).

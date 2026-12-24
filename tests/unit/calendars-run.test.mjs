@@ -12,10 +12,10 @@ const hw = (n, title = `HW ${n} [EE-180]`, start = '20270116T010000Z') => canvas
 const CANVAS = ics([hw(1), hw(2)]), GOOGLE = ics([googleEvent({ start: '20270104T103000', end: '20270104T115000', extra: ['RRULE:FREQ=WEEKLY;BYDAY=MO,WE'] }), googleEvent({ uid: 'd@google.invalid', title: 'dinner', start: '20270112T180000', end: '20270112T190000' })]);
 const cf = { id: 'fc', source: 'canvas', ok: true, text: CANVAS }, gf = { id: 'fg', source: 'google', ok: true, text: GOOGLE };
 /** A fresh planner and a runner whose replies and clock the test controls. */
-function setup(reply = () => [cf, gf]) {
+function setup(reply = () => [cf, gf], sources = ['canvas', 'google']) {   // both, so the paused Canvas side stays tested
   persistence.reset(); mem.delete('hub.v1.calendars');
   const t = { now: T0, fetches: 0, reply, changes: 0 };
-  t.c = createCalendars({ store, storage, nowMs: () => t.now, onChange: () => { t.changes++; }, fetchFeeds: async () => { t.fetches++; return t.reply(); } });
+  t.c = createCalendars({ store, storage, ...(sources && { sources }), nowMs: () => t.now, onChange: () => { t.changes++; }, fetchFeeds: async () => { t.fetches++; return t.reply(); } });
   return t;
 }
 const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
@@ -28,7 +28,7 @@ const gate = () => { let open; const p = new Promise((r) => { open = r; }); retu
   t.now += 59 * 60e3; await t.c.maybeCheck(); is(t.fetches, 1, 'not again within the hour');
   t.now += 60e3; await t.c.maybeCheck(); is(t.fetches, 2, 'again after an hour');
   await t.c.check(); is(t.fetches, 3, 'sync now always checks');
-  const again = createCalendars({ store, storage, nowMs: () => t.now, fetchFeeds: async () => { t.fetches++; return []; } }); await again.maybeCheck(); is(t.fetches, 3, 'the last check is remembered on this device'); }
+  const again = createCalendars({ store, storage, sources: ['canvas', 'google'], nowMs: () => t.now, fetchFeeds: async () => { t.fetches++; return []; } }); await again.maybeCheck(); is(t.fetches, 3, 'the last check is remembered on this device'); }
 
 { const t = setup(); await t.c.check(); persistence.applyRemote('deadlines', persistence.read('deadlines')); persistence.applyRemote('blocks', persistence.read('blocks'));
   const seen = []; const off = store.on('change', ({ evt }) => seen.push(evt)); await t.c.check(); off(); is(seen, [], 'a second check, after a trip through sync, changes nothing'); }
@@ -58,4 +58,10 @@ const gate = () => { let open; const p = new Promise((r) => { open = r; }); retu
   is(await why(cf, gf, bad('google', 'not-a-calendar')), [undefined, 'link 2 isn’t a calendar'], 'and which of several links it was');
   const t = setup(() => { throw Object.assign(new Error('x'), { why: 'wrong user id' }); }); await t.c.check(); is([t.c.state().canvas.why, t.c.state().google.why], ['wrong user id', 'wrong user id'], 'says why the whole check failed'); }
 { const t = setup(() => 'nonsense'); await t.c.check(); is(t.c.state().canvas.status, 'error', 'a strange reply counts as a failure'); }
+// Canvas is switched off (Val, 2026-12-23): only Google is looked at unless a caller says otherwise
+{ const t = setup(() => [{ id: 'fc', source: 'canvas', ok: false, error: 'not-a-calendar' }, gf], null); await t.c.check();
+  is([t.c.state().canvas, t.c.state().google.status, t.c.state().problem], [null, 'ok', false], 'a Canvas link that is still saved is ignored, even a broken one');
+  t.now += 59 * 60e3; await t.c.maybeCheck(); is(t.fetches, 1, 'and doesn’t cause a retry every minute'); }
+{ const t = setup(); await t.c.check(); const d = JSON.stringify(S.deadlines); const c = createCalendars({ store, storage, nowMs: () => t.now, fetchFeeds: async () => [cf, gf] });
+  is([c.state().canvas, (await c.check(), JSON.stringify(S.deadlines)) === d], [null, true], 'deadlines Canvas already brought in stay'); }
 done();
