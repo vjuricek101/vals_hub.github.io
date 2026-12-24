@@ -29,7 +29,11 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
   const dot = el('span', { class: 'pl-sync-dot', 'aria-hidden': 'true' });
   const chipText = el('span', { text: LABEL[st.status] });
   const chip = el('button', { class: 'pl-sync-chip', type: 'button', 'aria-expanded': 'false', 'aria-haspopup': 'dialog', 'data-status': st.status, onclick: () => toggle() }, dot, chipText);
-  const pop = el('div', { class: 'pl-data', role: 'dialog', 'aria-label': 'Planner data', hidden: true });
+  // A <dialog> kept shut with `hidden`: a popover beside the chip on a computer. On a touch screen or a narrow window it
+  // opens as a modal sheet instead (round 33): the page behind is off, so the keyboard's "next" can't leave the email
+  // for the Notes pad, and its layout doesn't depend on the height the keyboard leaves.
+  const pop = el('dialog', { class: 'pl-data', 'aria-label': 'Planner data', hidden: true });
+  const sheetMq = matchMedia('(max-width: 640px), (pointer: coarse)');
   host.append(el('span', { class: 'pl-data-wrap' }, chip, pop));
 
   function attach(s) {
@@ -39,16 +43,26 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
 
   function toggle(open = pop.hidden) {
     pop.hidden = !open; chip.setAttribute('aria-expanded', String(open));
+    if (!open && pop.open) pop.close();
     if (open) {
+      pop.classList.toggle('is-sheet', sheetMq.matches);
+      if (sheetMq.matches) pop.showModal();
       if (!sync) getSync().then(attach, () => { st = { status: 'error', detail: 'Couldn’t load sync.' }; paint(); });
       paint();
       (pop.querySelector('input, button:not([disabled])') || pop).focus({ preventScroll: true });   // it opens right under the chip
     }
   }
   const onDoc = (e) => { if (!pop.hidden && !host.contains(e.target)) toggle(false); };
+  const onLeave = () => { if (pop.open) toggle(false); };   // back gesture: the chip moves to another tab's header, which would leave the sheet half open
   const onKey = (e) => { if (e.key === 'Escape' && !pop.hidden) { e.preventDefault(); e.stopPropagation(); toggle(false); chip.focus(); } };
-  document.addEventListener('pointerdown', onDoc);
+  document.addEventListener('pointerdown', onDoc); addEventListener('hashchange', onLeave);
   pop.addEventListener('keydown', onKey);
+  pop.addEventListener('close', () => { if (!pop.hidden) toggle(false); });   // the phone's back gesture, or the page closing it
+  pop.addEventListener('click', (e) => {   // a tap on the dimmed page around the sheet
+    if (e.target !== pop || !pop.open) return;
+    const r = pop.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) toggle(false);
+  });
 
   const msg = el('p', { class: 'pl-data-msg', role: 'status', 'aria-live': 'polite' });
   const say = (t, bad = false) => { msg.textContent = t || ''; msg.classList.toggle('is-bad', bad); };
@@ -70,15 +84,15 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
           el('button', { class: 'pl-btn', type: 'button', text: 'sign out', disabled: busy, onclick: () => run(async () => { await sync.signOut(); step = 'email'; say('Signed out. Your planner stays on this device.'); }) })));
     }
     if (step === 'code') {
-      const codeIn = el('input', { class: 'pl-data-in', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '10', placeholder: '6-digit code', 'aria-label': 'Code from the email', required: true, value: code, oninput: () => { code = codeIn.value; } });
+      const codeIn = el('input', { class: 'pl-data-in', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', enterkeyhint: 'go', maxlength: '10', placeholder: '6-digit code', 'aria-label': 'Code from the email', required: true, value: code, oninput: () => { code = codeIn.value; } });
       return el('form', { class: 'pl-data-sec', onsubmit: (e) => { e.preventDefault(); run(async () => { await sync.verifyCode(email, code); code = ''; say(''); announce('Signed in. Syncing your planner.'); }); } },
         el('h3', { class: 'pl-data-h', text: 'sync' }),
         el('p', { class: 'pl-data-p', text: `code sent to ${email}` }),
         el('div', { class: 'pl-data-row' }, codeIn, el('button', { class: 'pl-btn pl-btn-gold', type: 'submit', text: 'sign in', disabled: busy || !sync })),
         el('button', { class: 'pl-linkish pl-data-back', type: 'button', text: 'use a different email', onclick: () => { step = 'email'; code = ''; say(''); paint(); } }));
     }
-    const input = el('input', { class: 'pl-data-in', type: 'email', autocomplete: 'email', placeholder: 'email', 'aria-label': 'Email', required: true, value: email, oninput: () => { email = input.value; } });
-    return el('form', { class: 'pl-data-sec', onsubmit: (e) => { e.preventDefault(); email = input.value.trim(); if (!email) return; run(async () => { await sync.sendCode(email); step = 'code'; say('Check your email for the code.'); }); } },
+    const input = el('input', { class: 'pl-data-in', type: 'email', autocomplete: 'email', enterkeyhint: 'send', placeholder: 'email', 'aria-label': 'Email', required: true, value: email, oninput: () => { email = input.value; } });
+    return el('form', { class: 'pl-data-sec', onsubmit: (e) => { e.preventDefault(); email = input.value.trim(); if (!email) return; run(async () => { await sync.sendCode(email); step = 'code'; say('Check your email for the code.'); }).then(() => { if (step === 'code' && !pop.hidden) pop.querySelector('input')?.focus({ preventScroll: true }); }); } },
       el('h3', { class: 'pl-data-h', text: 'sync' }),
       el('div', { class: 'pl-data-row' }, input, el('button', { class: 'pl-btn pl-btn-gold', type: 'submit', text: 'send code', disabled: busy || !sync })));
   }
@@ -163,7 +177,8 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
     if (pop.hidden) return;
     const had = pop.contains(document.activeElement) ? document.activeElement : null;
     const keep = had?.getAttribute('aria-label') || had?.textContent;
-    pop.replaceChildren(...[syncSection(), calendarsSection(), coursesSection(), fileSection(), msg].filter(Boolean));
+    const shut = pop.open && el('button', { class: 'pl-btn pl-icon pl-data-x', type: 'button', 'aria-label': 'Close', onclick: () => { toggle(false); chip.focus({ preventScroll: true }); } }, '×');
+    pop.replaceChildren(...[syncSection(), calendarsSection(), coursesSection(), fileSection(), msg, shut].filter(Boolean));
     if (had && !pop.contains(had)) {   // repainted: put focus back on the matching control
       const match = [...pop.querySelectorAll('input, button')].find((x) => (x.getAttribute('aria-label') || x.textContent) === keep);
       (match || pop.querySelector('input, button'))?.focus();
@@ -171,5 +186,5 @@ export function mountDataPanel(host, { store, announce = () => {} }) {
   }
   paint();
 
-  return () => { offSync?.(); document.removeEventListener('pointerdown', onDoc); };
+  return () => { offSync?.(); document.removeEventListener('pointerdown', onDoc); removeEventListener('hashchange', onLeave); };
 }

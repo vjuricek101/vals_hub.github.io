@@ -66,6 +66,17 @@
   box-shadow: var(--edge-light), var(--shadow-3); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   font-size: 14px; line-height: 1.4;
 }
+.pl-data { left: auto; bottom: auto; margin: 0; border: 0; max-width: none; max-height: none; }   /* it's a <dialog>: undo the browser's own box */
+/* round 33: on a phone it's a modal sheet at the top of the screen, clear of the keyboard, whatever the page behind does */
+.pl-data.is-sheet {
+  position: fixed; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; margin: 0 auto; width: min(420px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain;
+}
+.pl-data.is-sheet::backdrop { background: color-mix(in srgb, var(--backdrop) 72%, transparent); }
+.pl-data.is-sheet .pl-data-in { font-size: 16px; }   /* under 16px an iPhone zooms the page in on the field */
+.pl-data.is-sheet .pl-data-in, .pl-data.is-sheet .pl-data-row .pl-btn { min-height: 44px; }
+.pl-data.is-sheet .pl-data-sec:first-child .pl-data-h { min-height: 38px; }   /* room for the × */
+.pl-data-x { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; font-size: 20px; }
 .pl-data:focus { outline: none; }
 .pl-data-sec { display: grid; gap: 8px; padding: 4px 0 10px; }
 .pl-data-sec + .pl-data-sec { padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--cream) 14%, transparent); }

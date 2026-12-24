@@ -46,7 +46,7 @@ The prototype is kept as the local tag `prototype-final` (pushed only with Val's
 - [x] Sync: `src/sync/` adapter behind the same store API (email-code sign-in, pull, push with debounce, server-stamped versions with a stale-write check, merge by id on conflict, realtime, offline handling). SQL schema and RLS policies in `supabase/schema.sql`. The public URL and publishable key live in `src/sync/config.js`, so there's no env setup.
 - [x] Supabase set up by Val (2026-12-20). Verified end to end between two browsers: upload, live updates (~4 s), first sign-in merge, same-moment edits on both (both kept), deletes, scratch notes. Anonymous reads and writes are refused.
 - [x] Val turned off new sign-ups (Authentication → Sign In / Providers), 2026-12-20.
-- [ ] Calendar sync (round 32): Canvas and Google Calendar into the planner. Built, set up by Val, and loading their real calendars on the dev server (2026-12-22). Left: Val checks the classes and times, then it goes live.
+- [ ] Calendar sync (round 32): Canvas and Google Calendar into the planner. Built, set up by Val, and loading their real calendars on the dev server (2026-12-22). Live since 2026-12-22. Left: Val checks the classes and times.
 - [x] Deadlines are real data: add from the calendar's "hard deadlines" card (the class is picked from the title), remove from a selected deadline.
 
 ### 3. Content pipeline

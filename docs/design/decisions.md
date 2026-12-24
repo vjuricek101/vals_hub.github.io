@@ -677,3 +677,14 @@ Val asked for their Canvas, Gradescope and Google calendars in the planner. Desi
 Checked at 1440×900, 1024×768 and phone 375 with invented calendars and a pretend sign-in in the browser pane only: import,
 a second sync that changes nothing, refused arrows and drags, rename, remove + undo, a failing calendar. Val then set up
 Supabase and their real calendars loaded on the dev server the same night. Whether every class matched is still Val's to confirm.
+
+
+## Round 33: Signing in to sync on a phone (2026-12-23)
+
+Val: "on the phone, it won't let me sync … it tabs off to 'notes'". The page behind the sync panel was still active, and the
+next field after the email was Today's Notes pad, so the keyboard's "next" went there. On phones that shrink the page for
+the keyboard, the hub also fell into its desktop layout (it goes by the window's shape) and cut the panel off.
+
+- **On a touch screen or a narrow window the sync panel is a sheet** at the top of the screen. The page behind is dimmed and
+  off, and ×, a tap outside, Esc or going back closes it. On a computer it is still the small panel under the chip.
+- Its fields are 16px, so an iPhone doesn't zoom in, and the code box is ready to type in once the code is sent.
