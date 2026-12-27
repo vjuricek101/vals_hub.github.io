@@ -9,7 +9,7 @@ const KEY = 'hub.v1.calendars';   // this device's own notes: when it last looke
 const EVERY = 3600e3;             // look once an hour
 const RETRY = 60e3;               // sooner when the last look failed: a fixed link or setting should show on the next visit
 const FUSS = 24 * 3600e3;         // failing this long is worth saying on the chip
-const SOURCES = ['google'];       // Canvas is switched off (Val, 2026-12-23): add 'canvas' to bring it back, its reader is still here
+const SOURCES = ['canvas', 'google'];   // leave one out to switch it off
 const WHY = { http: 'didn’t open', timeout: 'took too long', 'too-big': 'is too big', 'not-a-calendar': 'isn’t a calendar' };   // the function's fixed words
 
 export function createCalendars({ store, fetchFeeds, storage = localStorage, sources = SOURCES, nowMs = Date.now, onChange = () => {} }) {

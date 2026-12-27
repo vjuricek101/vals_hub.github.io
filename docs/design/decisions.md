@@ -727,3 +727,10 @@ from the other, and lines deleted on one came back.
   `src/sync/merge.js`). A deletion stays deleted.
 - If the same line or scratchpad note was rewritten on both, both versions stay: the other device's becomes a line or note of
   its own. On the same sticky note, the device that syncs second wins.
+
+
+## Round 37: Canvas sync back on (2026-12-26)
+
+Val added Canvas to Google Calendar, then: "i see it on the google cal but not on val's hub". Google doesn't pass on a calendar
+that was added from a link, and the hub leaves out Google's all-day items, which is how assignments show there. So the hub
+reads Canvas directly again, and its assignments arrive as hard deadlines, due at 11:59 pm when Canvas gives only a day.
