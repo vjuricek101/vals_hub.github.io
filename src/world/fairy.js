@@ -61,7 +61,7 @@ export function createFairyLights(strings, { reduced = false } = {}) {
   let acc = 0, wave = -1;   // shimmer wave front (0..1.3 along the strings), -1 = idle
   function update(dt, t) {
     if (reduced) return;
-    acc += dt; if (acc < 1 / 30) return; const step = acc; acc = 0; // 30 Hz is plenty for a twinkle
+    acc += dt; if (acc < 1 / 36) return; const step = acc; acc = 0; // ~30 Hz is plenty for a twinkle (a hair under: the idle loop runs at 30 too)
     if (wave >= 0) { wave += step / 1.6; if (wave > 1.3) wave = -1; }
     for (let i = 0; i < N; i++) {
       let k = base[i] * (.72 + .28 * Math.sin(t * speed[i] + phase[i]));

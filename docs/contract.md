@@ -69,7 +69,7 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
   `setPad(lines)` replaces it and emits `'pad'` (the planner calls it debounced while typing).
 - **Scratchpad (round 5b).** `state.scratch = { notes:[{ id, html, pinned, created, updated, deleted:null|ms }], openId }`.
   Not planner data — nothing reads it but the planner's scratchpad. `scratchSave(note)` upserts, `scratchNew()` → a blank
-  note, `scratchOpen(id)`, `scratchPurge(id)` (hard delete; "Recently Deleted" is `deleted` set). All emit `'scratch'`.
+  note (its bullets are `sp-li` classes on lines: `src/pages/scratch-lists.js`), `scratchOpen(id)`, `scratchPurge(id)` (hard delete; "Recently Deleted" is `deleted` set). All emit `'scratch'`.
   Export: the planner handle's `exportScratch()` → `[{ id, title, text }]` (plain text, `- [ ]`/`- [x]` checklists).
 - **Calendar sync (round 32).** Items that came from Canvas or Google carry `src = { key, feed, title, course, kind, series?,
   skip?, linked?, also? }`: where the item came from and what its calendar last said (`also` = the personal Canvas event
@@ -174,6 +174,10 @@ export function createWorld(host, { store, ice, pond }) -> {
 - Without WebGL (or `?webgl=0`) main.js uses `createStillWorld(host)` from `src/world/still.js`: the same API, the room's
   still picture (`public/room-still*.jpg`) instead of the 3D, its own loop for the pond and ice. `quality.tier` is 'none'.
 - Round 14 look: `src/world/glow.js` (fairy-light wash: one instanced, additive mesh of soft pools on the wall/ceiling behind each bulb) and `src/world/contact.js` (contact shadows baked once at start-up into DataTextures on the floor and the desk; `planes` lays one bake on several surfaces, e.g. the floor at 2 mm and the rug above its pile). Both are excluded from the path tracer. The low tier skips the ceiling pools.
+- Pacing (round 40, `src/world/pace.js`): `createPace(frame, { linger, hears })` owns the loop's rAF. `next(now, gap)` asks for the
+  next frame (`EVERY` in camera moves, `SMOOTH` 60 for the pointer and one-off effects, `IDLE` 30), `soon()` draws once, `wake(ms)`
+  keeps it awake, `flow(dt)` eases the speed of time to 0 before it sleeps. `world.invalidate()` draws one frame even when asleep:
+  call it after changing a texture. `world.asleep` and `world.stats.frames` are for checks. Ticks get a `dt` that slows with it.
 - Quality tiers (round 13): `high` for desktops, `low` for phones, small tablets and software GPUs (`?q=low|high` forces
   one). A frame-time governor steps the pixel ratio down by 0.25 when rendered frames run under ~40 fps.
 - Seamless hand-off (Rise): same pond canvas becomes the 3D pond's texture; its material undoes the tone map (Neutral since round 13) so

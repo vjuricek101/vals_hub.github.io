@@ -55,17 +55,20 @@ export function createGovernor(tier, pr0, apply) {
   const floor = Math.min(cap, tier.prFloor);
   return {
     get pr() { return pr; },
-    sample(ms) {
+    /** `paced`: the gap the loop asked for (pace.js), 0 = every refresh. Only a frame later than that is slow. */
+    sample(ms, paced = 0) {
       if (!(ms > 0) || ms > 100) return;     // gaps (idle loop, hidden tab, a stall from a shader compile) don't count
+      const idle = paced > 1000 / 60 + 1;    // on time at 30 says nothing about room to spare
+      if (idle) ms = Math.max(1, ms - paced + 1000 / 60);
       jit = n ? jit * .92 + Math.abs(ms - avg) * .08 : 0;   // how uneven the frames are (a vsync cap is very even)
       avg = n < 10 ? (avg * n + ms) / (n + 1) : avg * .92 + ms * .08; n++;
       const s = ms / 1000;
       coolT += s; sinceUp += s;
       if (n < 20) return;
       const steady = jit < 2;
-      const capped30 = steady && avg > 31 && avg < 35.5;                 // rAF capped at 30 fps and keeping up
+      const capped30 = !idle && steady && avg > 31 && avg < 35.5;                 // rAF capped at 30 fps and keeping up
       slowT = avg > 25 && !capped30 ? slowT + s : 0;                     // under ~40 fps
-      fastT = avg < 17.5 && steady ? fastT + s : 0;                      // keeping up with a 60 or 120 Hz screen
+      if (!idle) fastT = avg < 17.5 && steady ? fastT + s : 0;                      // keeping up with a 60 or 120 Hz screen
       if (coolT < 1.5) return;               // at most one step every 1.5 s
       let next = pr;
       if (slowT > 2 && pr > floor) {

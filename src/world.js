@@ -41,6 +41,7 @@ import { pickTier, startPR, createGovernor, flattenGlass } from './world/quality
 import { bakeContactShadow } from './world/contact.js';
 import { createWallWash } from './world/glow.js';
 import { texturesReady } from './world/textures.js';
+import { createPace, EVERY, SMOOTH, IDLE } from './world/pace.js';
 
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 // d = desktop / landscape, m = portrait phone (panel sits in the lower ~58%, so the subject is shifted up)
@@ -69,7 +70,7 @@ export function rtWanted(reduced) {
 export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   const reduced = prefersReducedMotion();
   // ---------- renderer ----------
-  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', alpha: false });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });   // the browser picks the GPU: asking for the fast one keeps a laptop's second GPU on
   const tier = pickTier(renderer.getContext());   // high (desktop) / low (phones, weak GPUs): src/world/quality.js
   let pr = startPR(tier);
   renderer.setPixelRatio(pr);
@@ -100,7 +101,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   // round 28: the procedural textures paint in workers. Until every one has its pixels nothing is shown (no warm-up,
   // no visible frame: the pond or the still covers the canvas), so the room never flashes blank surfaces.
   let texWait = true;
-  const ready = texturesReady().then(precompile).then(() => { texWait = false; renderer.shadowMap.needsUpdate = true; invalidate(); });
+  const ready = texturesReady().then(precompile).then(() => { texWait = false; renderer.shadowMap.needsUpdate = true; pace.wake(); invalidate(); });
   /** Round 29: give the GPU every program while the textures are the only thing we wait on, and wait for them without
    *  blocking (KHR_parallel_shader_compile; three checks a program's status only when it's first used). Before this
    *  the first frame compiled them all in one ~0.3 s stall. Compiled into the composer's target, as real frames are
@@ -187,8 +188,11 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   const offDone = store?.on?.('task:done', () => {
     room.fairy?.pulse?.();
     if (reduced) { clearTimeout(echoTimer); echoMat.opacity = .55; echo.visible = true; invalidate(); echoTimer = setTimeout(() => { echoMat.opacity = 0; echo.visible = false; invalidate(); }, 1400); return; }
-    echoT = -.55; invalidate();   // small delay: lands as the planner's spark reaches the window
+    echoT = -.55; pace.wake(8000);   // small delay: lands as the planner's spark reaches the window; long enough for the skater's flourish
   });
+  // the easel, notepad and calendar have just been redrawn (room.js): show it even if the room is asleep
+  const offPaper = store?.on?.('change', ({ evt } = {}) => { if (evt === 'tasks' || evt === 'deadlines') invalidate(); });
+  document.fonts?.ready?.then(() => invalidate());
   function stepEcho(dt) {
     if (echoT === -1) return;
     echoT += dt;
@@ -290,7 +294,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   let tracer = null, still = 1, restT = 0, sinceResize = 0;   // path tracing: the tracer, motion factor (1 live → 0 rest pose), rest timer
   const cur = viewFor('hub');
   const isOut = (p) => p.z < ROOM.glassZ;
-  const ptr = { x: 0, y: 0, sx: 0, sy: 0 };
+  const ptr = { x: 0, y: 0, sx: 0, sy: 0 }; let stirred = -1e9;   // when the pointer last moved over the scene
   const _r = new THREE.Vector3(), _u = new THREE.Vector3();
 
   function applyCamera(dt, t) {
@@ -301,7 +305,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
       cur.fov = THREE.MathUtils.lerp(anim.from.fov, anim.to.fov, k) + Math.sin(Math.PI * k) * anim.bump;
       cur.s.lerpVectors(anim.from.s, anim.to.s, k);
       hand = anim.handAt(k);
-      if (anim.u >= 1) { const done = anim.resolve; Object.assign(cur, viewFor(station)); anim = null; done(); }
+      if (anim.u >= 1) { const done = anim.resolve; Object.assign(cur, viewFor(station)); anim = null; pace.settle(); done(); }
     }
     if (!anim) hand = station === 'pond' ? 1 : 0;
     const live = reduced ? 0 : 1 - hand;
@@ -330,7 +334,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
     const token = ++seq;
     const from = { p: cur.p.clone(), t: cur.t.clone(), fov: cur.fov, s: cur.s.clone(), up: cur.up.clone() };
     const to = viewFor(next);
-    const prev = station; station = next;
+    const prev = station; station = next; pace.settle();
     if (prev !== next && next === 'hub' && prev !== 'hub') room.fogGlass.rewrite?.();
     const atPond = next === 'pond' && from.p.distanceTo(to.p) < .25;   // e.g. Back pressed as a rise was just leaving
     if (instant || atPond || prev === next && !anim) {
@@ -461,7 +465,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   }
   function onMove(ev) {
     const r = host.getBoundingClientRect();
-    ptr.x = ((ev.clientX - r.left) / r.width) * 2 - 1; ptr.y = ((ev.clientY - r.top) / r.height) * 2 - 1;
+    if (hears(ev)) { ptr.x = ((ev.clientX - r.left) / r.width) * 2 - 1; ptr.y = ((ev.clientY - r.top) / r.height) * 2 - 1; stirred = performance.now(); }
     if (ev.target !== canvas) { if (hover) { hover = null; tip.classList.remove('on'); canvas.style.cursor = ''; } return; }
     const h = pick(ev);
     if (h !== hover) { hover = h; tip.textContent = h?.label || ''; tip.classList.toggle('on', !!h); canvas.style.cursor = h ? 'pointer' : ''; }
@@ -506,38 +510,49 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
     }
   }
 
-  // ---------- the ONE loop ----------
+  // ---------- the ONE loop (how often it runs: src/world/pace.js) ----------
   const tickers = new Set();
-  let raf = 0, last = performance.now(), time = 0, forced = true, writing = true, warm = 3, spotsDirty = true, lost = false;   // warm: render (and compile) behind the covering pond for the first frames
+  let last = performance.now(), time = 0, forced = true, writing = true, warm = 3, spotsDirty = true, lost = false;   // warm: render (and compile) behind the covering pond for the first frames
   const stats = { frames: 0, ms: 0 };
   // frame-time governor: steps the pixel ratio down when rendered frames run slow (and back up when there's room)
   // A step is applied at the start of a later frame, never mid-frame (resizing after a render shows a cleared canvas),
   // and not during a camera move or the pond hand-off (no render-target reallocation mid-flight).
   let pendingPR = 0;
   const governor = createGovernor(tier, pr, (next) => { pendingPR = next; });
-  let lastDrawn = -1;   // rAF time of the previous frame, if that frame rendered live (else -1)
-  function invalidate() { forced = true; if (!raf && !document.hidden) raf = requestAnimationFrame(frame); }
+  let lastDrawn = -1, gap = IDLE;   // rAF time of the previous frame, if that frame rendered live (else -1), and the gap asked for after it
+  // How often to draw, and when to stop (pace.js). The pond and the hub are for looking at: they stay awake a minute. On a
+  // page the room is only the backdrop: it settles in seconds, and only touching the room itself (not the page) wakes it.
+  const onPage = () => station === 'planner' || station === 'notes';
+  const hears = (ev) => !onPage() || ev.target === canvas;
+  const pace = createPace(frame, { linger: () => (onPage() ? 4000 : 60000), hears });
+  function invalidate() { forced = true; pace.soon(); }
+  /** the gap this moment needs: every refresh in a camera move, 60 a second while something answers the pointer, else 30 */
+  function gapNow() {
+    if (anim || tracer) return EVERY;
+    if (writing || (hand < 1 ? Math.hypot(ptr.x - ptr.sx, ptr.y - ptr.sy) > 2e-3 : performance.now() - stirred < 1500)) return SMOOTH;   // the room leans with the pointer; the pond ripples under it
+    return IDLE;
+  }
   function frame(now) {
-    raf = 0;
-    const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now; time += dt;
+    const real = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
+    const dt = reduced || tracer ? real : real * pace.flow(real); time += dt;   // everything that idles runs on `dt` + `time`; camera, effects and pointer on `real`
     if (lost) {   // no GPU: keep the pond, the ice and any camera move going (a crossing must still finish), draw nothing
       for (const fn of tickers) { try { fn(dt, now); } catch (e) { console.error(e); } }
-      applyCamera(dt, time);
-      if ((!reduced || anim) && !document.hidden && !raf) raf = requestAnimationFrame(frame);
+      applyCamera(real, time);
+      if (anim || !reduced && !pace.asleep) pace.next(now, gapNow());
       return;
     }
     if (pendingPR && !anim && hand === 0) { pr = pendingPR; pendingPR = 0; renderer.setPixelRatio(pr); resize(); lastDrawn = -1; }
     if (pond$) { pond$.visible = !covered && pondVisible(); pond$.fullRate = hand > .3; }
     for (const fn of tickers) { try { fn(dt, now); } catch (e) { console.error(e); } }
-    applyCamera(dt, time);
-    stepTracer(dt);
+    applyCamera(real, time);
+    stepTracer(real);
     if (spotsDirty || (station === 'hub' && !anim) !== spotsOn) { placeSpots(); spotsDirty = false; }
     writing = false;
-    for (const u of room.updaters) { if (u(dt, time) === true) writing = true; }
-    for (const u of outside.updaters) u(dt, time);
-    stepEcho(dt); if (echoT !== -1) writing = true;
+    for (const u of room.updaters) { if (u(real, time) === true) writing = true; }
+    for (const u of outside.updaters) u(real, time);
+    stepEcho(real); if (echoT !== -1) writing = true;
     const iceChanged = !covered && outside.updatePond(pond$?.visible, false, hand > .3);
-    const live = !reduced || anim || writing;
+    const live = anim || writing || !reduced && (!!tracer || !pace.asleep);
     if (warm > 0 && covered && !texWait) {   // compile every program + upload every texture now, not on the first crossing's frames
       if (warm === 3) { outside.updatePond(true, true); forFrames(() => renderer.compile(scene, camera)); }
       let hidden = null;
@@ -563,10 +578,10 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
       stats.frames++; stats.ms += performance.now() - t0;
       forced = false;
       if (stats.frames === 1 || restoring) { restoring = false; revealCanvas(); }   // the still gives way to the live room
-      if (lastDrawn >= 0 && live && stats.frames > 10) governor.sample(now - lastDrawn);
+      if (lastDrawn >= 0 && live && stats.frames > 10) governor.sample(now - lastDrawn, gap);
       lastDrawn = live ? now : -1;
     } else lastDrawn = -1;
-    if (live && !document.hidden && !raf) raf = requestAnimationFrame(frame);
+    if (live) pace.next(now, gap = gapNow());
   }
   /** fade the first live frame in over the still (html.room-poster / .world.is-lost), then drop the still */
   let revealT = 0;
@@ -623,8 +638,8 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   });
 
   // reduced motion: no loop; step the ice on a slow cadence and render only if it changed
-  const slow = reduced ? setInterval(() => { if (!document.hidden && !raf) raf = requestAnimationFrame(frame); }, 1000) : 0;
-  function onVis() { lastDrawn = -1; if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else { last = performance.now(); invalidate(); } }
+  const slow = reduced ? setInterval(() => pace.soon(), 1000) : 0;
+  function onVis() { lastDrawn = -1; if (document.hidden) pace.stop(); else { last = performance.now(); pace.wake(); invalidate(); } }
   document.addEventListener('visibilitychange', onVis);
 
   if (pond$) outside.setPond(pond$);
@@ -663,10 +678,11 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
     get pondVisible() { return pondVisible(); },   // debug: is the ice texture being uploaded for this view
     /** debug: which quality tier this device got, and the current pixel ratio (the governor may have lowered it) */
     get quality() { return { tier: tier.name, pr }; },
+    get asleep() { return pace.asleep; },   // debug: the loop has stopped until something wakes it
     get lost() { return lost; },   // true while the GPU context is lost (the still shows)
     invalidate, stats, renderer, scene, camera, ptBlend,
     dispose() {
-      cancelAnimationFrame(raf); clearInterval(slow); ro.disconnect(); offDone?.(); offSpotTasks?.(); room.dispose?.(); clearTimeout(echoTimer); spotNav.remove();
+      pace.dispose(); clearInterval(slow); ro.disconnect(); offDone?.(); offPaper?.(); offSpotTasks?.(); room.dispose?.(); clearTimeout(echoTimer); spotNav.remove();
       document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pointermove', onMove);
       composer.dispose?.(); renderer.dispose(); canvas.remove(); tip.remove();
     },

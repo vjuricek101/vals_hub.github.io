@@ -1169,7 +1169,7 @@
 .sp-date { margin: 2px 0 14px; font-size: 13px; color: var(--sp-dim); text-align: center; }
 .sp-ed { min-height: 70%; outline: none; font-size: 16px; line-height: 1.5; caret-color: var(--sp-acc); overflow-wrap: anywhere; }
 .sp-ed:focus-visible { outline: none; }
-.sp-ed > div:first-child, .sp-ed .sp-title { font-size: 26px; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; margin-bottom: 4px; }
+.sp-ed > div:first-child:not(.sp-li), .sp-ed .sp-title { font-size: 26px; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; margin-bottom: 4px; }
 .sp-ed .sp-h { font-size: 20px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
 .sp-ed .sp-ck { position: relative; padding-left: 30px; }
 .sp-ed .sp-ck::before { content: ""; position: absolute; left: 1px; top: .17em; width: 19px; height: 19px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--scratch-check-ring); cursor: pointer; }
@@ -1179,12 +1179,19 @@
   background: var(--sp-acc) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M2.6 6.3l2.2 2.2 4.6-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/></svg>") center / 12px no-repeat;
 }
 .sp-ed.is-trash { color: var(--scratch-muted); }
+/* bullets (src/pages/scratch-lists.js): the mark hangs in the indent, so wrapped lines stay under the words. ● ○ ■, then round again */
+.sp-ed .sp-li { --depth: 0; position: relative; padding-left: calc(24px + var(--depth) * 26px); }
+.sp-ed .sp-li::before { content: "●"; position: absolute; left: calc(var(--depth) * 26px + 2px); top: 0; width: 16px; font-size: .5em; line-height: 3; text-align: center; }
+.sp-ed .sp-li-b { --depth: 1; } .sp-ed .sp-li-c { --depth: 2; } .sp-ed .sp-li-d { --depth: 3; } .sp-ed .sp-li-e { --depth: 4; } .sp-ed .sp-li-f { --depth: 5; }
+.sp-ed .sp-li-b::before, .sp-ed .sp-li-e::before { content: "○"; }
+.sp-ed .sp-li-c::before, .sp-ed .sp-li-f::before { content: "■"; }
 @container (max-width: 620px) {
   .sp-side, .sp-main { grid-column: 1 / -1; grid-row: 1; }
   .sp[data-pane="list"] > .sp-main, .sp[data-pane="editor"] > .sp-side { display: none; }
   .sp-side { border-right: 0; }
   .sp-back { display: inline-flex; }
   .sp-new-2 { display: grid; }
+  .sp-bar:has(.sp-depth:not([hidden])) :is(.sp-pin-btn, .sp-del-btn) { display: none; }   /* on a bullet the level buttons take their place */
 }
 
 /* ---------- responsive (round 5) ---------- */

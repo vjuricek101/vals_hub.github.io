@@ -48,24 +48,20 @@ In a new Claude Code session in this repo the agents load automatically — ask 
 
 ## Skills per desk
 
-Installed skills that pull their weight here. The `skill-router` only indexes `~/.claude/skills`
-(document skills), so these plugin skills are listed by hand.
+Each desk's own file says which skill to call and when; that is the list to edit. A desk can only call skills if its
+`tools:` line includes `Skill` (until 2026-12-27 none did, so the names in their instructions did nothing).
 
-| When | Skill | Desk |
-|---|---|---|
-| Before building the real site: turn ideas into a spec | `superpowers:brainstorming` | producer, studio |
-| Comparing several visual directions quickly | `mattpocock-skills:prototype` (UI branch) | studio, build |
-| Critiquing mockups and screens | `design:design-critique` | studio |
-| Locking tokens and components | `design:design-system` | studio |
-| Specs a dev can build from | `design:design-handoff` | studio → build |
-| Microcopy, empty states, the intro line | `design:ux-copy`, `humanizer:humanizer` | studio |
-| Block/page vocabulary, ADRs (editor engine choice) | `mattpocock-skills:domain-modeling` | library |
-| Turning the spec into tasks | `superpowers:writing-plans` | producer |
-| Running those tasks with fresh agents per task | `superpowers:subagent-driven-development` | producer |
-| Editor operations, routing logic | `superpowers:test-driven-development` / `mattpocock-skills:tdd` | library, build |
-| Jank, effect glitches | `superpowers:systematic-debugging` | motion lab |
-| Seeing the real app running | `run` | build, QA |
-| Bug hunting on a diff | `code-review` (`/code-review`), `superpowers:requesting-code-review` | QA |
-| Accessibility audit | `design:accessibility-review` | QA |
-| Before deploy | `security-review`, `superpowers:verification-before-completion` | QA |
-| Merging a finished branch | `superpowers:finishing-a-development-branch` | producer |
+| Desk | Skills |
+|---|---|
+| Studio | `design-taste-frontend`, `ui-ux-pro-max:ui-ux-pro-max`, `ui-ux-pro-max:design-system`, `design:design-critique`, `design:design-handoff`, `taste-copywriting`, `humanizer:humanizer` |
+| Build floor | `ui-ux-pro-max:ui-styling`, `ui-ux-pro-max:ui-ux-pro-max`, `taste-copywriting`, `superpowers:test-driven-development`, `superpowers:systematic-debugging`, `run` |
+| Motion lab | `mattpocock-skills:diagnosing-bugs`, `ui-ux-pro-max:ui-ux-pro-max`, `superpowers:test-driven-development`, `superpowers:verification-before-completion` |
+| Library | `mattpocock-skills:domain-modeling`, `mattpocock-skills:codebase-design`, `mattpocock-skills:tdd`, `superpowers:systematic-debugging`, `ui-ux-pro-max:ui-ux-pro-max` |
+| QA booth | `design:accessibility-review`, `ui-ux-pro-max:ui-ux-pro-max`, `security-review`, `superpowers:verification-before-completion` |
+
+The producer (main session) keeps the ones that plan, start other agents or finish a branch: `superpowers:brainstorming`,
+`mattpocock-skills:prototype`, `superpowers:writing-plans`, `superpowers:subagent-driven-development`, `code-review`,
+`superpowers:finishing-a-development-branch`.
+
+No desk makes logos, banners, slides or brand kits, so `ui-ux-pro-max:brand`, `:design`, `:banner-design` and `:slides`
+have no desk.

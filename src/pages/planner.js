@@ -10,6 +10,7 @@ import { occursOn } from '../occurs.js';
 import { detailsOf } from '../calendars/details.js';
 import { safeUrl } from '../links-format.js';
 import { fold, hits, snippet } from '../find.js';
+import { createBullets, setBullet, isBullet, depthOf } from './scratch-lists.js';
 
 const NOTE_COLORS = ['sage', 'blush', 'lilac', 'butter', 'sky'];   // rose stays drawable (old notes) but is out of the mix: too close to blush
 const NOTE_WEIGHT = { sage: 2, blush: 2, lilac: 2 };   // round 17: the soft trio comes up twice as often in the mix
@@ -103,6 +104,7 @@ function countdown(due, now) {
 function noteText(html) {
   const d = document.createElement('div'); d.innerHTML = sanitizeHtml(html);
   for (const ck of d.querySelectorAll('.sp-ck')) ck.prepend(ck.dataset.done ? '- [x] ' : '- [ ] ');
+  for (const li of d.querySelectorAll('.sp-li')) li.prepend(`${'\u00a0\u00a0'.repeat(depthOf(li))}- `);
   return (d.innerText ?? d.textContent).replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 }
 const linesOf = (html) => { const d = document.createElement('div'); d.innerHTML = sanitizeHtml(html); return [...d.childNodes].map((n) => n.textContent.replace(/\u00a0/g, ' ').trim()).filter(Boolean); };
@@ -585,7 +587,7 @@ export default {
           lines.forEach((d, i) => {
             const lid = d.dataset.lid, m = metaOf(lid), kind = d.dataset.kind, done = !!d.dataset.done;
             let t = m.task ? taskOf(m.task) : null;
-            if (m.task && !t) { m.task = null; m.off = lineText(d); }   // crumpled on the board: the line stays, off the board
+            if (m.task && !t) { m.task = null; m.off = lineText(d); }   // its post-it is gone but the line isn't (deleted on another device that still ran the old code): it stays, off the board
             if (t && kind === 'check' && done !== t.done) { update.push({ id: t.id, patch: { done } }); rec.done.push({ id: t.id, lid, was: t.done }); }
             if (lid === caretLid) return;                                // still being typed
             const p = i === 0 ? null : parseOf(d);
@@ -640,7 +642,7 @@ export default {
           statusEl.textContent = msg; undoBtn.hidden = !canUndo; status.hidden = false;
           clearTimeout(statusT); statusT = setTimeout(() => { status.hidden = true; }, 10000);
         }
-        // board → pad: a post-it checked or crumpled on the board shows on its line
+        // board → pad: a post-it checked or edited on the board shows on its line
         cleanups.push(store.on('tasks', () => {
           let changed = false;
           const typing = document.activeElement === page ? caret()?.line : null;
@@ -667,6 +669,19 @@ export default {
           const d = lid && lineOf(lid); if (!d || d === page.firstElementChild) return null;
           const txt = lineText(d); d.remove(); meta.delete(lid); decorateAll(); saveSoon(); return txt;
         }
+        // round 42: deleting a post-it deletes the line it came from. takeLine() removes it and returns what putLine() needs to
+        // undo that exactly: the same line, in the same place. A line that has since become another post-it's stays.
+        function takeLine(t) {
+          const lid = t.line || [...meta].find(([, m]) => m.task === t.id)?.[0], d = lid && lineOf(lid);
+          if (!d || d === page.firstElementChild || meta.get(lid)?.task !== t.id) return null;
+          const ls = [...page.children], i = ls.indexOf(d), rec = { line: serialize()[i], above: ls.slice(0, i).map((x) => x.dataset.lid).reverse() };
+          dropLine(lid); return rec;
+        }
+        function putLine(rec) {
+          if (!rec || lineOf(rec.line.id)) return;
+          const at = rec.above.map(lineOf).find(Boolean) || page.firstElementChild;   // the nearest line above it that's still there
+          at.after(mkLine(rec.line)); linkMeta(rec.line); decorateAll(); saveSoon();
+        }
         function restoreLine(t, text) {
           if (lineFree(t.line, t.id)) {   // the line survived (another device's pad kept it): take it back, don't write a twin
             const m = metaOf(t.line), p = parseOf(lineOf(t.line));
@@ -686,7 +701,7 @@ export default {
           if (lid !== t.line) store.actions.applyTaskOps({ update: [{ id: t.id, patch: { line: lid } }] });
           relink(); decorateAll(); saveSoon();
         }
-        return { el, page, focusEnd, sync, lineFree, dropLine, restoreLine };
+        return { el, page, focusEnd, sync, lineFree, dropLine, restoreLine, takeLine, putLine };
       }
 
 
@@ -1081,12 +1096,12 @@ export default {
         if (editing?.id === id) finishEdit(true);   // undo brings back what was typed, too
         const t = S.tasks.find((k) => k.id === id), n = els.get(id);
         if (!t) return;
-        const snapshot = { ...t };
+        const snapshot = { ...t }, line = pad.takeLine(t);
         const nextFocus = () => {
           const list = [...els.values()].filter((e) => e !== n && !e.classList.contains('is-crumpling'));
           (list[0] || addBtn).focus({ preventScroll: true });
         };
-        const done = () => { n?.remove(); els.delete(id); dropBall(snapshot.color); showUndo(snapshot); };
+        const done = () => { n?.remove(); els.delete(id); dropBall(snapshot.color); showUndo(snapshot, 'crumpled', line); };
         if (!n || reduced()) { store.actions.removeTask(id); done(); nextFocus(); return; }
         n.classList.add('is-crumpling');
         const hadFocus = n.contains(document.activeElement);
@@ -1107,7 +1122,7 @@ export default {
         jarBalls.append(h('span', { class: 'pl-ball', 'data-color': color, style: `--r:${hash(Date.now()) % 360}deg` }));
         if (!reduced()) jar.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-5deg)' }, { transform: 'rotate(3deg)' }, { transform: 'rotate(0)' }], { duration: 420, easing: 'ease-out' });
       }
-      function showUndo(t, verb = 'crumpled') {
+      function showUndo(t, verb, line = null) {   // line: its pad line, if it had one (pad.takeLine)
         clearTimeout(toastTimer);
         const short = t.text.length > 28 ? t.text.slice(0, 26) + '…' : t.text;
         toast.replaceChildren(h('span', { text: `${verb} “${short}”` }),
@@ -1115,7 +1130,8 @@ export default {
             toast.classList.remove('is-on');
             if (verb === 'archived') { unarchive(t.id); return; }
             if (verb === 'crumpled') { const balls = jarBalls.children; balls[balls.length - 1]?.remove(); }
-            const back = { ...t }; if (!pad.lineFree(t.line, t.id)) delete back.line;   // its line was deleted, or re-typed into a new post-it
+            pad.putLine(line);
+            const back = { ...t }; if (!pad.lineFree(t.line, t.id)) delete back.line;   // its line is gone, or was re-typed into a new post-it
             const [nt] = store.actions.applyTaskOps({ add: [back] });   // same id, line link (re-linked by the pad), due…
             (els.get(nt.id) || tagEls.get(nt.id))?.focus({ preventScroll: true });
           } }));
@@ -1325,10 +1341,10 @@ export default {
         closeTag(id);
         const t = taskOf(id); if (!t) return;
         const li = tagEls.get(id), tags = () => [...pegList.querySelectorAll('.pl-tag:not(.is-draft)')], i = tags().indexOf(li);
-        const had = !!li?.contains(document.activeElement), snapshot = { ...t };
+        const had = !!li?.contains(document.activeElement), snapshot = { ...t }, line = pad.takeLine(t);
         store.actions.removeTask(id);
         if (had) { const rest = tags(); (rest[Math.min(i, rest.length - 1)] || pegAdd).focus({ preventScroll: true }); }
-        showUndo(snapshot, 'took down');
+        showUndo(snapshot, 'took down', line);
       }
       function onTagKey(e, id) {
         if (e.target !== e.currentTarget) return;
@@ -2885,6 +2901,9 @@ export default {
     // =====================================================================
     const ICON = {
       compose: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M14.5 7.5l3 3"/></svg>',
+      bullets: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="M5 6.5h.01M5 12h.01M5 17.5h.01" stroke-width="3.4"/></svg>',
+      outdent: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M12 12h8M4 18h16M8 9.5L5 12l3 2.5"/></svg>',
+      indent: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M12 12h8M4 18h16M5 9.5L8 12l-3 2.5"/></svg>',
       check: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.3l2.6 2.6 5-5.4"/></svg>',
       pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v1H7v-1l3-3-1-6z"/><path d="M12 14v6"/></svg>',
       trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg>',
@@ -2920,7 +2939,12 @@ export default {
 
       const backBtn = h('button', { class: 'sp-link sp-back', type: 'button', onclick: () => showPane('list') }, h('span', { 'aria-hidden': 'true', text: '‹ ' }), 'Notes');
       const dateEl = h('p', { class: 'sp-date' });
-      const ckBtn = iconBtn('sp-ck-btn', 'check', `Checklist (${K}⇧L)`, () => { ensureOpen(); toggleChecklist(); });
+      const inNote = (fn) => () => { ensureOpen(); if (!lineAtCaret()) { ed.focus({ preventScroll: true }); caretEnd(); } fn(); paintLists(); };
+      const liBtn = iconBtn('sp-li-btn', 'bullets', `Bullets (${K}⇧8)`, inNote(() => bullets.toggle()));
+      const outBtn = iconBtn('sp-depth', 'outdent', 'Bullet out a level (Shift+Tab)', inNote(() => bullets.shift(-1)));
+      const inBtn = iconBtn('sp-depth', 'indent', 'Bullet in a level (Tab)', inNote(() => bullets.shift(1)));
+      const ckBtn = iconBtn('sp-ck-btn', 'check', `Checklist (${K}⇧L)`, inNote(() => toggleChecklist()));
+      for (const b of [liBtn, outBtn, inBtn, ckBtn]) b.addEventListener('mousedown', (e) => e.preventDefault());   // the caret stays in the note: press, then keep typing
       const pinBtn = iconBtn('sp-pin-btn', 'pin', 'Pin', () => togglePin());
       const delBtn = iconBtn('sp-del-btn', 'trash', 'Delete', () => trashOpen());
       const recoverBtn = h('button', { class: 'sp-link sp-recover', type: 'button', text: 'Recover', hidden: true, onclick: () => recover() });
@@ -2935,7 +2959,7 @@ export default {
       const findBar = h('div', { class: 'sp-find', role: 'group', 'aria-label': 'Matches in this note', hidden: true }, findQ, findN, findPrev, findNext, findX);
       const paper = h('div', { class: 'sp-paper' }, dateEl, ed);
       const main = h('div', { class: 'sp-main' },
-        h('div', { class: 'sp-bar' }, backBtn, h('span', { class: 'sp-bar-gap' }), recoverBtn, purgeBtn, ckBtn, pinBtn, delBtn, iconBtn('sp-new sp-new-2', 'compose', `New Note (${K}N)`, () => newNote())),
+        h('div', { class: 'sp-bar' }, backBtn, h('span', { class: 'sp-bar-gap' }), recoverBtn, purgeBtn, outBtn, inBtn, liBtn, ckBtn, pinBtn, delBtn, iconBtn('sp-new sp-new-2', 'compose', `New Note (${K}N)`, () => newNote())),
         findBar, paper);
       const shell = h('div', { class: 'sp', 'data-pane': 'list' }, side, main);
       const sec = h('section', { class: 'pl-view pl-scratch', 'data-sub': 'scratchpad', 'aria-label': 'Scratchpad' }, viewHead('scratchpad'), shell);
@@ -3007,7 +3031,8 @@ export default {
         dateEl.textContent = d ? `${MONTH[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} at ${clock(d)}` : '';
         pinBtn.setAttribute('aria-pressed', String(!!n?.pinned));
         pinBtn.setAttribute('aria-label', n?.pinned ? 'Unpin' : 'Pin'); pinBtn.title = n?.pinned ? 'Unpin' : 'Pin';
-        for (const b of [ckBtn, pinBtn, delBtn]) b.hidden = del;
+        for (const b of [liBtn, ckBtn, pinBtn, delBtn]) b.hidden = del;
+        paintLists();
         recoverBtn.hidden = purgeBtn.hidden = !del;
         pinBtn.disabled = delBtn.disabled = !n;
         ed.contentEditable = del ? 'false' : 'true';
@@ -3157,15 +3182,24 @@ export default {
       function toggleChecklist() {
         const ls = selectedLines(); if (!ls.length) return;
         const on = !ls.every((d) => d.classList.contains('sp-ck'));
-        for (const d of ls) { d.classList.toggle('sp-ck', on); d.classList.remove('sp-title', 'sp-h'); if (!on) delete d.dataset.done; }
+        for (const d of ls) { setBullet(d, null); d.classList.toggle('sp-ck', on); d.classList.remove('sp-title', 'sp-h'); if (!on) delete d.dataset.done; }
         saved();
       }
       function setStyle(cls) {
-        for (const d of selectedLines()) { d.classList.remove('sp-title', 'sp-h', 'sp-body', 'sp-ck'); delete d.dataset.done; if (cls) d.classList.add(cls); }
+        for (const d of selectedLines()) { setBullet(d, null); d.classList.remove('sp-title', 'sp-h', 'sp-body', 'sp-ck'); delete d.dataset.done; if (cls) d.classList.add(cls); }
         saved();
       }
+      const bullets = createBullets({ ed, line: lineAtCaret, lines: selectedLines, saved });
+      /** the bar follows the caret: is this line a bullet, a checklist line? The level buttons show on a bullet (touch has no Tab key) */
+      function paintLists() {
+        const d = lineAtCaret(), li = isBullet(d) && ed.isContentEditable;
+        liBtn.setAttribute('aria-pressed', String(li)); ckBtn.setAttribute('aria-pressed', String(!!d?.classList.contains('sp-ck')));
+        outBtn.hidden = inBtn.hidden = !li; outBtn.disabled = li && !depthOf(d);
+      }
+      listen(document, 'selectionchange', () => { if (document.activeElement === ed) paintLists(); });
       ed.addEventListener('input', (e) => {
         if (wrapTopText()) caretEnd();
+        bullets.input(e);
         if (e.inputType === 'insertParagraph') {   // the new line is body text, unticked — not a copy of the title / ticked item
           const d = lineAtCaret();
           if (d) { d.classList.remove('sp-title', 'sp-h'); delete d.dataset.done; }
@@ -3182,6 +3216,8 @@ export default {
         if (x < 26) { e.preventDefault(); if (d.dataset.done) delete d.dataset.done; else d.dataset.done = '1'; saved(); }
       });
       ed.addEventListener('keydown', (e) => {
+        if (e.isComposing) return;
+        if (bullets.key(e)) { e.preventDefault(); paintLists(); return; }
         const mod = e.metaKey || e.ctrlKey;
         if (e.key === 'Enter' && !mod && !e.shiftKey) {
           const d = lineAtCaret();
@@ -3201,7 +3237,7 @@ export default {
         }
         if (!mod) return;
         const k = e.key.toLowerCase();
-        if (e.shiftKey && k === 'l') { e.preventDefault(); toggleChecklist(); }
+        if (e.shiftKey && (k === 'l' || e.code === 'Digit9')) { e.preventDefault(); toggleChecklist(); paintLists(); }   // ⌘⇧9 as in Google Docs, ⌘⇧L as in Notes
         else if ((e.shiftKey && k === 't') || (e.altKey && e.code === 'Digit1')) { e.preventDefault(); setStyle('sp-title'); }
         else if ((e.shiftKey && k === 'h') || (e.altKey && e.code === 'Digit2')) { e.preventDefault(); setStyle('sp-h'); }
         else if ((e.shiftKey && k === 'j') || (e.altKey && e.code === 'Digit3')) { e.preventDefault(); setStyle(''); }

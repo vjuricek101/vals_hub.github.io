@@ -1355,7 +1355,7 @@ export function createPond({ canvas = document.createElement('canvas'), store = 
       }
       if (mode === 'texture') { // seen from the room: only while on screen, ≤ 15 Hz (full rate while it fills the screen)
         if (!api.visible) return;
-        if (!api.fullRate) { thr += dt; if (thr < 1 / 15) return; dt = Math.min(.25, thr); }
+        if (!api.fullRate) { thr += dt; if (thr < 1 / 16) return; dt = Math.min(.25, thr); }
         thr = 0;
       }
       const t0 = performance.now();

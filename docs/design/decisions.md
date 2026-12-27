@@ -760,3 +760,36 @@ word/phrase is used and highlight all instances for me to flip through."
   keys and ⌘G go forward, Shift+Enter and ⇧⌘G go back, and it wraps round. Esc or × ends the search and leaves the page there.
 - **The highlights are painted over the note** (`src/find.js`, CSS Custom Highlight API), so nothing is added to what's saved
   or synced. A browser without that still scrolls and counts, with no colour.
+
+
+## Round 40: Easier on the battery (2026-12-27)
+
+Val: "Improve this website so it doesn't kill my battery." Measured first: the room drew 120 full frames a second on a MacBook
+Pro, for as long as the tab was in view, also behind an open planner or notes page. One frame is cheap (about 4 ms of GPU
+time), so the look is untouched; only how often it's drawn changed (`src/world/pace.js`).
+
+- **Behind a page** the room settles about 4 seconds after you arrive and stops drawing. The pointer over the room itself wakes
+  it, finishing a to-do wakes the window glow and the skater, and a changed to-do or deadline still shows on the easel and calendar.
+- **The hub and the pond** idle at 30 frames a second, answer the pointer at 60, and stop after a minute without input, or
+  within seconds of switching to another app. Motion slows to a stop and carries on from there, so nothing jumps.
+- **Camera moves** still run at the screen's full rate.
+- The browser now picks the graphics chip (the site used to ask for the fast one, which kept a second GPU on in older laptops).
+
+
+## Round 41: Bullets like Google Docs (2026-12-27)
+
+Val: "Incorporate an easy way of bullet pointing in the notes app like in google docs instead of apple notes."
+
+- `- ` or `* ` starts a bullet, on any line. Backspace or ⌘Z straight after gives the dash back.
+- Enter makes the next one. On an empty bullet it steps out a level, then ends the list. Tab and Shift+Tab move in and out, six
+  levels deep: ● ○ ■.
+- ⌘⇧8 and a new bar button turn bullets on or off for every selected line; ⌘⇧9 does the same for checklists (⌘⇧L still works).
+  On a bullet, the bar also shows level buttons, since a phone has no Tab key.
+- A bullet is a class on its line (`src/pages/scratch-lists.js`), so older notes and sync are unaffected.
+
+
+## Round 42: Deleting a post-it deletes its line (2026-12-27)
+
+Val: "when i delete a post-it, it should also remove the line associated with the post-it." The line used to stay on the pad, off
+the board. Now sticky notes and life tags take their line with them, and undo puts it back where it was, still a bullet or ticked.
+A line that has since become another note's stays.

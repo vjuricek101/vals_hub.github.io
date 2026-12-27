@@ -333,7 +333,7 @@ export function buildOutside({ reduced }) {
   function updatePond(visible = true, force = false, fast = false) {   // fast: no 15 Hz cap (the hand-off fills the screen)
     if (!pond$?.canvas) return false;
     const c = pond$.canvas, nowMs = performance.now();
-    if (!force && (!visible || !pond$.dirty || pond$.mode !== 'texture' || (!fast && nowMs - lastUp < 66))) return false;
+    if (!force && (!visible || !pond$.dirty || pond$.mode !== 'texture' || (!fast && nowMs - lastUp < 60))) return false;
     if (!pondTex || c.width !== texW || c.height !== texH) {
       pondTex?.dispose();
       pondTex = new THREE.CanvasTexture(c); pondTex.colorSpace = THREE.SRGBColorSpace; pondTex.anisotropy = 8;

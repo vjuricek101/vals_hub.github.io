@@ -176,8 +176,8 @@ export function buildRoom({ reduced, store = null }) {
     offs.push(store.on('tasks', (tasks) => { todo.draw(); pad.draw(); }));
     offs.push(store.on('change', ({ evt } = {}) => { if (evt === 'deadlines') { cal.draw(); pad.draw(); } }));
   }
-  let calCheck = 0;
-  updaters.push((dt) => { calCheck += dt; if (calCheck > 30) { calCheck = 0; if (cal.stale) { cal.draw(); pad.draw(); } } });
+  let calCheck = 0;   // by the clock, not by frames: the loop may have been asleep over midnight
+  updaters.push(() => { const now = performance.now(); if (now < calCheck) return; calCheck = now + 30000; if (cal.stale) { cal.draw(); pad.draw(); } });
   if (document.fonts?.ready) document.fonts.ready.then(() => { todo.draw(); pad.draw(); cal.draw(); }).catch(() => {});
 
   // ---------- the cozy chair + the sheepskin rug ----------

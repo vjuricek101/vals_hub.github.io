@@ -43,13 +43,16 @@ Status: **in production work**. The plan and its progress live in `docs/producti
 
 Flow: creative-director → (motion-engineer ∥ frontend-engineer ∥ workspace-architect) → qa-reviewer → fix → repeat.
 Writers never edit the same files at once; parallel writers use separate git worktrees.
+Each desk's file says which skill to call when. Skills advise: `docs/design/brief.md`, `src/tokens.css` and the rules below
+outrank them. The site is plain JS and CSS, so take a skill's reasoning and write it that way (no React, Tailwind or shadcn).
 
 ## Rules
 
 - Public repo and site: never commit personal data, planner contents or secrets. `content/` and `.env*` stay ignored.
 - Commit and push only when Val approves each one.
 - Val's taste: cozy, human, not AI-generic. No sticky-note look on the homepage, no floating motes, no grain. Study pages are light mode.
-- Effects: one rAF loop (`world.tick`), DPR ≤ 2, pause when hidden, a static still under `prefers-reduced-motion`.
+- Effects: one rAF loop (`world.tick`), DPR ≤ 2, pause when hidden, a static still under `prefers-reduced-motion`. The loop
+  is paced to spare the battery (`src/world/pace.js`): 30 fps at rest, nothing at all behind a page.
 - Every interactive effect has a keyboard path. Colours only from `src/tokens.css` (`color-mix()` for transparency), timings from its `--dur-*` and easing tokens (`npm run lint` checks both).
 - Check every change in the browser at desktop, 1024 px and phone before calling it done.
 - Throwaway mockups live on their own branch, never in `src/`. The round 1–11 prototype is the git tag `prototype-final`.
