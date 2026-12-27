@@ -1,13 +1,14 @@
 // Calendar feeds → plain items (pure: no network, no DOM, no store). The rules for what becomes what are in
 // docs/superpowers/specs/2026-12-22-calendar-sync-design.md; src/calendars/reconcile.js compares the items with the planner.
 import ICAL from 'ical.js';
-import { courseIn } from '../links-format.js';
+import { courseIn, safeUrl } from '../links-format.js';
 import { zonedMs, homeParts, addDays, weekday, HOME_TZ } from './time.js';
 import { deadlineKind, isExam } from './names.js';
 import { cut } from '../text.js';
 
 const DAY_END = 24 * 60;
 const CANVAS_LIMIT = 1000;   // Canvas sends at most this many assignments, and this many events
+const WORDS_MAX = 1000;      // of a description
 const NAME_MAX = 200;        // the store cuts names here too (cleanSlice), so a saved item still equals its source
 
 const text = (v, name) => String(v.getFirstPropertyValue(name) ?? '').trim();
@@ -47,12 +48,27 @@ function each(events, unread, keyOf, fn) {
   for (const v of events) { try { fn(v); } catch { unread.push(keyOf(v)); } }
 }
 
+// round 38: what an event's card shows besides its time. Google writes descriptions in HTML; the card shows words.
+const CHARS = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const plain = (s) => (/<[a-z/!][^>]*>/i.test(s) ? s
+  .replace(/<(script|style)\b[^]*?<\/\1\s*>/gi, '')
+  .replace(/<a\b[^>]*?href="([^"]*)"[^>]*>([^]*?)<\/a>/gi, (_, href, t) => (t.includes(href) ? t : `${t} ${href}`))
+  .replace(/<(br|\/p|\/div|\/li|\/ul|\/ol|\/h\d)\b[^>]*>/gi, '\n').replace(/<[^>]*>/g, '') : s)
+  .replace(/&(#\d{1,6}|[a-z]+);/gi, (m, e) => (e[0] === '#' ? String.fromCodePoint(Math.min(+e.slice(1), 0x10ffff)) : CHARS[e.toLowerCase()] ?? m))
+  .replace(/[ \t]+\n/g, '\n').replace(/\n{2,}/g, (m) => (m.length > 2 ? '\n\n' : '\n')).trim();
+/** { where?, words?, url? } of an event, or null when it has none of them. */
+function detailsIn(v) {
+  const where = cut(text(v, 'location'), NAME_MAX), words = cut(plain(text(v, 'description')), WORDS_MAX).trim();
+  const url = [text(v, 'x-google-conference'), text(v, 'url')].map(safeUrl).find(Boolean)?.href;
+  return where || words || url ? { ...(where && { where }), ...(words && { words }), ...(url && { url }) } : null;
+}
+
 /** The link names the assignment itself; an extension changes the UID. Sub-assignments share their parent's link. */
 function canvasKey(v) {
   const uid = text(v, 'uid'), ref = text(v, 'url').split('#')[1];
   return `canvas:${ref && !uid.startsWith('event-sub-assignment-') ? ref : uid}`;
 }
-function readCanvas(events, { feed, courses, unread }) {
+function readCanvas(events, { feed, courses, unread, about }) {
   const out = [];
   each(events, unread, canvasKey, (v) => {
     const at = when(v.getFirstProperty('dtstart')); if (!at) return;
@@ -63,6 +79,7 @@ function readCanvas(events, { feed, courses, unread }) {
     if (uid.includes('-override-')) name = name.replace(/\s*\([^()]*\)$/, '');
     const title = cut(name.trim(), NAME_MAX), course = (code && courseIn(code[1], courses)) || courseIn(title, courses);
     const base = { source: 'canvas', key: canvasKey(v), feed, title, course: course?.id ?? null };
+    const more = detailsIn(v); if (more) about[base.key] = more;
     const assignment = !uid.startsWith('event-calendar-event-'), personal = !assignment && /[?&]include_contexts=user_/.test(url);
     if (assignment || personal || (!at.date && isExam(title))) {
       const due = at.date ? zonedMs(at.day, DAY_END - 1) : at.ms;
@@ -79,7 +96,7 @@ const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 /** Every week on the same days (a daily event is that too, on all seven). Anything else is expanded into single blocks. */
 const isWeekly = (rule) => (rule.freq === 'WEEKLY' || rule.freq === 'DAILY') && (rule.interval || 1) === 1 && Object.keys(rule.parts).every((k) => k === 'BYDAY');
 
-function readGoogle(events, { feed, courses, nowMs, owner, unread }) {
+function readGoogle(events, { feed, courses, nowMs, owner, unread, about }) {
   const out = [], main = [], changed = new Map();   // changed: uid → the single weeks edited on their own
   for (const v of events) {
     const uid = text(v, 'uid'); if (!uid) continue;
@@ -96,9 +113,9 @@ function readGoogle(events, { feed, courses, nowMs, owner, unread }) {
     if (end - at.ms >= 864e5) return null;
     const title = cut(text(v, 'summary'), NAME_MAX), low = title.toLowerCase();
     const course = courseIn(title, courses) || courses.find((c) => low.includes(c.title.toLowerCase()));
-    return { fields: { feed, title, course: course?.id ?? null, kind: course ? 'class' : 'light' }, length: end - at.ms };
+    return { fields: { feed, title, course: course?.id ?? null, kind: course ? 'class' : 'light' }, length: end - at.ms, more: detailsIn(v) };
   };
-  const block = (key, s, at, more = {}) => { const { day, start, end } = span(at, at.ms + s.length); return { type: 'block', source: 'google', key, ...s.fields, day, start, end, ...more }; };
+  const block = (key, s, at, more = {}) => { if (s.more) about[key] = s.more; const { day, start, end } = span(at, at.ms + s.length); return { type: 'block', source: 'google', key, ...s.fields, day, start, end, ...more }; };
 
   const seriesOf = (uid) => `google:${uid.replace(/_R\d{8}(T\d{6}Z?)?(?=@|$)/, '')}`;   // Google splits "this and following" into a second event named like this
   const week = (uid, was, is, cs) => (cs && is.day >= from ? [block(`google:${uid}:${was.day}`, cs, is, { series: seriesOf(uid), originalDay: was.day })] : []);
@@ -148,9 +165,10 @@ function readGoogle(events, { feed, courses, nowMs, owner, unread }) {
   return out;
 }
 
-/** feeds = the calendars function's reply. Returns how each feed went, and every item in the ones that loaded. */
+/** feeds = the calendars function's reply. Returns how each feed went, every item in the ones that loaded, and their
+ *  details (about: feed id → item key → { where?, words?, url? }). */
 export function readFeeds(feeds, { courses, nowMs }) {
-  const results = [], items = [];
+  const results = [], items = [], about = {};
   for (const { id, source, ok, text: body, error } of feeds) {
     const fail = (e) => results.push({ id, source, ok: false, error: e, count: 0, capped: false });
     if (!ok) { fail(error || 'http'); continue; }
@@ -158,12 +176,12 @@ export function readFeeds(feeds, { courses, nowMs }) {
       const cal = new ICAL.Component(ICAL.parse(body));
       if (cal.name !== 'vcalendar') throw new Error('not a calendar');
       const events = cal.getAllSubcomponents('vevent');
-      const unread = [];
-      const found = source === 'canvas' ? readCanvas(events, { feed: id, courses, unread }) : readGoogle(events, { feed: id, courses, nowMs, unread, owner: text(cal, 'x-wr-calname').toLowerCase() });
+      const unread = [], details = {};
+      const found = source === 'canvas' ? readCanvas(events, { feed: id, courses, unread, about: details }) : readGoogle(events, { feed: id, courses, nowMs, unread, about: details, owner: text(cal, 'x-wr-calname').toLowerCase() });
       const calendarEvents = events.filter((v) => text(v, 'uid').startsWith('event-calendar-event-')).length;
-      items.push(...found);
+      items.push(...found); about[id] = details;
       results.push({ id, source, ok: true, count: events.length, capped: source === 'canvas' && Math.max(calendarEvents, events.length - calendarEvents) >= CANVAS_LIMIT, ...(unread.length ? { unread } : {}) });
     } catch { fail('not-a-calendar'); }
   }
-  return { results, items };
+  return { results, items, about };
 }

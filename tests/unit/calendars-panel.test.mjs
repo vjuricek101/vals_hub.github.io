@@ -11,7 +11,7 @@ globalThis.WebSocket = class { readyState = 0; addEventListener() {} send() {} c
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), exp = Math.floor(Date.now() / 1000) + 86400;
 mem.set('hub.v1.auth', JSON.stringify({ access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'u1', exp })}.${b64('x')}`, refresh_token: 'r', token_type: 'bearer', expires_in: 86400, expires_at: exp, user: { id: 'u1', email: 'test@example.invalid' } }));
 // this browser looked a minute ago, so the next look is an hour off
-mem.set('hub.v1.calendars', JSON.stringify({ v: 1, tried: Date.now() - 6e4, at: Date.now() - 6e4, failing: 0, status: { google: 'ok' } }));
+mem.set('hub.v1.calendars', JSON.stringify({ v: 1, about: 1, tried: Date.now() - 6e4, at: Date.now() - 6e4, failing: 0, status: { google: 'ok' } }));
 const calls = []; let refuse = null;   // refuse = [status, headers]: how the function turns a call down
 globalThis.fetch = async (url) => {
   const path = new URL(String(url?.url || url)).pathname; calls.push(path);

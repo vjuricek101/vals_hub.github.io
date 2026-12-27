@@ -86,9 +86,9 @@ is(read('google', [googleEvent({ start: '20270120T100000', end: '20270120T110000
 
 // ---------- feeds that fail ----------
 const bad = (f) => readFeeds([{ id: 'f1', source: 'canvas', ...f }], { courses: COURSES, nowMs });
-is(bad({ ok: true, text: '<html>log in</html>' }), { results: [{ id: 'f1', source: 'canvas', ok: false, error: 'not-a-calendar', count: 0, capped: false }], items: [] }, 'feeds: a web page is not a calendar');
+is(bad({ ok: true, text: '<html>log in</html>' }), { results: [{ id: 'f1', source: 'canvas', ok: false, error: 'not-a-calendar', count: 0, capped: false }], items: [], about: {} }, 'feeds: a web page is not a calendar');
 is(bad({ ok: true, text: ics([canvasEvent({ uid: 'event-assignment-1', url: 'assignment_1', title: 'a', start: '20270116T010000Z' })]).replace('END:VCALENDAR\r\n', '') }).results[0].error, 'not-a-calendar', 'feeds: a cut-off calendar is refused');
-is(bad({ ok: false, error: 'timeout' }), { results: [{ id: 'f1', source: 'canvas', ok: false, error: 'timeout', count: 0, capped: false }], items: [] }, 'feeds: a failure is passed on');
+is(bad({ ok: false, error: 'timeout' }), { results: [{ id: 'f1', source: 'canvas', ok: false, error: 'timeout', count: 0, capped: false }], items: [], about: {} }, 'feeds: a failure is passed on');
 { const many = Array.from({ length: 1000 }, (_, i) => canvasEvent({ uid: `event-assignment-${i}`, url: `assignment_${i}`, title: 'a', start: '20270116T010000Z' }));
   const r = read('canvas', many).results[0]; is([r.ok, r.count, r.capped], [true, 1000, true], 'feeds: Canvas at its limit is marked');
   is(read('canvas', many.slice(1)).results[0].capped, false, 'feeds: under the limit is not'); }
@@ -107,4 +107,17 @@ is(bad({ ok: false, error: 'timeout' }), { results: [{ id: 'f1', source: 'canvas
   ok(Date.now() - t0 < 8000, 'google: and they’re given up on quickly');
   const r = read('google', [googleEvent({ start: '20270104T103000', end: '20270104T115000', extra: ['RRULE:FREQ=DAILY;INTERVAL=7;BYDAY=TU'] }), good]);
   is(r.results[0].unread, [G], 'google: an event it can’t read is named, so its blocks aren’t taken for gone'); }
+// ---------- round 38: what an event's card shows ----------
+{ const g = (extra, o = {}) => read('google', [googleEvent({ start: '20270112T103000', end: '20270112T115000', extra, ...o })]).about.f1;
+  is(g(['LOCATION:Gates B1', 'DESCRIPTION:Bring a laptop.\\nRoom changes in week 3', 'X-GOOGLE-CONFERENCE:https://meet.invalid/abc']),
+    { 'google:u1@google.invalid': { where: 'Gates B1', words: 'Bring a laptop.\nRoom changes in week 3', url: 'https://meet.invalid/abc' } }, 'details: place, words and call link');
+  is(g(['DESCRIPTION:<p>Read <b>ch. 2</b> &amp\\; 3</p><ul><li>see <a href="https://x.invalid/a">the page</a></li></ul><script>alert(1)</script>'])['google:u1@google.invalid'].words,
+    'Read ch. 2 & 3\nsee the page https://x.invalid/a', 'details: a description in HTML reads as text');
+  is(g([]), {}, 'details: none, nothing kept');
+  is(g(['X-GOOGLE-CONFERENCE:javascript:alert(1)']), {}, 'details: only web links');
+  is(Object.keys(g(['LOCATION:Gates', 'RRULE:FREQ=WEEKLY;BYDAY=MO,WE'], { start: '20270111T103000', end: '20270111T115000' })), ['google:u1@google.invalid:MO', 'google:u1@google.invalid:WE'], 'details: every weekday of a class has them');
+  ok(g([`DESCRIPTION:${'x'.repeat(5000)}`])['google:u1@google.invalid'].words.length <= 1000, 'details: long words are cut');
+  const c = canvasEvent({ uid: 'event-assignment-11', url: 'assignment_11', title: 'HW 1 [EE-180]', start: '20270116T010000Z' });
+  is(read('canvas', [c]).about.f1['canvas:assignment_11'], { url: 'https://canvas.invalid/calendar?include_contexts=course_1&month=01&year=2027#assignment_11' }, 'details: canvas’s own link'); }
+
 done();

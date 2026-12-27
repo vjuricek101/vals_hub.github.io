@@ -734,3 +734,17 @@ from the other, and lines deleted on one came back.
 Val added Canvas to Google Calendar, then: "i see it on the google cal but not on val's hub". Google doesn't pass on a calendar
 that was added from a link, and the hub leaves out Google's all-day items, which is how assignments show there. So the hub
 reads Canvas directly again, and its assignments arrive as hard deadlines, due at 11:59 pm when Canvas gives only a day.
+
+
+## Round 38: X a note while it's open, and see an event's details (2026-12-27)
+
+Val: "I should be able to X a post-it note when clicked on it. Make it easier to complete and delete a task", then "on the week
+calendar, if I click on an event either have it expand or make a side bar where I can see details about the event."
+
+- **Sticky notes and life tags.** The × showed only on hover and vanished once a note was open. Now × and ✓ are always there,
+  larger, and work while the note is open: what was typed is saved first, and undo brings it back. × on a new note drops it.
+- **Event card.** A click, tap or Enter on an event or hard deadline (week and schedule) opens a card beside it, or a sheet at
+  the foot of a phone: time, repeat, class, place, description and link, with done, rename and delete. A second click, Esc or a
+  press elsewhere closes it. Dragging, arrow keys and double-click to rename work as before.
+- **Place, description and link** come from Google and Canvas and stay on that device (`src/calendars/details.js`,
+  `hub.v1.calendar-details`), not in the synced planner. Signing out clears them. Descriptions are shown as plain words.

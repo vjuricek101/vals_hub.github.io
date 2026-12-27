@@ -65,4 +65,18 @@ const gate = () => { let open; const p = new Promise((r) => { open = r; }); retu
   t.now += 59 * 60e3; await t.c.maybeCheck(); is(t.fetches, 1, 'and doesn’t cause a retry every minute'); }
 { const t = setup(); await t.c.check(); const d = JSON.stringify(S.deadlines); const c = createCalendars({ store, storage, sources: ['google'], nowMs: () => t.now, fetchFeeds: async () => [cf, gf] });
   is([c.state().canvas, (await c.check(), JSON.stringify(S.deadlines)) === d], [null, true], 'deadlines Canvas already brought in stay'); }
+// ---------- round 38: event details stay on this device ----------
+{ const { detailsOf } = await import('../../src/calendars/details.js');
+  const t = setup(), place = (w) => ({ ...gf, text: ics([googleEvent({ uid: 'd@google.invalid', title: 'dinner', start: '20270112T180000', end: '20270112T190000', extra: [`LOCATION:${w}`] })]) });
+  t.reply = () => [cf, place('Mina’s')]; await t.c.check();
+  is(detailsOf('google:d@google.invalid', storage), { where: 'Mina’s' }, 'details: found by the event’s key');
+  ok(!JSON.stringify(S.blocks).includes('Mina') && !JSON.stringify(persistence.read('blocks')).includes('Mina'), 'details: not in the planner itself, so never synced');
+  t.reply = () => [cf, { ...gf, ok: false, error: 'http' }]; await t.c.check(); is(detailsOf('google:d@google.invalid', storage)?.where, 'Mina’s', 'details: kept while a calendar can’t be read');
+  t.reply = () => [cf, place('home')]; await t.c.check(); is(detailsOf('google:d@google.invalid', storage)?.where, 'home', 'details: follow the calendar');
+  is(detailsOf('google:nope', storage), null, 'details: none');
+  const old = JSON.parse(mem.get('hub.v1.calendars')); delete old.about; mem.set('hub.v1.calendars', JSON.stringify(old)); let n = 0;
+  const c2 = createCalendars({ store, storage, nowMs: () => t.now, fetchFeeds: async () => { n++; return [cf, place('home')]; } }); await c2.maybeCheck(); await c2.maybeCheck();
+  is(n, 1, 'details: a browser that has none yet looks at once, once');
+  t.c.reset(); is([detailsOf('google:d@google.invalid', storage), mem.has('hub.v1.calendar-details')], [null, false], 'details: gone after signing out'); }
+
 done();

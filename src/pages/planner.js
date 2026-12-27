@@ -7,6 +7,8 @@ import './planner.css';
 import { mountDataPanel } from './planner-data.js';
 import { sanitizeHtml } from '../sanitize.js';
 import { occursOn } from '../occurs.js';
+import { detailsOf } from '../calendars/details.js';
+import { safeUrl } from '../links-format.js';
 
 const NOTE_COLORS = ['sage', 'blush', 'lilac', 'butter', 'sky'];   // rose stays drawable (old notes) but is out of the mix: too close to blush
 const NOTE_WEIGHT = { sage: 2, blush: 2, lilac: 2 };   // round 17: the soft trio comes up twice as often in the mix
@@ -880,16 +882,20 @@ export default {
         return false;
       }
 
+      /** Round 38: ✓ and × work while the note or tag is open for editing. Pressing one mustn't blur the text box first
+       *  (that would close the editor under the click); the click itself saves what was typed, then acts. */
+      function pressable(...btns) { for (const b of btns) b.addEventListener('mousedown', (e) => e.preventDefault()); }
       function noteEl(t) {
         const check = h('button', { class: 'pl-check', type: 'button', tabindex: '-1' }, h('span', { 'aria-hidden': 'true', text: '✓' }));
-        const del = h('button', { class: 'pl-del', type: 'button', tabindex: '-1', 'aria-label': 'Crumple note' }, h('span', { 'aria-hidden': 'true', text: '×' }));
+        const del = h('button', { class: 'pl-del', type: 'button', tabindex: '-1', 'aria-label': 'Delete note', title: 'Delete' }, h('span', { 'aria-hidden': 'true', text: '×' }));
         const text = h('p', { class: 'pl-text' });
         const paper = h('div', { class: 'pl-paper' }, h('span', { class: 'pl-tape', 'aria-hidden': 'true' }), check, text, h('p', { class: 'pl-note-meta', 'aria-hidden': 'true', hidden: true }), prioCtl(t.id), del, h('span', { class: 'pl-curl', 'aria-hidden': 'true' }));
         const n = h('div', { class: 'pl-note', role: 'listitem', tabindex: '0', 'aria-describedby': 'pl-note-help', 'data-id': t.id }, h('span', { class: 'pl-note-shadow', 'aria-hidden': 'true' }), paper);
         ro?.observe(n);
         n.style.setProperty('--tilt', `${tilt(t.id)}deg`);
         check.addEventListener('click', (e) => { e.stopPropagation(); toggle(t.id); });
-        del.addEventListener('click', (e) => { e.stopPropagation(); crumple(t.id); });
+        del.addEventListener('click', (e) => { e.stopPropagation(); if (editing?.draft && editing.el === n) finishEdit(false); else crumple(t.id); });
+        pressable(check, del);
         n.addEventListener('keydown', (e) => onNoteKey(e, t.id));
         n.addEventListener('pointerdown', (e) => onNoteDown(e, t.id));
         return n;
@@ -1036,6 +1042,7 @@ export default {
 
       // ---- check off ----
       function toggle(id) {
+        if (editing?.id === id) finishEdit(true);
         const t = S.tasks.find((k) => k.id === id), n = els.get(id);
         if (!t) return;
         const willBeDone = !t.done;
@@ -1070,6 +1077,7 @@ export default {
 
       // ---- crumple into the jar ----
       function crumple(id) {
+        if (editing?.id === id) finishEdit(true);   // undo brings back what was typed, too
         const t = S.tasks.find((k) => k.id === id), n = els.get(id);
         if (!t) return;
         const snapshot = { ...t };
@@ -1216,14 +1224,18 @@ export default {
       let tagEdit = null;         // { id|null, li, input, draft }
       function tagEl(t) {
         const check = h('button', { class: 'pl-check', type: 'button', tabindex: '-1' }, h('span', { 'aria-hidden': 'true', text: '✓' }));
-        const del = h('button', { class: 'pl-del', type: 'button', tabindex: '-1', 'aria-label': 'Take down' }, h('span', { 'aria-hidden': 'true', text: '×' }));
+        const del = h('button', { class: 'pl-del', type: 'button', tabindex: '-1', 'aria-label': 'Delete to-do', title: 'Delete' }, h('span', { 'aria-hidden': 'true', text: '×' }));
         const text = h('p', { class: 'pl-tag-text' });
         const li = h('li', { class: 'pl-tag', tabindex: '0', 'aria-describedby': 'pl-tag-help', 'data-id': t.id },
           h('span', { class: 'pl-tag-knob', 'aria-hidden': 'true' }), h('span', { class: 'pl-tag-cord', 'aria-hidden': 'true' }),
           h('div', { class: 'pl-tag-card' }, check, text, prioCtl(t.id), del));
         li.style.setProperty('--tilt', `${(tilt(t.id) * .35).toFixed(2)}deg`);
         check.addEventListener('click', (e) => { e.stopPropagation(); toggleLife(t.id); });
-        del.addEventListener('click', (e) => { e.stopPropagation(); takeDown(t.id); });
+        del.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (tagEdit?.draft && tagEdit.li === li) { tagEdit.input.value = ''; tagEdit.input.blur(); pegAdd.focus({ preventScroll: true }); } else takeDown(t.id);
+        });
+        pressable(check, del);
         text.addEventListener('click', () => editLife(t.id));
         li.addEventListener('keydown', (e) => onTagKey(e, t.id));
         return li;
@@ -1301,12 +1313,15 @@ export default {
           } else { renderPeg(); if (how === 'key') pegAdd.focus({ preventScroll: true }); }
         });
       }
+      const closeTag = (id) => { if (tagEdit?.id === id) { const { li, input } = tagEdit; input.blur(); li.focus({ preventScroll: true }); } };   // saves what was typed
       function toggleLife(id) {
+        closeTag(id);
         const t = taskOf(id), li = tagEls.get(id); if (!t) return;
         if (!t.done && li) spark(li.querySelector('.pl-check'));
         store.actions.toggleTask(id);   // emits task:done → the room reacts, same as a post-it
       }
       function takeDown(id) {
+        closeTag(id);
         const t = taskOf(id); if (!t) return;
         const li = tagEls.get(id), tags = () => [...pegList.querySelectorAll('.pl-tag:not(.is-draft)')], i = tags().indexOf(li);
         const had = !!li?.contains(document.activeElement), snapshot = { ...t };
@@ -1489,8 +1504,8 @@ export default {
       const ek = (bid, day) => `${bid}@${day}`;
 
       const helpId = `pl-tg-help-${uid}`, gridHelpId = `pl-tg-ghelp-${uid}`;
-      const help = h('p', { class: 'pl-sr', id: helpId, text: `Arrow keys move the block by 15 minutes, left and right by a day. Shift with up or down changes its length. Delete removes it. N moves it to the next day. Space checks off a to-do. R repeats it weekly. F2 renames. Enter keeps, Escape puts it back.` });
-      const helpFixed = h('p', { class: 'pl-sr', id: `${helpId}-fixed`, text: 'Its time comes from a calendar. Delete removes it. F2 renames.' });
+      const help = h('p', { class: 'pl-sr', id: helpId, text: `Arrow keys move the block by 15 minutes, left and right by a day. Shift with up or down changes its length. Delete removes it. N moves it to the next day. Space checks off a to-do. R repeats it weekly. F2 renames. Enter shows its details, or keeps a move; Escape puts it back.` });
+      const helpFixed = h('p', { class: 'pl-sr', id: `${helpId}-fixed`, text: 'Its time comes from a calendar. Enter shows its details. Delete removes it. F2 renames.' });
       const gridHelp = h('p', { class: 'pl-sr', id: gridHelpId, text: `Arrow keys pick a time${fixedDay ? '' : ' and day'}. Enter adds a block there.` });
       const range = h('h3', { class: 'pl-tg-range' });
       const prevBtn = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Previous week', title: 'Previous week', text: '‹', onclick: () => shiftWeek(-1) });
@@ -1578,7 +1593,7 @@ export default {
         const rep = h('button', { class: 'pl-tb-rep pl-tb-tool', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: 'Repeat weekly', text: '↻' });
         const del = h('button', { class: 'pl-tb-del pl-tb-tool', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: 'Delete', text: '×' });
         const nxt = h('button', { class: 'pl-tb-next pl-tb-tool', type: 'button', tabindex: '-1', 'aria-hidden': 'true', title: 'Move to the next day', text: '→' });
-        const n = h('div', { class: 'pl-tb', tabindex: '0', role: 'button', 'aria-roledescription': 'movable block', 'aria-describedby': helpId, 'data-id': b.id },
+        const n = h('div', { class: 'pl-tb', tabindex: '0', role: 'button', 'aria-roledescription': 'movable block', 'aria-haspopup': 'dialog', 'aria-describedby': helpId, 'data-id': b.id },
           check, h('span', { class: 'pl-tb-label' }),
           h('span', { class: 'pl-tb-meta' }, h('span', { class: 'pl-prio-tag pl-tb-prio', hidden: '', 'aria-hidden': 'true' }), h('span', { class: 'pl-tb-time' })),   // round 23: a to-do's priority beside its time
           h('span', { class: 'pl-tb-tools' }, nxt, rep, del),
@@ -1628,7 +1643,7 @@ export default {
         return h('div', { class: `pl-tg-dh${day === tk ? ' is-today' : ''}${day < tk ? ' is-before' : ''}` },
           h('span', { class: 'pl-tg-dow', text: day === tk ? 'today' : DOW[d.getDay()] }),
           h('span', { class: 'pl-tg-date', text: d.getDate() }),
-          due.length ? h('span', { class: 'pl-tg-due' }, due.map((x) => h('span', { class: `pl-tg-chip${x.done ? ' is-done' : ''}`, 'data-tint': tintOf(x.course), title: `${x.done ? 'done · ' : ''}${x.title} · due ${fmtDue(new Date(x.due))}` }, `${x.done ? '✓' : '⚑'} ${shortTitle(x)}`))) : null);
+          due.length ? h('span', { class: 'pl-tg-due' }, due.map((x) => h('button', { class: `pl-tg-chip${x.done ? ' is-done' : ''}`, type: 'button', 'data-dl': x.id, 'aria-haspopup': 'dialog', onclick: (e) => openCard({ dl: x.id, day }, e.detail === 0), 'data-tint': tintOf(x.course), title: `${x.done ? 'done · ' : ''}${x.title} · due ${fmtDue(new Date(x.due))}` }, `${x.done ? '✓' : '⚑'} ${shortTitle(x)}`))) : null);
       }
       function column(day) {
         const tk = todayKey();
@@ -1636,8 +1651,8 @@ export default {
         for (const x of S.deadlines) {   // timed hard deadlines: a fixed flag line — blocks move around it
           const at = new Date(x.due), mm = at.getHours() * 60 + at.getMinutes();
           if (dayKey(at) !== day || fmtDue(at) === 'end of day' || mm < DAY_START || mm >= DAY_END) continue;
-          col.append(h('div', { class: `pl-tg-dl${x.done ? ' is-done' : ''}`, 'data-tint': tintOf(x.course), style: `--p:${frac(mm)}`, role: 'note', 'aria-label': `Hard deadline${x.done ? ', done' : ''}: ${x.title}, ${fmtClock(mm)}` },
-            h('span', { text: `${x.done ? '✓' : '⚑'} ${shortTitle(x)} · ${fmtClock(mm)}` })));
+          col.append(h('div', { class: `pl-tg-dl${x.done ? ' is-done' : ''}`, 'data-tint': tintOf(x.course), style: `--p:${frac(mm)}`, },
+            h('button', { type: 'button', 'data-dl': x.id, 'aria-haspopup': 'dialog', 'aria-label': `Hard deadline${x.done ? ', done' : ''}: ${x.title}, ${fmtClock(mm)}`, onclick: (e) => openCard({ dl: x.id, day }, e.detail === 0), text: `${x.done ? '✓' : '⚑'} ${shortTitle(x)} · ${fmtClock(mm)}` })));
         }
         const list = blocksOn(day).sort((a, b) => a.start - b.start || b.end - a.end);
         const ln = lanes(list);
@@ -1685,6 +1700,7 @@ export default {
         const live = new Set(); for (const day of days) for (const b of blocksOn(day)) live.add(ek(b.id, day));
         for (const k of els.keys()) if (!live.has(k)) els.delete(k);
         if (picker) { const c = colOf(picker.day); if (c) c.append(picker.box); else closePicker(false); }
+        if (card) paintCard();
         if (cursor) paintCursor();
         if (focusKey) {
           const n = elFor(focusKey);
@@ -1822,6 +1838,7 @@ export default {
       // ---------- inline label (new blocked time, F2 / double-click to rename) ----------
       function startLabel(bid, isNew) {
         if (labelEdit) finishLabel(true);
+        closeCard();
         const n = elFor(bid), b = blockById(bid); if (!n || !b) return;
         const inp = h('input', { class: 'pl-tb-input', type: 'text', maxlength: '40', placeholder: 'busy', 'aria-label': 'Label', value: b.label || '' });
         n.classList.add('is-editing'); n.append(inp);
@@ -1886,6 +1903,86 @@ export default {
         p.box.remove();
         if (refocus) (p.back?.isConnected ? p.back : scroller).focus({ preventScroll: true });
       }
+      // ---------- round 38: an event's card (click, tap or Enter): beside it on a big screen, a sheet at the foot of a phone.
+      // A popover, so it sits over the grid's clipping and inside the full-screen dialog too. ----------
+      let card = null;   // { id | dl, day, box, sig }
+      const row = (k, ...v) => h('div', { class: 'pl-ev-row' }, h('dt', { text: k }), h('dd', {}, ...v));
+      const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer', text });
+      /** Plain words with their web links made clickable. */
+      const linked = (s) => s.split(/(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]'])/).map((t, i) => { const u = i % 2 ? safeUrl(t) : null; return u ? link(u.href, t) : t; });
+      const anchorOf = (c) => (c.dl ? el.querySelector(`[data-dl="${c.dl}"]`) : els.get(ek(c.id, c.day)) || elFor(c.id));
+      function openCard(at, focus = false) {
+        closePicker(false); closeAsk(false); closeCard();
+        const box = h('div', { class: 'pl-ev', popover: 'manual', role: 'dialog', tabindex: '-1' });
+        for (const ev of ['pointerdown', 'wheel']) box.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });   // a sideways scroll here isn't a swipe to another week
+        box.addEventListener('focusout', (e) => { if (card?.box === box && !card.painting && e.relatedTarget && !box.contains(e.relatedTarget)) closeCard(); });
+        el.append(box); card = { ...at, box };
+        box.showPopover?.();
+        paintCard();
+        if (focus) card?.box.focus({ preventScroll: true });
+      }
+      function closeCard(refocus) {
+        const c = card; if (!c) return; card = null;
+        c.box.remove();
+        if (refocus) (anchorOf(c) || scroller).focus({ preventScroll: true });
+      }
+      function paintCard() {
+        const c = card, b = c.id && blockById(c.id), d = c.dl ? deadlineOf(c.dl) : b?.deadlineId ? deadlineOf(b.deadlineId) : null, n = anchorOf(c);
+        if (!(b || (c.dl && d)) || !n) { closeCard(); return; }
+        if (b && n.dataset.day) c.day = n.dataset.day;
+        const t = b?.taskId ? taskOf(b.taskId) : null, title = b ? blockLabel(b) : d.title, done = b ? blockDone(b) : !!d.done;
+        const cls = S.courses.find((x) => x.id === (b?.course || d?.course)), src = (c.dl ? d : b.src ? b : d)?.src;
+        const more = detailsOf(src?.key) || {}, from = src?.key.startsWith('google:') ? 'google calendar' : src?.key.startsWith('canvas:') ? 'canvas' : null;
+        const at = d && new Date(d.due), p = t && prioOf(t);
+        const sig = JSON.stringify([b, d, t, more, c.day]);
+        if (sig !== c.sig) {
+          c.sig = sig;
+          const had = c.box.contains(document.activeElement) && document.activeElement !== c.box ? document.activeElement.dataset.act : null;
+          const act = (name, text, onclick, more2 = {}) => h('button', { class: 'pl-btn pl-btn-ink', type: 'button', 'data-act': name, text, onclick, ...more2 });
+          const toggle = b ? () => toggleDone(b.id) : () => store.actions.setDeadlineDone(d.id, !d.done);
+          c.box.setAttribute('aria-label', title); c.box.dataset.tint = (b ? blockTint(b) : tintOf(d.course)) || '';
+          c.painting = true;
+          c.box.replaceChildren(...[
+            h('button', { class: 'pl-ev-x', type: 'button', 'data-act': 'close', 'aria-label': 'Close', onclick: () => closeCard(true) }, h('span', { 'aria-hidden': 'true', text: '×' })),
+            h('h4', { class: `pl-ev-t${done ? ' is-done' : ''}`, text: title }),
+            b ? h('p', { class: 'pl-ev-when' }, `${dayLong(c.day)} · ${fmtRange(b.start, b.end)}`, h('span', { text: ` · ${fmtDur(b.end - b.start)}` })) : h('p', { class: 'pl-ev-when', text: `due ${dayLong(dayKey(at))} · ${fmtDue(at)}` }),
+            h('dl', { class: 'pl-ev-rows' },
+              b?.repeat === 'weekly' ? row('repeats', `every ${DAYNAME[keyDate(c.day).getDay()]}${b.until ? ` until ${dayLong(b.until)}` : ''}`) : null,
+              cls ? row('class', cls.title && cls.title !== cls.code ? `${cls.code} · ${cls.title}` : cls.code) : null,
+              b && at ? row('due', `${dayLong(dayKey(at))} · ${fmtDue(at)}`) : null,
+              t?.due ? row('due', t.due) : null,
+              p ? row('priority', PRIO_WORD[p].toLowerCase()) : null,
+              more.where ? row('where', ...linked(more.where)) : null,
+              from ? row('from', from) : null),
+            more.words ? h('p', { class: 'pl-ev-words' }, ...linked(more.words)) : null,
+            h('div', { class: 'pl-ev-acts' },
+              more.url ? h('a', { class: 'pl-btn pl-btn-gold', href: more.url, target: '_blank', rel: 'noopener noreferrer', 'data-act': 'open', text: from === 'canvas' ? 'open in canvas' : 'open link' }) : null,
+              act('done', done ? 'not done' : 'done', toggle),
+              b && !b.taskId && !b.deadlineId ? act('rename', 'rename', () => startLabel(b.id, false)) : null,
+              b ? act('delete', 'delete', () => { const day = c.day; closeCard(true); deleteAt(b.id, day); }) : null)].filter(Boolean));
+          if (had) (c.box.querySelector(`[data-act="${had}"]`) || c.box).focus({ preventScroll: true });
+          c.painting = false;
+        }
+        placeCard();
+      }
+      function placeCard() {
+        if (!card) return;
+        const n = anchorOf(card), { box } = card, phone = innerWidth <= 640;
+        box.classList.toggle('is-sheet', phone);
+        if (phone) { box.style.left = box.style.top = ''; return; }
+        if (!n?.getClientRects().length) { closeCard(); return; }
+        const r = n.getBoundingClientRect(), w = box.offsetWidth, hh = box.offsetHeight, gap = 10, edge = 12;
+        const x = r.right + gap + w <= innerWidth - edge ? r.right + gap : r.left - gap - w >= edge ? r.left - gap - w : clamp(r.left, edge, innerWidth - edge - w);
+        const beside = x >= r.right || x + w <= r.left;
+        const y = beside ? r.top : r.bottom + gap + hh <= innerHeight - edge ? r.bottom + gap : r.top - gap - hh;
+        box.style.left = `${x}px`; box.style.top = `${clamp(y, edge, Math.max(edge, innerHeight - edge - hh))}px`;
+      }
+      listen(document, 'scroll', (e) => { if (card && !card.box.contains(e.target)) placeCard(); }, { capture: true, passive: true });
+      listen(window, 'resize', placeCard);
+      listen(window, 'hashchange', () => closeCard());   // another page: don't wait there unseen
+      listen(document, 'pointerdown', (e) => { if (card && !card.box.contains(e.target) && !e.target.closest?.(`[data-id="${card.id}"], [data-dl="${card.dl}"]`)) closeCard(); });
+      listen(document, 'keydown', (e) => { if (card && e.key === 'Escape' && !drag) { e.preventDefault(); e.stopPropagation(); closeCard(card.box.contains(document.activeElement)); } }, true);
+
       let lastAdded = null;
       const focusBlockSoon = () => { lastAdded = S.blocks[S.blocks.length - 1]?.id; const n = lastAdded && elFor(lastAdded); if (n) { n.focus({ preventScroll: true }); keepInView(n); } };   // rendered synchronously by 'schedule'
       listen(document, 'pointerdown', (e) => { if (picker && !picker.box.contains(e.target)) closePicker(false); });
@@ -1939,6 +2036,7 @@ export default {
         const col = e.target.closest('.pl-tg-col');
         if (!col || e.target.closest('.pl-tb, .pl-pick, .pl-tg-dl')) return;
         if (picker) { closePicker(false); return; }
+        if (card) return;   // the press only closes the card
         if (e.pointerType === 'mouse') e.preventDefault();
         const r = col.getBoundingClientRect(), at = clamp(Math.floor(minuteAt(e.clientY, r) / SNAP) * SNAP, DAY_START, DAY_END - SNAP);
         drag = { mode: 'create', col, day: col.dataset.day, anchor: at, pid: e.pointerId, touch: e.pointerType === 'touch', sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, lifted: false, target: null, timer: 0 };
@@ -1962,7 +2060,7 @@ export default {
       function lift() {
         if (!drag || drag.lifted) return;
         if ((drag.mode === 'move' || drag.mode === 'resize') && refuse(blockById(drag.id))) { endDrag().n.focus({ preventScroll: true }); if (pending) render(); return; }
-        drag.lifted = true;
+        drag.lifted = true; closeCard();
         el.classList.add('is-dragging', drag.mode === 'resize' ? 'is-dragging-resize' : 'is-dragging-move');
         if (drag.mode === 'move') { drag.n.classList.add('is-from'); const b = blockById(drag.id); mkGhost(b.kind, blockLabel(b), blockTint(b)); }
         else if (drag.mode === 'create') mkGhost('blocked', 'busy');
@@ -2126,7 +2224,7 @@ export default {
         const d = endDrag(), up = e.type === 'pointerup';
         if (!d.lifted) {   // a plain click / tap
           if (up) {
-            if (d.mode === 'move' || d.mode === 'resize') d.n.focus({ preventScroll: true });
+            if (d.mode === 'move' || d.mode === 'resize') { d.n.focus({ preventScroll: true }); if (card?.id === d.id && card.day === d.origin.day) closeCard(); else openCard({ id: d.id, day: d.origin.day }); }
             else if (d.mode === 'create') openPicker(d.day, d.anchor);
             else if (d.mode === 'new') d.onClick?.();
           }
@@ -2180,7 +2278,9 @@ export default {
         else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); toggleRepeat(id); return; }
         else if (e.key === ' ' && b.kind === 'task') { e.preventDefault(); toggleDone(id); return; }
         else if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault(); kb.base = cur;
+          e.preventDefault();
+          if (sameP(kb.base, cur)) { openCard({ id, day: occ }, true); return; }   // nothing to keep: show its details
+          kb.base = cur;
           announce(`Kept ${blockLabel(b)}: ${dayLong(cur.day)}, ${fmtRange(cur.start, cur.end)}.`);
           return;
         } else if (e.key === 'Escape') {
