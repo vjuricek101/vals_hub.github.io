@@ -1155,6 +1155,16 @@
 .sp-new-2 { display: none; }
 .sp-link { display: inline-flex; align-items: center; gap: 3px; min-height: 38px; padding: 4px 8px; border: 0; background: transparent; font-size: 15px; color: var(--sp-acc-ink) !important; cursor: pointer; }
 .sp-back { display: none; }
+/* round 39: search in the open note: every match marked, the one you're on stronger and underlined */
+.sp-find { display: flex; align-items: center; gap: 2px; margin: 0 8px 6px; padding: 2px 4px 2px 12px; border-radius: 9px; font-size: 14px; background: color-mix(in srgb, var(--search-tint) 12%, transparent); }
+.sp-find[hidden] { display: none; }
+.sp-find-q { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-find-n { flex: none; margin-right: 6px; color: var(--scratch-muted); font-variant-numeric: tabular-nums; }
+.sp-find-b span { font-size: 24px; line-height: 1; }
+@media (pointer: coarse) { .sp-find .sp-find-b { width: 44px; height: 44px; min-width: 44px; min-height: 44px; } }
+::highlight(sp-find) { background-color: color-mix(in srgb, var(--lantern) 55%, transparent); }
+::highlight(sp-find-on) { background-color: var(--ember); color: var(--umber); text-decoration: underline 2px; }
+.sp-item-p mark { border-radius: 3px; color: var(--sp-ink); font-weight: 600; background: color-mix(in srgb, var(--lantern) 55%, transparent); }
 .sp-paper { flex: 1; min-height: 0; overflow-y: auto; padding: 2px clamp(18px, 5cqw, 56px) 48px; scrollbar-width: thin; }
 .sp-date { margin: 2px 0 14px; font-size: 13px; color: var(--sp-dim); text-align: center; }
 .sp-ed { min-height: 70%; outline: none; font-size: 16px; line-height: 1.5; caret-color: var(--sp-acc); overflow-wrap: anywhere; }

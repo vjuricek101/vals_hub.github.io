@@ -748,3 +748,15 @@ calendar, if I click on an event either have it expand or make a side bar where 
   press elsewhere closes it. Dragging, arrow keys and double-click to rename work as before.
 - **Place, description and link** come from Google and Canvas and stay on that device (`src/calendars/details.js`,
   `hub.v1.calendar-details`), not in the synced planner. Signing out clears them. Descriptions are shown as plain words.
+
+
+## Round 39: Search goes to the words, not only the note (2026-12-27)
+
+Val: "when i search something in the notes app, i want it to not just print me to that note but also bring me to where the
+word/phrase is used and highlight all instances for me to flip through."
+
+- **In the list**, a found note shows the line with the words in it instead of its second line.
+- **Opening it** scrolls to the first match, highlights every one and shows a bar with "1 of 5", ‹ › and ×. Enter, the arrow
+  keys and ⌘G go forward, Shift+Enter and ⇧⌘G go back, and it wraps round. Esc or × ends the search and leaves the page there.
+- **The highlights are painted over the note** (`src/find.js`, CSS Custom Highlight API), so nothing is added to what's saved
+  or synced. A browser without that still scrolls and counts, with no colour.

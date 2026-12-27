@@ -9,6 +9,7 @@ import { sanitizeHtml } from '../sanitize.js';
 import { occursOn } from '../occurs.js';
 import { detailsOf } from '../calendars/details.js';
 import { safeUrl } from '../links-format.js';
+import { fold, hits, snippet } from '../find.js';
 
 const NOTE_COLORS = ['sage', 'blush', 'lilac', 'butter', 'sky'];   // rose stays drawable (old notes) but is out of the mix: too close to blush
 const NOTE_WEIGHT = { sage: 2, blush: 2, lilac: 2 };   // round 17: the soft trio comes up twice as often in the mix
@@ -2898,7 +2899,7 @@ export default {
       const cache = new Map();
       const info = (n) => {
         let c = cache.get(n.id);
-        if (!c || c.html !== n.html) { const ls = linesOf(n.html); c = { html: n.html, title: ls[0] || 'New Note', preview: ls[1] || 'No additional text', text: ls.join('\n').toLowerCase() }; cache.set(n.id, c); }
+        if (!c || c.html !== n.html) { const ls = linesOf(n.html); c = { html: n.html, title: ls[0] || 'New Note', preview: ls[1] || 'No additional text', lines: ls, text: fold(ls.join('\n')) }; cache.set(n.id, c); }
         return c;
       };
       const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -2925,9 +2926,17 @@ export default {
       const recoverBtn = h('button', { class: 'sp-link sp-recover', type: 'button', text: 'Recover', hidden: true, onclick: () => recover() });
       const purgeBtn = h('button', { class: 'sp-link sp-purge', type: 'button', text: 'Delete', hidden: true, onclick: () => purgeOpen() });
       const ed = h('div', { class: 'sp-ed', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note', spellcheck: 'true' });
+      // round 39: while a search is on, the open note shows every match, and this bar flips through them
+      const findN = h('span', { class: 'sp-find-n', role: 'status', 'aria-atomic': 'true' });
+      const findPrev = h('button', { class: 'sp-ib sp-find-b', type: 'button', 'aria-label': 'Previous match', title: `Previous match (${K}⇧G)`, onclick: () => flip(-1) }, h('span', { 'aria-hidden': 'true', text: '‹' }));
+      const findNext = h('button', { class: 'sp-ib sp-find-b', type: 'button', 'aria-label': 'Next match', title: `Next match (${K}G)`, onclick: () => flip(1) }, h('span', { 'aria-hidden': 'true', text: '›' }));
+      const findX = h('button', { class: 'sp-ib sp-find-b', type: 'button', 'aria-label': 'End search', title: 'End search', onclick: () => endFind() }, h('span', { 'aria-hidden': 'true', text: '×' }));
+      const findQ = h('span', { class: 'sp-find-q' });
+      const findBar = h('div', { class: 'sp-find', role: 'group', 'aria-label': 'Matches in this note', hidden: true }, findQ, findN, findPrev, findNext, findX);
+      const paper = h('div', { class: 'sp-paper' }, dateEl, ed);
       const main = h('div', { class: 'sp-main' },
         h('div', { class: 'sp-bar' }, backBtn, h('span', { class: 'sp-bar-gap' }), recoverBtn, purgeBtn, ckBtn, pinBtn, delBtn, iconBtn('sp-new sp-new-2', 'compose', `New Note (${K}N)`, () => newNote())),
-        h('div', { class: 'sp-paper' }, dateEl, ed));
+        findBar, paper);
       const shell = h('div', { class: 'sp', 'data-pane': 'list' }, side, main);
       const sec = h('section', { class: 'pl-view pl-scratch', 'data-sub': 'scratchpad', 'aria-label': 'Scratchpad' }, viewHead('scratchpad'), shell);
 
@@ -2954,11 +2963,11 @@ export default {
       const visible = () => sc().notes.filter((n) => (folder === 'trash' ? n.deleted : !n.deleted) && (!query || info(n).text.includes(query)));
       const itemEls = new Map();
       function itemEl(n) {
-        const c = info(n);
+        const c = info(n), sn = query && snippet(c.lines, query);
         const b = h('button', { class: 'sp-item', type: 'button', 'data-id': n.id, 'aria-current': n.id === openId ? 'true' : null },
           h('span', { class: 'sp-item-t', text: c.title }),
-          h('span', { class: 'sp-item-s' }, h('span', { class: 'sp-item-d', text: when(n.updated) }), h('span', { class: 'sp-item-p', text: c.preview })));
-        b.addEventListener('click', () => open(n.id, true));
+          h('span', { class: 'sp-item-s' }, h('span', { class: 'sp-item-d', text: when(n.updated) }), sn ? h('span', { class: 'sp-item-p' }, sn[0], h('mark', { text: sn[1] }), sn[2]) : h('span', { class: 'sp-item-p', text: c.preview })));
+        b.addEventListener('click', () => pick(n.id));
         return b;
       }
       function renderList() {
@@ -2984,7 +2993,7 @@ export default {
       }
       const listSoon = () => { if (!listT) listT = setTimeout(renderList, 400); };
       function setFolder(f) {
-        folder = f; query = ''; search.value = '';
+        folder = f; clearQuery();
         renderList();
         const first = visible().sort((a, b) => b.updated - a.updated)[0];
         open(first?.id || null, false);
@@ -3013,13 +3022,70 @@ export default {
         ed.innerHTML = (n?.html && sanitizeHtml(n.html)) || '<div><br></div>';
         for (const [id, e] of itemEls) { if (id === openId) e.setAttribute('aria-current', 'true'); else e.removeAttribute('aria-current'); }
         paintBar();
+        at = 0; found = [];
         selfWrite = true; store.actions.scratchOpen(openId); selfWrite = false;
         if (openId) showPane('editor');
+        find(true);
         if (focusEd && n && !n.deleted) { ed.focus({ preventScroll: true }); caretEnd(); }
       }
+      // ---- round 39: find in the open note. The CSS highlight API paints the matches, so the note's own HTML (what's saved
+      // and synced) is never touched. ----
+      let found = [], at = 0;   // found = [node, offset, node, offset] of each match; at = the one you're on
+      const canPaint = typeof Highlight !== 'undefined' && !!CSS.highlights;
+      function clearQuery() { query = ''; search.value = ''; find(); }
+      /** Look for the search words in the open note. jump: go to the match you're on. */
+      function find(jump = false) {
+        found = [];
+        if (query && openId) for (const line of ed.childNodes) {
+          const parts = []; let text = '';
+          const w = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+          for (let t = line.nodeType === 3 ? line : w.nextNode(); t; t = w.nextNode()) { parts.push([text.length, t]); text += t.data; }
+          const from = (i) => { const p = parts.findLast(([o]) => o <= i); return [p[1], i - p[0]]; };   // a match can start and end in different bold / plain pieces
+          const to = (i) => { const p = parts.findLast(([o]) => o < i); return [p[1], i - p[0]]; };
+          for (const [a, b] of hits(text, query)) found.push([...from(a), ...to(b)]);
+        }
+        at = clamp(at, 0, Math.max(0, found.length - 1));
+        paintFind(jump);
+      }
+      function paintFind(jump, smooth = false) {
+        findBar.hidden = !query || !openId;
+        findQ.textContent = search.value.trim();
+        const say = found.length ? `${at + 1} of ${found.length}` : 'no matches';
+        if (findN.textContent !== say) findN.textContent = say;
+        findPrev.disabled = findNext.disabled = !found.length;
+        if (canPaint) {
+          const spot = ([a, i, b, j]) => new StaticRange({ startContainer: a, startOffset: i, endContainer: b, endOffset: j });   // static: they survive the page moving into full screen
+          CSS.highlights.set('sp-find', new Highlight(...found.filter((_, i) => i !== at).map(spot)));
+          CSS.highlights.set('sp-find-on', new Highlight(...found.slice(at, at + 1).map(spot)));
+        }
+        if (!jump || !found[at] || !paper.clientHeight) return;
+        const [a, i, b, j] = found[at], rg = document.createRange(); rg.setStart(a, i); rg.setEnd(b, j);
+        const m = rg.getBoundingClientRect(), p = paper.getBoundingClientRect();
+        if (m.top < p.top + 24 || m.bottom > Math.min(p.bottom, innerHeight) - 24) paper.scrollTo({ top: paper.scrollTop + m.top - p.top - p.height * .3, behavior: smooth && !reduced() ? 'smooth' : 'auto' });
+      }
+      function flip(d) {
+        if (!found.length) return;
+        at = (at + d + found.length) % found.length;
+        paintFind(true, true);
+      }
+      /** A note chosen from the list: at its first match while searching (Enter flips on), else ready to type in. */
+      function pick(nid) {
+        open(nid, !query);
+        if (query) (found.length ? findNext : findX).focus({ preventScroll: true });
+      }
+      function endFind() {
+        clearQuery(); renderList();
+        if (single()) { (noteById(openId)?.deleted ? backBtn : ed).focus({ preventScroll: true }); if (document.activeElement === ed) caretEnd(); }
+        else (itemEls.get(openId) || search).focus({ preventScroll: true });
+      }
+      findBar.addEventListener('keydown', (e) => {
+        const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key] || (e.key === 'Enter' && e.shiftKey ? -1 : 0);
+        if (step) { e.preventDefault(); e.stopPropagation(); flip(step); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endFind(); }
+      });
       function caretEnd() { const r = document.createRange(); r.selectNodeContents(ed.lastElementChild || ed); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
       function newNote() {
-        if (folder !== 'notes') { folder = 'notes'; query = ''; search.value = ''; }
+        folder = 'notes'; clearQuery();   // a new note wouldn't be among the matches
         selfWrite = true; const n = store.actions.scratchNew(); selfWrite = false;
         open(n.id, false);
         renderList();
@@ -3047,7 +3113,7 @@ export default {
             s.removeAllRanges(); s.addRange(r);
           }
         }
-        paintBar();
+        paintBar(); find();
       }
       function ensureOpen() { if (!openId) newNote(); }
       function flush() {
@@ -3058,10 +3124,11 @@ export default {
       function saved() {   // every keystroke: the note object now, the store (and localStorage) a beat later
         const n = openId && noteById(openId); if (!n) return;
         n.html = ed.innerHTML; n.updated = Date.now();
+        if (query) find();
         const e = itemEls.get(n.id);
         if (e) {
           const c = info(n);
-          e.querySelector('.sp-item-t').textContent = c.title; e.querySelector('.sp-item-p').textContent = c.preview; e.querySelector('.sp-item-d').textContent = when(n.updated);
+          e.querySelector('.sp-item-t').textContent = c.title; if (!query) e.querySelector('.sp-item-p').textContent = c.preview; e.querySelector('.sp-item-d').textContent = when(n.updated);
           const firstOfGroup = e.previousElementSibling?.classList.contains('sp-group');
           if (!firstOfGroup) listSoon();   // floats to the top, like Notes
         } else listSoon();
@@ -3176,16 +3243,16 @@ export default {
       }
 
       // ---- search + list keys ----
-      search.addEventListener('input', () => { query = search.value.trim().toLowerCase(); renderList(); });
+      search.addEventListener('input', () => { query = fold(search.value.trim()); renderList(); at = 0; find(true); });
       search.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && search.value) { e.preventDefault(); search.value = ''; query = ''; renderList(); }
+        if (e.key === 'Escape' && search.value) { e.preventDefault(); clearQuery(); renderList(); }
         else if (e.key === 'ArrowDown' || e.key === 'Enter') { const f = list.querySelector('.sp-item'); if (f) { e.preventDefault(); f.focus(); if (e.key === 'Enter') f.click(); } }
       });
       list.addEventListener('keydown', (e) => {
         const it = e.target.closest('.sp-item'); if (!it) return;
         const all = [...list.querySelectorAll('.sp-item')], i = all.indexOf(it);
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = all[clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, all.length - 1)]; n.focus(); open(n.dataset.id, false); }
-        else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); open(it.dataset.id, true); }
+        else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); pick(it.dataset.id); }
         else if ((e.key === 'Backspace' || e.key === 'Delete') && folder === 'notes') { e.preventDefault(); open(it.dataset.id, false); trashOpen(); }
       });
       // global shortcuts while the scratchpad is the open page
@@ -3194,6 +3261,7 @@ export default {
         const k = e.key.toLowerCase();
         if ((k === 'n' && !e.shiftKey) || (e.altKey && e.code === 'KeyN')) { e.preventDefault(); newNote(); }
         else if (k === 'f' && !e.shiftKey && !e.altKey) { e.preventDefault(); showPane('list'); search.focus(); search.select(); }
+        else if (k === 'g' && !e.altKey && query && openId) { e.preventDefault(); flip(e.shiftKey ? -1 : 1); }
       });
 
       // narrow: one pane at a time
@@ -3207,7 +3275,7 @@ export default {
       open(start, false);
       if (!start) shell.dataset.pane = 'list';
       cleanups.push(store.on('scratch', () => { if (selfWrite) return; renderList(); if (openId && !noteById(openId)) open(null, false); else if (openId) showLatest(); }),
-        () => { clearTimeout(listT); flush(); });
+        () => { clearTimeout(listT); flush(); if (canPaint) { CSS.highlights.delete('sp-find'); CSS.highlights.delete('sp-find-on'); } });
       return {
         sec,
         shown() {},   // round 11: landing here leaves focus on the title so ← → keep working; typing jumps into the note (type below)

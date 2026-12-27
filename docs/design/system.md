@@ -66,6 +66,7 @@ are BEM (`.nt-cp__btn--go`). Keep each page's own convention when adding to it.
 | Chips `.pl-chip-link`, `.pl-chip-task`, `.nt-chip` | planner.css ~113, ~871 | tinted by `[data-tint]` | hover lift, `.is-lifted` while dragged | `.pl-chip-dot` shows the tint |
 | Sticky note `.pl-note` | planner.css ~154 | `[data-color]` from the note pastels | dragging (z 50), editing (z 40), crumpling (z 60) | Butter is the default fill. ✓ and × always show, and work while editing |
 | Event card `.pl-ev` | planner.css, above `.pl-pick` | `is-sheet` on phones | `[data-tint]` colours its top edge | A `popover`, placed beside the event by `placeCard` |
+| Find bar `.sp-find` | planner.css, above `.sp-paper` | scratchpad only | `hidden` when nothing is searched; count is `role=status` | Matches are `::highlight(sp-find)`, the current one `::highlight(sp-find-on)` (ember, underlined); 44px buttons on touch |
 | Swatch `.pl-swatch` | planner.css ~268 | one per note colour | `aria-pressed` | |
 | Day grid `.pl-tg-*` | planner.css | — | `.pl-tg-flip.is-armed/.is-turning` day-turn edges | Blocks placed by `--p` |
 | Toast / status / undo `.pl-toast`, `.pl-tb` | planner.css | — | | Status text replaces instructions (no instructional copy) |
