@@ -1,0 +1,110 @@
+/* Fitness (round 43): the month's quilt beside a paper card. The cloth is a canvas; the days over it are real buttons. */
+.panel[data-station="fitness"] .panel-body { container: ftpanel / inline-size; }
+.ft { min-height: 100%; padding: 6px 12px max(16px, env(safe-area-inset-bottom)); }
+.ft-in, .ft-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.ft button, .ft input { font: inherit; color: inherit; }
+.ft button { border: 0; padding: 0; background: none; cursor: pointer; touch-action: manipulation; }
+
+/* ---------- the month ---------- */
+.ft-month header { display: flex; align-items: center; margin: 0 2px 2px; color: var(--starlight); }
+.ft-month h2 { margin: 0 auto 0 0; font: 400 25px/1.2 var(--font-display); outline-offset: 4px; }
+.ft-days { padding-right: 6px; font-size: 14px; color: var(--cream); }
+.ft .ft-turn { width: 44px; height: 44px; border-radius: 50%; font: 400 28px/1 var(--font-display); transition: color var(--dur-fast) var(--ease); }
+.ft-turn:hover { color: var(--lantern); }
+.ft-turn.is-off { visibility: hidden; }
+.ft-dow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-bottom: 5px; padding: 0 1.79%; text-align: center;
+  font-size: 12px; font-weight: 600; color: var(--cream); text-shadow: 0 1px 3px var(--night-0); }
+.ft-quilt { position: relative; filter: drop-shadow(3px 7px 10px color-mix(in srgb, var(--shade-deep) 60%, transparent)); }
+.ft-cloth { min-height: 100px; }
+.ft-cloth canvas { display: block; width: 100%; height: auto; border-radius: 3px; }
+.ft-grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-content: start; padding: 1.79%; }   /* 1.79% = the binding (cloth.js) */
+.ft-grid > * { position: relative; aspect-ratio: 1; min-width: 0; }
+.ft .ft-day { border-radius: 2px; font-family: var(--font-ui); color: var(--planner-ink-2); }
+.ft-day b { position: absolute; left: 2px; top: 2px; z-index: 2; min-width: 16px; padding: 0 3px; border-radius: 4px; font-weight: 700; font-size: 11px; line-height: 15px; text-align: center; }
+.ft-day.has b { background: color-mix(in srgb, var(--glow-paper) 86%, transparent); color: var(--umber); }
+.ft-day i { position: absolute; right: 1px; bottom: 1px; z-index: 2; max-width: calc(100% - 2px); padding: 0 2px; border-radius: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-style: normal; font-weight: 600; font-size: 11px; line-height: 14px; letter-spacing: -.02em; background: color-mix(in srgb, var(--glow-paper) 90%, transparent); color: var(--umber); }
+.ft-day i:empty, .ft-long { display: none; }
+.ft-day::after { content: ""; position: absolute; inset: -1px; z-index: 3; border: 2px solid transparent; border-radius: inherit; pointer-events: none; }
+.ft-day:hover::after { border-color: color-mix(in srgb, var(--ember) 55%, transparent); }
+.ft-day.is-today::after { border-color: var(--lantern); }
+.ft-day[aria-pressed="true"]:not(.is-today)::after { border-color: var(--ember); }
+.ft-day:focus-visible { z-index: 4; outline: 3px solid var(--umber); outline-offset: 0; box-shadow: 0 0 0 5px var(--lantern); }
+/* a new patch: the old cloth comes off along the diagonal seam while the thread runs round the edge */
+.ft-off { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; animation: ft-off var(--dur-gentle) var(--ease-out) both; }
+.ft-thread { position: absolute; inset: 3px; z-index: 1; border: 2px dashed var(--quilt-thread); border-radius: 2px; animation: ft-thread var(--dur-gentle) var(--ease-out) both; }
+@keyframes ft-off { from { clip-path: polygon(0 0, 200% 0, 0 200%); } to { clip-path: polygon(0 0, 0 0, 0 0); } }
+@keyframes ft-thread { from { opacity: 1; clip-path: polygon(100% 100%, 100% 100%, 100% 100%); } 70% { opacity: 1; } to { opacity: 0; clip-path: polygon(-100% 100%, 100% -100%, 100% 100%); } }
+
+/* ---------- the card ---------- */
+.ft-card { padding: 12px; border-radius: 14px; background: var(--paper-warm); color: var(--umber); box-shadow: var(--shadow-2); font-size: 15px; line-height: 1.4; }
+.ft-log { min-height: 250px; }
+.ft-card :focus-visible { outline-color: var(--tint-peach); outline-offset: 2px; }
+.ft-head { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.ft-head h3 { margin: 0 auto 0 0; font: 400 20px/1.25 var(--font-display); }
+.ft-one + .ft-one { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--oak-dark); }
+.ft-one h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-weight: 700; font-size: 15px; }
+.ft-dot { flex: none; width: 18px; height: 18px; border-radius: 3px; }
+.ft-last { margin: 0; font-size: 13px; font-weight: 600; color: var(--planner-ink-2); }
+.ft-undo { display: flex; align-items: center; gap: 4px; margin: 0 0 6px; padding-left: 12px; border-radius: 10px; background: var(--highlight-bg); }
+.ft-lines { list-style: none; margin: 0; padding: 0; }
+.ft-lines li { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--oak-light); }
+.ft-lines span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ft-lines span:last-child { flex: none; margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ft-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; }
+.ft-more { margin-top: 10px; border-top: 1px solid var(--oak-dark); padding-top: 10px; }
+
+.ft .ft-link { min-height: 44px; padding: 0 10px; border-radius: 10px; font-weight: 600; font-size: 14px; color: var(--tint-peach); text-decoration: underline; text-underline-offset: 3px; }
+.ft .ft-gold { min-height: 44px; padding: 0 20px; border-radius: 999px; font-weight: 700; background: linear-gradient(160deg, var(--gold-top), var(--gold-bottom)); box-shadow: var(--edge-light), var(--shadow-1); }
+.ft .ft-soft { min-height: 44px; padding: 0 15px; border-radius: 999px; font-weight: 600; font-size: 14px; box-shadow: inset 0 0 0 1.5px var(--oak-dark); }
+.ft-soft:hover, .ft-kind:hover, .ft-how:hover { box-shadow: inset 0 0 0 1.5px var(--brass); }
+.ft-gold, .ft-soft, .ft-kind, .ft-how { transition: transform var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+.ft :is(.ft-gold, .ft-soft, .ft-kind, .ft-how):active { transform: scale(.97); }
+
+.ft-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 4px; }
+.ft .ft-kind { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 52px; padding: 5px 8px 5px 5px; border-radius: 10px; background: var(--field-bg); text-align: left; font-weight: 600; font-size: 14px; line-height: 1.15; box-shadow: inset 0 0 0 1px var(--oak-dark); }
+.ft-fabric { flex: none; width: 40px; height: 40px; border-radius: 5px; background: var(--quilt-linen); }
+.ft-hows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 14px; }
+.ft .ft-how { padding: 14px 6px 12px; border-radius: 12px; background: var(--field-bg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--oak-dark); }
+.ft-block { display: block; width: 76px; height: 76px; margin: 0 auto 9px; border-radius: 3px; background: var(--quilt-linen); box-shadow: var(--shadow-1); }
+
+/* ---------- the editor ---------- */
+.ft-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px; border-radius: 999px; background: var(--oak-light); }
+.ft .ft-seg button { min-height: 44px; border-radius: 999px; font-weight: 600; font-size: 14px; }
+.ft-seg button[aria-pressed="true"] { background: var(--field-bg); box-shadow: inset 0 0 0 1.5px var(--brass-dark); }
+.ft-edit { list-style: none; margin: 0; padding: 0; }
+.ft-edit li { padding: 10px 0; border-bottom: 1px solid var(--oak-dark); }
+.ft-name, .ft-nums, .ft-step, .ft-sets { display: flex; align-items: flex-start; gap: 6px; }
+.ft-nums { justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; margin-top: 8px; }
+.ft-edit li > .ft-nums:only-child { margin-top: 0; }
+.ft .ft-edit input { height: 44px; border: 1px solid var(--oak-dark); border-radius: 8px; background: var(--field-bg); font-size: 16px; }
+.ft .ft-name input { flex: 1; min-width: 0; padding: 0 10px; font-weight: 600; }
+.ft-name input::placeholder { color: var(--field-placeholder); font-weight: 500; }
+.ft-num { display: block; text-align: center; font-size: 12px; line-height: 16px; color: var(--planner-ink-2); }
+.ft-num span { display: block; }
+.ft .ft-num input { display: block; width: 46px; padding: 0 2px; text-align: center; color: var(--umber); font-weight: 700; font-variant-numeric: tabular-nums; }
+.ft .ft-step .ft-num input { width: 66px; }
+.ft-sets i { font-style: normal; line-height: 44px; }
+.ft .ft-round { flex: none; width: 44px; height: 44px; border-radius: 50%; font-size: 21px; line-height: 1; background: var(--oak-light); }
+.ft .ft-drop { background: none; }
+.ft-round:hover { background: var(--oak-dark); }
+.ft-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ft-save { margin-left: auto; }
+
+/* ---------- month totals ---------- */
+.ft-tally { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr); gap: 2px 14px; margin: 0; padding: 0; list-style: none; }
+.ft-tally li { display: flex; align-items: center; gap: 7px; min-height: 28px; font-size: 13px; line-height: 1.15; }
+.ft-tally b { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+@container ftpanel (min-width: 760px) {
+  .ft { padding: 6px 4px 16px; }
+  .ft-in { grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr); gap: 18px; align-items: start; }
+  .ft-side { gap: 14px; padding-top: 46px; }   /* the card starts level with the weekday letters */
+  .ft-month h2 { font-size: 32px; }
+  .ft-card { padding: 16px; }
+  .ft-day b { left: 4px; top: 4px; font-size: 12px; }
+  .ft-day i { right: 4px; bottom: 4px; max-width: calc(100% - 8px); padding: 0 5px; border-radius: 4px; font-size: 12px; line-height: 17px; letter-spacing: 0; text-align: right; }
+  .ft-long { display: block; }
+  .ft-long em { display: block; overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+  .ft-short { display: none; }
+}

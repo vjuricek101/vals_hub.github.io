@@ -1,6 +1,6 @@
 // App shell: hash router, nav chrome, panel host + morph transitions, page/ice/pond loading.
 // Routes: #pond (landing; '#', unknown and #outside land here) · #hub · #planner/scratchpad|today|schedule|calendar (← → step through them, ← past the first → #hub) ·
-// #notes/classes|notes (round 9: formula sheets live inside each class). Crossing between the pond and the room is landing.enter/leave (?enter=rise|reflect).
+// #fitness (round 43) · #notes/classes|notes (round 9: formula sheets live inside each class). Crossing between the pond and the room is landing.enter/leave (?enter=rise|reflect).
 // Navigation IS the transition: world.go() eases the camera while the new panel morphs out of its station's
 // anchor (world.rectFor) and the old one folds back into its own. Sub-page switches call update(sub) in place.
 import { store } from './store.js';
@@ -17,7 +17,7 @@ bootSync();   // signed-in browsers start syncing now; everyone else never loads
 // chunk loads, so a connection that keeps failing gets the retry card, never a reload loop.
 const RELOADED = 'hub.v1.reloaded';
 addEventListener('vite:preloadError', (e) => {
-  if (!/\/(planner|notes)-[\w-]+\.(js|css)\b/.test(String(e.payload?.message || e.payload || ''))) return;
+  if (!/\/(planner|notes|fitness)-[\w-]+\.(js|css)\b/.test(String(e.payload?.message || e.payload || ''))) return;
   try { if (sessionStorage.getItem(RELOADED)) return; sessionStorage.setItem(RELOADED, '1'); } catch { return; }
   e.preventDefault(); location.reload();
 });
@@ -35,6 +35,7 @@ const NAV = {
   hub: { label: 'Hub', subs: [] },
   planner: { label: 'Planner', subs: ['scratchpad', 'today', 'schedule', 'calendar'], home: 'today', main: 'scratchpad', navSubs: ['today', 'schedule', 'calendar'], arrows: true, subLabels: { today: 'Today', calendar: 'Calendar', schedule: 'Schedule', scratchpad: 'Scratchpad' } },
   notes: { label: 'Notes', subs: ['classes', 'notes'], main: 'classes', navSubs: [], subLabels: { classes: 'Classes', notes: 'Notes' } },
+  fitness: { label: 'Fitness', subs: [] },   // round 43
 };
 const LIGHT = { key: 'moonlight, upper-left (cool)', fill: 'lamp + candle, lower-right (warm)', rim: 'fairy lights' };
 
@@ -102,7 +103,7 @@ const landing = createLanding({
 // ---------- pages ----------
 const pageCache = new Map([['hub', Promise.resolve(hubPage)]]);
 // lazy page chunks (each brings its own CSS; Vite waits for it before the module resolves)
-const PAGE_MODULES = { planner: () => import('./pages/planner.js'), notes: () => import('./pages/notes.js') };
+const PAGE_MODULES = { planner: () => import('./pages/planner.js'), notes: () => import('./pages/notes.js'), fitness: () => import('./pages/fitness.js') };
 function loadPage(id) {
   if (!pageCache.has(id)) {
     pageCache.set(id, (async () => {
@@ -135,12 +136,12 @@ function placeholderPage(id) {
   };
 }
 // warm the cache so later navigations are instant
-setTimeout(() => { loadPage('planner'); loadPage('notes'); }, 400);
+setTimeout(() => { loadPage('planner'); loadPage('notes'); loadPage('fitness'); }, 400);
 
 // ---------- nav chrome ----------
 const navEl = document.getElementById('nav');
 function buildNav() {
-  const groups = ['planner', 'notes'].map((id) => {   // no pond tab: the room's window is the way back out to the pond
+  const groups = ['planner', 'notes', 'fitness'].map((id) => {   // no pond tab: the room's window is the way back out to the pond
     // `main`: where the station's own button goes (planner → the scratchpad, notes → the shelf); `navSubs`: the tabs
     // shown beside it (the scratchpad and an open class have no tab of their own)
     const n = NAV[id], first = n.main || n.home || n.subs[0], shown = n.navSubs || n.subs;
@@ -158,8 +159,8 @@ function markNav(station, sub) {
       : a.classList.contains('wordmark') && station === 'hub';
     if (hit) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  for (const a of navEl.querySelectorAll('a.nav-main')) {   // the hub's P / N (round 18d)
-    const k = { planner: 'p', notes: 'n' }[a.dataset.station];
+  for (const a of navEl.querySelectorAll('a.nav-main')) {   // the hub's P / N / F (round 18d, 43)
+    const k = { planner: 'p', notes: 'n', fitness: 'f' }[a.dataset.station];
     if (k && station === 'hub') a.setAttribute('aria-keyshortcuts', k); else a.removeAttribute('aria-keyshortcuts');
   }
   document.documentElement.dataset.station = station;
@@ -180,7 +181,7 @@ const panelsEl = document.getElementById('panels');
 let current = null;   // { station, sub, el, handle, page }
 // round 8: the heavy pages stay mounted when you leave them (hidden, inert), so coming back is instant: no rebuild,
 // and they keep their scroll, open folder and half-typed text
-const KEEP = new Set(['planner', 'notes']);
+const KEEP = new Set(['planner', 'notes', 'fitness']);
 const parked = new Map();   // station → the old `current`
 function park(old) {
   const el = old.el;
@@ -435,6 +436,7 @@ async function route() {
     el = back.el; handle = back.handle;
     el.hidden = false; el.inert = false; el.removeAttribute('aria-hidden'); el.classList.remove('is-out', 'is-in'); el.style.transform = '';
     if (back.sub !== sub) { try { handle?.update?.(sub); } catch (e) { console.error(e); } }
+    try { handle?.shown?.(); } catch (e) { console.error(e); }   // round 43: fitness catches up with the clock
   } else {
     el = document.createElement('section');
     el.className = 'panel'; el.dataset.station = station;
@@ -492,10 +494,10 @@ window.addEventListener('keydown', (e) => {
   arrowStep = t.closest?.('#nav') && to !== '#hub' ? 'nav' : 'page';
   location.hash = to;
 });
-// round 18d: on the hub, P opens the planner and N the notes (where the desk and the bookcase go). Not while typing,
-// with a modifier (so the browser's own shortcuts stay) or with a dialog open. The nav's two buttons say so to screen
+// round 18d: on the hub, P opens the planner, N the notes and F fitness (where the desk and the bookcase go). Not while typing,
+// with a modifier (so the browser's own shortcuts stay) or with a dialog open. The nav's buttons say so to screen
 // readers (aria-keyshortcuts, set on the hub only: markNav).
-const HUB_KEYS = { p: '#planner/today', n: '#notes/classes' };
+const HUB_KEYS = { p: '#planner/today', n: '#notes/classes', f: '#fitness' };
 window.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
   const to = HUB_KEYS[e.key?.toLowerCase()]; if (!to) return;
