@@ -172,5 +172,19 @@ try {
       const again = mergeSlice(k, got, wrap(t), wrap(t)); if (!kept || !gone || !stale || !same(again, got) || new Set(g.map((x) => x.id)).size !== g.length) bad++;
     }
     is(bad, 0, '12,000 random edits on two devices: no words lost, no old words back, no id twice'); }
+  // an answer from before the version already agreed on (two tabs share what was agreed)
+  { newBrowser(); newServer(); const a = await signedTab('a'), b = await signedTab('b'); note(a, 'one'); await wait(SENT); live = [];
+    slow = 500; const late = b.sync.syncNow(); await wait(20); slow = 5;   // b has asked; the answer (just 'one') is on its way
+    note(a, 'two'); await a.sync.syncNow(); is(server(), ['one', 'two'], 'the other tab saves something newer meanwhile');
+    await late; is([notes(b), disk().scratch.notes.length], [['one', 'two'], 2], 'an old answer that lands late doesn’t replace it');
+    await wait(SENT); is([server(), notes(a)], [['one', 'two'], ['one', 'two']], 'on the server and in the first tab too'); }
+  // the last item, deleted here while another device added one
+  { newBrowser(); newServer(); const a = await signedTab('a'); live = []; const t = a.A.addTask('only one'); await wait(SENT);
+    far('tasks', (d) => { d.push({ id: 'far1', text: 'from the phone', done: false, x: .4, y: .4, color: 'butter' }); }); a.A.removeTask(t.id); await wait(SENT);
+    is([a.S.tasks.map((x) => x.text), rows.get('tasks').data.map((x) => x.text)], [['from the phone'], ['from the phone']], 'the only item, deleted here, stays deleted when another device added one'); }
+  // a list that was used and emptied before ever signing in still takes the account's copy
+  { newBrowser(); newServer(); rows.set('tasks', { slice: 'tasks', data: [{ id: 'acc', text: 'in the account', done: false, x: .4, y: .4, color: 'butter' }], updated_at: new Date(clock += 1000).toISOString() });
+    const s = await openTab('s'), t = s.A.addTask('scrap'); s.A.removeTask(t.id); await wait(SAVED); const a = await signedTab('a'); await wait(SENT);
+    is([a.S.tasks.map((x) => x.text), rows.get('tasks').data.map((x) => x.text)], [['in the account'], ['in the account']], 'a list emptied before signing in takes the account’s copy'); }
 } finally { rmSync(dir, { recursive: true, force: true }); }
 done();

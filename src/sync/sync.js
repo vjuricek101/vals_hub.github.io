@@ -134,8 +134,9 @@ export function createSync() {
     catchUp(); if (!mine()) return false;
     const k = row.slice, v = norm(row.updated_at);
     if (meta.base[k] === v) { if (!baseCopy(k)) agree(k, v, row.data); return isDirty(k); }                  // we already agree with this version (or wrote it)
+    if (meta.base[k] > v) return isDirty(k);   // an answer from before what we last agreed on (it was slow, or another tab saved since): newer words win
     if (same(persistence.read(k), row.data)) { agree(k, v, row.data); meta.synced[k] = persistence.updated()[k] || 0; saveMeta(); return false; }   // another tab sent it
-    if (!isDirty(k) || persistence.isEmpty(k)) {                 // nothing new here: take theirs
+    if (!isDirty(k) || (persistence.isEmpty(k) && !meta.base[k])) {   // nothing new here: take theirs (a list emptied after it synced is a change)
       const at = persistence.applyRemote(k, row.data);
       if (at != null) { agree(k, v, row.data); meta.synced[k] = at; saveMeta(); }
       return false;
