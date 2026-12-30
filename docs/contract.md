@@ -21,8 +21,8 @@ Deps: three 0.170.0, three-mesh-bvh 0.8.3, three-gpu-pathtracer 0.0.23 from npm,
 ### Store — `src/store.js`
 ```js
 import { store } from './store.js';
-store.state            // { today, tasks[], archive[], deadlines[], blocks[], schedule[], courses[], notes[], formulas{}, pad{lines[]}, scratch{notes[],openId}, links{items[]}, nav{station,sub,course}, focus }
-store.on(evt, fn)      // returns unsubscribe. Events: 'change' (any), 'tasks', 'task:done' (task), 'nav' ({station,sub,course,from}), 'focus' (focus|null), 'schedule' (today's blocks, once per committed block change), 'pad' (pad), 'scratch' (scratch), 'links' (links), 'archive' (round 22: the archive changed)
+store.state            // { today, tasks[], archive[], deadlines[], blocks[], schedule[], courses[], notes[], formulas{}, pad{lines[]}, scratch{notes[],openId}, links{items[]}, workouts[], nav{station,sub,course}, focus }
+store.on(evt, fn)      // returns unsubscribe. Events: 'change' (any), 'tasks', 'task:done' (task), 'nav' ({station,sub,course,from}), 'focus' (focus|null), 'schedule' (today's blocks, once per committed block change), 'pad' (pad), 'scratch' (scratch), 'links' (links), 'archive' (round 22: the archive changed), 'workouts' (workouts)
 store.emit(evt, payload)
 store.now()            // THE shared clock: real time, pinned to the sample day (state.today) if the real date is > 2 days away
 store.dayKey(date)     // 'YYYY-MM-DD' (local) — the format of block.day
@@ -31,6 +31,7 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
                        // moveBlock(id, { day?, start?, end? }) resizeBlock(id, end)   (planner desk, round 5)
                        // addBlock(fields) updateBlock(id, patch) removeBlock(id) applyTaskOps({ add, update, remove })
                        // setPad(lines) scratchSave(note) scratchNew() scratchOpen(id) scratchPurge(id) addLinks(course, links) updateLink(id, patch) removeLink(id) restoreLink(link, i) resetPlanner()
+                       // logWorkout({ day, kind, how, lines?, id? }) changeWorkout(id, { how?, lines? }) removeWorkout(id) restoreWorkout(workout)
 ```
 - `toggleTask` emits `'task:done'` only the **first** time a task is completed (`task.doneOnce`); un-check → re-check doesn't.
 - `setNav(station, sub, { course })`: `course` = the class in view (notes reports its open course on render/tab switch;
@@ -85,6 +86,11 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
   unit-tested). Only http(s) hrefs survive `cleanLink`. An empty title means "name it from the address". A planner slice:
   saved, exported and synced like the others (merged by id). Every action emits `'links'`. The short-lived notepad shape
   `{ text }` migrates on load, each link filed under the class its heading named.
+- **Fitness (round 43).** `state.workouts = [{ id, day:'YYYY-MM-DD', kind, how:'easy'|'medium'|'hard', lines, created }]`.
+  `kind` is skate, cardio, back, chest, glutes or quads. A lift line is `{ name, lb, sets, reps }`, a cardio line
+  `{ name, min }`, a skate line `{ min }` (cardio and skate have at most one). A planner slice: saved, exported and synced like
+  the others (merged by id), and never a schedule block. Each action returns the workout, or null when there was nothing usable,
+  and emits `'workouts'`. The rules (cleaning, "last time", totals, what each quilt patch shows) are in `src/fitness.js` (pure, unit-tested).
 - **Course pages online.** `src/sync/course-pages.js`: `uploadCourses(sync, ids, onProgress)` (dev only; reads the
   dev server's `/content/<c>/files.json`) mirrors `content/<c>/` to the private bucket `course-pages` under
   `<uid>/<c>/`. `openCoursePage(sync, id)` → `{ state: 'ok', url }` (a same-origin blob: URL whose clip src/poster

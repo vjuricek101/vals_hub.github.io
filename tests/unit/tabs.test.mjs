@@ -186,5 +186,10 @@ try {
   { newBrowser(); newServer(); rows.set('tasks', { slice: 'tasks', data: [{ id: 'acc', text: 'in the account', done: false, x: .4, y: .4, color: 'butter' }], updated_at: new Date(clock += 1000).toISOString() });
     const s = await openTab('s'), t = s.A.addTask('scrap'); s.A.removeTask(t.id); await wait(SAVED); const a = await signedTab('a'); await wait(SENT);
     is([a.S.tasks.map((x) => x.text), rows.get('tasks').data.map((x) => x.text)], [['in the account'], ['in the account']], 'a list emptied before signing in takes the account’s copy'); }
+  // an old copy of the site, loaded after this one, keeps the stamp but saves no workouts
+  { newBrowser(); newServer(); const a = await signedTab('a'); a.A.logWorkout({ day: '2027-01-04', kind: 'back', how: 'hard' }); await wait(SENT);
+    const old = disk(); delete old.workouts; handlers = []; live = []; mem.set(KEY, JSON.stringify(old));
+    const c = await signedTab('c'); await wait(SENT); c.A.logWorkout({ day: '2027-01-05', kind: 'quads', how: 'easy' }); await wait(SENT);
+    is([c.S.workouts.length, rows.get('workouts').data.length], [2, 2], 'workouts an old copy of the site dropped come back, and aren’t wiped by the next one'); }
 } finally { rmSync(dir, { recursive: true, force: true }); }
 done();
