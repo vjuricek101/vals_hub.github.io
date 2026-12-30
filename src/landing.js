@@ -13,6 +13,8 @@
 //  • round 7: room → pond is always the flight out (world.flyOut); reflect stays the way in. ?leave=ripple keeps the old ripple out.
 //  • reduced motion — a short crossfade either way.
 
+import { DOORS } from './pond.js';
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -30,10 +32,9 @@ export function createLanding({ host, pond, world, store, reducedMotion, getEnte
   const worldCanvas = () => world.renderer.domElement;
 
   /* ---- doors ---- */
-  // same order as DOORS in pond.js (index i rides pond.doors[i])
-  const DOOR_LIST = [['calendar', 'calendar', '#planner/calendar', 'planet'], ['planner', 'planner', '#planner/today', 'star'], ['notes', 'notes', '#notes/classes', 'planet'], ['office', 'office', '#hub', 'jar']];
+  // one list for both (pond.js): index i rides pond.doors[i]
   // the <a> is the tag itself (so its box and focus ring are where the tag is); the sprite's hit circle is its child
-  doorsEl.innerHTML = DOOR_LIST.map(([id, label, href, kind], i) => `<span class="fl ${kind}" data-i="${i}"><a class="tag" href="${href}" data-door="${id}">${esc(label)}<span class="hit" aria-hidden="true"></span></a></span>`).join('');
+  doorsEl.innerHTML = DOORS.map(({ id, label, href, kind }, i) => `<span class="fl ${kind}" data-i="${i}"><a class="tag" href="${href}" data-door="${id}">${esc(label)}<span class="hit" aria-hidden="true"></span></a></span>`).join('');
   const doors = [...doorsEl.querySelectorAll('.fl')].map((flt) => { const el = flt.querySelector('a'); return { el, flt, tag: el, i: +flt.dataset.i }; });
   let origin = null;
   for (const d of doors) {

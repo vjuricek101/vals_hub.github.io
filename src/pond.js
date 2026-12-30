@@ -33,7 +33,8 @@ export const DOORS = [
   // round 7: nudged inside the rink boards
   { id: 'calendar', label: 'calendar', href: '#planner/calendar', kind: 'planet', inner: 'star', wide: [.18, .18], tall: [.22, .15] },
   { id: 'planner', label: 'planner', href: '#planner/today', kind: 'star', wide: [.6, .155], tall: [.66, .15] },   // round 22: up off the moon on phones
-  { id: 'notes', label: 'notes', href: '#notes/classes', kind: 'planet', inner: 'flower', wide: [.21, .8], tall: [.24, .8] },   // round 8: up a little so the hanging tag clears the boards
+  { id: 'notes', label: 'notes', href: '#notes/classes', kind: 'planet', inner: 'flower', wide: [.21, .8], tall: [.41, .81] },   // round 8: up a little so the hanging tag clears the boards; round 43: right on phones, room for fitness
+  { id: 'fitness', label: 'fitness', href: '#fitness', kind: 'planet', inner: 'dumbbell', wide: [.85, .395], tall: [.15, .66] },   // round 43: phones: the open water at lower left
   { id: 'office', label: 'office', href: '#hub', kind: 'jar', v: 1, wide: [.84, .74], tall: [.7, .76] },   // the way inside (replaces the window's reflection)
 ];
 /** Same rule as R2-A's media query: (max-width: 700px), (max-aspect-ratio: 5/6). */
@@ -105,6 +106,13 @@ export function createPond({ canvas = document.createElement('canvas'), store = 
       g.fillStyle = rgba(C.lantern, .55); g.beginPath(); g.ellipse(-4.5, 11, 4, 1.8, -.6, 0, TAU); g.fill();
       g.beginPath(); g.moveTo(-6, -7); g.quadraticCurveTo(-7, 2, 0, 2); g.quadraticCurveTo(7, 2, 6, -7); g.lineTo(3, -4); g.lineTo(0, -9); g.lineTo(-3, -4); g.closePath();
       glow(g, rgba(C.ember, .8), 6); g.fillStyle = rgba(C.ember, .92); g.fill(); noGlow(g); g.strokeStyle = rgba(C.cream, .9); g.lineWidth = 1.2; g.stroke();
+    },
+    dumbbell: (g) => {
+      g.save(); g.rotate(-.5); g.lineCap = 'round'; glow(g, rgba(C.lantern, .9), 7);
+      g.strokeStyle = rgba(C.cream, 1); g.lineWidth = 2.6; g.beginPath(); g.moveTo(-15, 0); g.lineTo(15, 0); g.stroke();
+      for (const s of [-1, 1]) for (const [x, h] of [[8, 8], [12, 5.2]]) { g.fillStyle = rgba(h > 6 ? C.lantern : C.cream, 1); g.beginPath(); g.roundRect(s * x - 1.9, -h, 3.8, h * 2, 1.7); g.fill(); }
+      noGlow(g); g.strokeStyle = rgba(C.ember, .6); g.lineWidth = 1; for (const s of [-1, 1]) { g.beginPath(); g.roundRect(s * 8 - 1.9, -8, 3.8, 16, 1.7); g.stroke(); }
+      g.restore();
     },
     moon: (g) => { g.save(); g.rotate(-.5); crescent(g, 11); glow(g, rgba(C.lantern, .9), 7); g.fillStyle = rgba(C.cream, 1); g.fill(); noGlow(g); g.restore(); },
   };
@@ -180,7 +188,7 @@ export function createPond({ canvas = document.createElement('canvas'), store = 
         gr.addColorStop(0, rgba(C.cream, .32)); gr.addColorStop(1, rgba(C.cream, 0)); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
       return c; })(),
     starS: starSprite(0), starA: starSprite(1), gold: starSprite(2),
-    planet: { star: planetSprite('star'), flower: planetSprite('flower'), moon: planetSprite('moon') },
+    planet: { star: planetSprite('star'), flower: planetSprite('flower'), dumbbell: planetSprite('dumbbell'), moon: planetSprite('moon') },
     jar: [jarSprite(3), jarSprite(8)],
     cMoon: spr(32, 32, (g) => { g.rotate(-.6); crescent(g, 9); glow(g, rgba(C.lantern, .9), 6); g.fillStyle = rgba(C.cream, 1); g.fill(); noGlow(g); g.strokeStyle = rgba(C.lantern, .9); g.lineWidth = 1; g.stroke(); }),
     cStar: spr(32, 32, (g) => { roundStar(g, 9, 5.2); glow(g, rgba(C.lantern, .9), 6); g.fillStyle = rgba(C.cream, 1); g.fill(); noGlow(g); g.strokeStyle = rgba(C.lantern, .9); g.lineWidth = 1; g.stroke(); }),
