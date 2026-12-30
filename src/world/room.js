@@ -6,7 +6,7 @@
 // a cosy swivel desk chair (idle sway) with a fluffy blanket; a fuzzy white shell-textured sheepskin rug; tulle
 // panels tied back to the sides of the window, softly folded and swaying. Round 6: the desk, chair and rug sit on the
 // window's centre line (the hub camera's centre line too); the calendar is a little smaller; the bookcase is a
-// narrow, tall case just left of the window so it stays in the zoomed hub frame. Room-level "spots" (easel, notepad, calendar, bookcase, window)
+// narrow, tall case just left of the window so it stays in the zoomed hub frame. Room-level "spots" (easel, notepad, calendar, quilt, bookcase, window)
 // are returned for picking and the keyboard links in world.js.
 // Static meshes are tagged userData.merge and later baked into one mesh per material (see mergeStatic in world.js).
 import * as THREE from 'three';
@@ -15,6 +15,7 @@ import * as T from './textures.js';
 import { createFairyLights, swag, drop, chain } from './fairy.js';
 import { createFogGlass } from './fog.js';
 import { createTodoBoard, createNotepad, createCalendar, TOK } from './paper.js';
+import { createRoomQuilt } from './quilt.js';
 
 const { rand } = T;
 export const ROOM = { W: 8, D: 6.5, H: 3.1, backZ: -3, win: { x0: -1.75, x1: 1.25, y0: .87, y1: 2.85 }, glassZ: -3.12 };
@@ -32,7 +33,7 @@ const std = (o) => new THREE.MeshStandardMaterial(o);
 /** fog-glass line. Round 9: blank — the task count was hard to read without ray tracing (the hub cards carry it). */
 export const fogLine = () => '';
 
-export function buildRoom({ reduced, store = null }) {
+export function buildRoom({ reduced, store = null, onPaint }) {
   const root = new THREE.Group(); root.name = 'room';
   const anchors = {}, updaters = [], lights = {}, spots = {}, offs = [];
   const motion = { k: reduced ? 0 : 1 };   // 1 = everything sways/flickers; 0 = rest pose (world eases it to 0 before path tracing)
@@ -171,13 +172,20 @@ export function buildRoom({ reduced, store = null }) {
   calendar.group.position.set(W.x1 + .78, 1.98, bz + .02); root.add(calendar.group);
   spots.calendar = { obj: calendar.sheet, hash: '#planner/calendar', label: 'calendar' };
 
+  // ---------- round 43: the fitness quilt, on its own rod under the calendar ----------
+  const quilt = store?.state?.workouts ? createRoomQuilt({ store, walnut, onPaint }) : null;
+  if (quilt) {
+    quilt.group.position.x = calendar.group.position.x; quilt.group.position.z = calendar.group.position.z + .004; root.add(quilt.group);
+    anchors.quilt = quilt.group; spots.quilt = { obj: quilt.cloth, hash: '#fitness', label: 'fitness quilt' }; offs.push(quilt.dispose);
+  }
+
   // live paper: sticky notes → easel + notepad + the fog line; the calendar re-draws when the day rolls over
   if (store?.on) {
     offs.push(store.on('tasks', (tasks) => { todo.draw(); pad.draw(); }));
     offs.push(store.on('change', ({ evt } = {}) => { if (evt === 'deadlines') { cal.draw(); pad.draw(); } }));
   }
   let calCheck = 0;   // by the clock, not by frames: the loop may have been asleep over midnight
-  updaters.push(() => { const now = performance.now(); if (now < calCheck) return; calCheck = now + 30000; if (cal.stale) { cal.draw(); pad.draw(); } });
+  updaters.push(() => { const now = performance.now(); if (now < calCheck) return; calCheck = now + 30000; if (cal.stale) { cal.draw(); pad.draw(); } if (quilt?.stale) quilt.draw(); });
   if (document.fonts?.ready) document.fonts.ready.then(() => { todo.draw(); pad.draw(); cal.draw(); }).catch(() => {});
 
   // ---------- the cozy chair + the sheepskin rug ----------
@@ -291,7 +299,7 @@ export function buildRoom({ reduced, store = null }) {
     root, anchors, updaters, lights, fogGlass, sill, fairy, spots, tulle, motion,
     /** 1 = animate, 0 = rest pose (charms, tulle breeze, flame flicker) */
     setStill(k) { motion.k = reduced ? 0 : k; },
-    paper: { todo, pad, cal },
+    paper: { todo, pad, cal }, quilt,
     dispose() { offs.forEach((f) => f?.()); },
   };
 }

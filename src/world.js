@@ -41,6 +41,7 @@ import { pickTier, startPR, createGovernor, flattenGlass } from './world/quality
 import { bakeContactShadow } from './world/contact.js';
 import { createWallWash } from './world/glow.js';
 import { texturesReady } from './world/textures.js';
+import { daysWith } from './fitness.js';
 import { createPace, EVERY, SMOOTH, IDLE } from './world/pace.js';
 
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -50,7 +51,7 @@ export const STATIONS = {
   hub: { d: { p: [-.25, 1.66, 1.35], t: [-.25, 1.42, -3], fov: 46, fitW: 5.9, s: [0, .1] }, m: { p: [-.25, 1.62, 2.35], t: [-.25, 1.45, -3], fov: 64, fitW: 3.9, s: [0, .12] } },   // centred on the window + desk (x = -.25)
   planner: { d: { p: [-1.75, 1.78, -.55], t: [.25, .92, -2.75], fov: 46, s: [-.42, 0] }, m: { p: [-.3, 2.05, .3], t: [-.05, .95, -2.7], fov: 62, s: [0, .52] } },
   notes: { d: { p: [-1.75, 1.55, -.3], t: [-2.45, 1.3, -2.85], fov: 46, s: [.42, 0] }, m: { p: [-2.2, 1.6, .55], t: [-2.5, 1.3, -2.8], fov: 60, s: [0, .52] } },
-  fitness: { d: { p: [1.05, 1.45, -.55], t: [2.03, 1.1, -3], fov: 46, s: [-.42, 0] }, m: { p: [1.4, 1.6, .3], t: [2.03, 1.1, -3], fov: 60, s: [0, .52] } },   // round 43: the quilt on the wall
+  fitness: { d: { p: [1.35, 1.3, .6], t: [2.03, .9, -3], fov: 46, s: [.47, -.66] }, m: { p: [1.4, 1.6, .3], t: [2.03, 1.1, -3], fov: 60, s: [0, .52] } },   // round 43: the quilt on the wall shows in the gap under the month's totals
   outside: { d: { p: [POND.x, POND.y + 25, POND.z + 10.5], t: [POND.x, POND.y, POND.z - .5], fov: 48, s: [.14, .02] }, m: { p: [POND.x, POND.y + 34, POND.z + 16], t: [POND.x, POND.y, POND.z - 1], fov: 62, s: [0, .42] } },
 };
 const WIN_IN = new THREE.Vector3(-1.0, 1.85, -2.2), WIN_OUT = new THREE.Vector3(-1.0, 1.6, -5.4);   // left pane: clear of the mullion + tulle
@@ -95,7 +96,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   scene.environmentIntensity = .05;
 
   // ---------- content ----------
-  const room = buildRoom({ reduced, store });
+  const room = buildRoom({ reduced, store, onPaint: () => quiltPainted() });
   const outside = buildOutside({ reduced });
   const facade = buildFacade();
   scene.add(room.root, outside.group, facade.group);
@@ -146,10 +147,11 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
     planner: new THREE.Box3().setFromObject(room.anchors.desk),
     notes: new THREE.Box3().setFromObject(room.anchors.shelf),
     outside: new THREE.Box3().setFromObject(outside.anchors.pond),
+    ...(room.anchors.quilt ? { fitness: new THREE.Box3().setFromObject(room.quilt.cloth) } : {}),
   };
-  // pick targets = the room's spots (easel, notepad, calendar, bookcase, window) + the desk as a whole. Boxes are taken
+  // pick targets = the room's spots (easel, notepad, calendar, quilt, bookcase, window) + the desk as a whole. Boxes are taken
   // BEFORE mergeStatic (it removes the merged source meshes from the tree). Order = keyboard order of the spot links.
-  const SPOT_ORDER = ['easel', 'notepad', 'calendar', 'bookcase', 'window'];
+  const SPOT_ORDER = ['easel', 'notepad', 'calendar', 'quilt', 'bookcase', 'window'];
   const pickBoxes = SPOT_ORDER.filter((k) => room.spots[k]).map((k) => ({ id: k, ...room.spots[k], box: new THREE.Box3().setFromObject(room.spots[k].obj) }));
   pickBoxes.find((p) => p.id === 'window')?.box.expandByVector(new THREE.Vector3(0, 0, .1));
   pickBoxes.push({ id: 'desk', box: new THREE.Box3().setFromObject(room.anchors.desk).expandByVector(new THREE.Vector3(0, .06, 0)), hash: '#planner/today', label: 'planner ✎', noLink: true });
@@ -193,6 +195,12 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   });
   // the easel, notepad and calendar have just been redrawn (room.js): show it even if the room is asleep
   const offPaper = store?.on?.('change', ({ evt } = {}) => { if (evt === 'tasks' || evt === 'deadlines') invalidate(); });
+  // round 43: the quilt repaints a moment after a workout changes (quilt.js); a longer month hangs lower
+  function quiltPainted() {
+    const box = pickBoxes.find((p) => p.id === 'quilt')?.box; room.quilt.cloth.updateWorldMatrix(true, false); box?.setFromObject(room.quilt.cloth); if (box) anchorBoxes.fitness.copy(box);
+    renderer.shadowMap.needsUpdate = true; spotsDirty = true; labelSpots(); tracer?.texturesChanged(); invalidate();
+  }
+  ready.then(() => room.quilt?.draw());   // painted after the room's first frame, which shows it as plain linen
   document.fonts?.ready?.then(() => invalidate());
   function stepEcho(dt) {
     if (echoT === -1) return;
@@ -488,17 +496,19 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   function spotText() {
     const s = store?.state || {}, open = (s.tasks || []).filter((t) => !t.done).length, now = store?.now ? store.now() : new Date();
     const next = [...(s.deadlines || [])].filter((d) => !d.done && new Date(d.due) > now).sort((a, b) => new Date(a.due) - new Date(b.due))[0];
+    const days = s.workouts && store.dayKey ? daysWith(s.workouts, store.dayKey(now).slice(0, 7)) : 0;
     return {
       easel: [`to-do board`, `to-do board: ${open ? `${open} open sticky note${open === 1 ? '' : 's'}` : 'all clear'} (opens the planner)`],
       notepad: ['notepad · to-dos', "notepad: today's to-do list (opens the planner)"],
       calendar: ['calendar', `calendar: ${MON_L[now.getMonth()]}${next ? `, next deadline ${next.title}` : ''} (opens the planner calendar)`],
+      quilt: ['fitness quilt', `fitness quilt${days ? `: ${days} day${days === 1 ? '' : 's'} this month` : ''} (opens fitness)`],
       bookcase: ['course notes', 'bookcase: course notes'],
       window: ['out to the pond', 'window: out to the pond'],
     };
   }
   function labelSpots() { const t = spotText(); for (const { a, p } of spotLinks) { const [short, long] = t[p.id] || [p.label, p.label]; a.firstChild.textContent = short; a.setAttribute('aria-label', long); } }
   labelSpots();
-  const offSpotTasks = store?.on?.('tasks', labelSpots);
+  const offSpotTasks = store?.on?.('tasks', labelSpots), offSpotQuilt = store?.on?.('workouts', labelSpots);
   let spotsOn = null;
   function placeSpots() {
     const on = station === 'hub' && !anim;
@@ -683,7 +693,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
     get lost() { return lost; },   // true while the GPU context is lost (the still shows)
     invalidate, stats, renderer, scene, camera, ptBlend,
     dispose() {
-      pace.dispose(); clearInterval(slow); ro.disconnect(); offDone?.(); offPaper?.(); offSpotTasks?.(); room.dispose?.(); clearTimeout(echoTimer); spotNav.remove();
+      pace.dispose(); clearInterval(slow); ro.disconnect(); offDone?.(); offPaper?.(); offSpotTasks?.(); offSpotQuilt?.(); room.dispose?.(); clearTimeout(echoTimer); spotNav.remove();
       document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pointermove', onMove);
       composer.dispose?.(); renderer.dispose(); canvas.remove(); tip.remove();
     },
