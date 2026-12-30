@@ -27,7 +27,7 @@ const PUSH_DELAY = 1200;
 const LIVE_DELAY = 200;
 // slices added after the table was first set up: if the server hasn't been updated for one yet (its check constraint
 // refuses the row), that slice stays on this device and the rest of the planner keeps syncing
-const NEWER = ['links', 'calendars'];   // oldest first
+const NEWER = ['links', 'calendars', 'workouts'];   // oldest first
 const OFFLINE_NOTE = 'changes are saved here and will sync when you’re back online';
 
 

@@ -82,8 +82,8 @@ symlinkSync(join(root, 'node_modules/ical.js'), join(dir, 'node_modules/ical.js'
 writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
 writeFileSync(join(dir, 'node_modules/@supabase/supabase-js/package.json'), '{"type":"module","main":"index.js"}');
 writeFileSync(join(dir, 'node_modules/@supabase/supabase-js/index.js'), 'export const createClient = () => globalThis.fakeClient();');
-let slow = 5, rows, live, clock, writes;   // the server: supabase/schema.sql's versioned rows, and its live updates
-const newServer = () => { rows = new Map(); live = []; clock = Date.parse('2027-01-01T00:00:00Z'); writes = 0; };
+let slow = 5, rows, live, clock, writes, refuses;   // the server: supabase/schema.sql's versioned rows, and its live updates
+const newServer = () => { refuses = new Set(); rows = new Map(); live = []; clock = Date.parse('2027-01-01T00:00:00Z'); writes = 0; };
 const jsonb = (v) => (Array.isArray(v) ? v.map(jsonb) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort((p, q) => p.length - q.length || (p < q ? -1 : 1)).map((k) => [k, jsonb(v[k])])) : v);   // Postgres reorders keys
 const copy = (v) => JSON.parse(JSON.stringify(v));
 globalThis.fakeClient = () => ({
@@ -94,6 +94,7 @@ globalThis.fakeClient = () => ({
     select: () => { const all = async () => { const data = copy([...rows.values()]); await wait(slow); return { data, error: null }; }; return { then: (r, j) => all().then(r, j), in: async (_c, ks) => ({ data: copy([...rows.values()].filter((x) => ks.includes(x.slice))), error: null }) }; },
     upsert: (batch) => ({ select: async () => {
       const sent = copy(batch); await wait(5); const landed = [];
+      if (sent.some((b) => refuses.has(b.slice))) return { data: null, error: { code: '23514' } };   // its schema.sql is from before that list
       for (const b of sent) {
         const old = rows.get(b.slice); if (old && b.base_at !== old.updated_at) continue;
         const row = { slice: b.slice, data: jsonb(b.data), updated_at: new Date(clock += 1000).toISOString() }; rows.set(b.slice, row); landed.push(row); writes++;
@@ -191,5 +192,15 @@ try {
     const old = disk(); delete old.workouts; handlers = []; live = []; mem.set(KEY, JSON.stringify(old));
     const c = await signedTab('c'); await wait(SENT); c.A.logWorkout({ day: '2027-01-05', kind: 'quads', how: 'easy' }); await wait(SENT);
     is([c.S.workouts.length, rows.get('workouts').data.length], [2, 2], 'workouts an old copy of the site dropped come back, and aren’t wiped by the next one'); }
+  { newBrowser(); newServer(); refuses.add('workouts'); const a = await signedTab('a');
+    a.A.logWorkout({ day: '2027-01-04', kind: 'back', how: 'hard' }); a.A.addTask('t'); await wait(SENT);
+    is([rows.has('workouts'), rows.get('tasks')?.data.length, a.S.workouts.length, a.sync.state().status], [false, 1, 1, 'synced'], 'a server without the new list: workouts wait here, the rest still syncs');
+    refuses.clear(); handlers = []; live = []; const c = await signedTab('c'); await wait(SENT);
+    is([c.S.workouts.length, rows.get('workouts')?.data.length], [1, 1], 'once schema.sql is re-run they go up at the next visit'); }
+  { newBrowser(); newServer(); const a = await signedTab('a'); live = []; const w = a.A.logWorkout({ day: '2027-01-04', kind: 'back', how: 'hard' }); await wait(SENT);
+    far('workouts', (d) => { d[0].how = 'easy'; }); a.A.changeWorkout(w.id, { lines: [{ name: 'row', lb: 50, sets: 3, reps: 10 }] }); await wait(SENT);
+    is([a.S.workouts[0].how, a.S.workouts[0].lines.length], ['easy', 1], 'how hard from one device, details from the other: both kept');
+    far('workouts', (d) => { d[0].how = 'hard'; }); a.A.removeWorkout(w.id); await wait(SENT);
+    is(a.S.workouts.map((x) => x.how), ['hard'], 'removed here, changed there: the changed one stays'); }
 } finally { rmSync(dir, { recursive: true, force: true }); }
 done();
