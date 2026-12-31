@@ -115,12 +115,14 @@ a { color: inherit; }
 /* an open class (notes + formula sheet) needs the full width so the 4-column table reads across rows (study-guide rule) */
 [data-sub="notes"] .panel[data-station="notes"] { transition: width var(--dur-slow) var(--ease-camera), transform var(--dur-slow) var(--ease-camera), opacity var(--dur-base) var(--ease) var(--dur-beat); }
 [data-sub="notes"] .panel.is-out[data-station="notes"] { transition: transform var(--dur-base) var(--ease-camera), opacity var(--dur-fast) var(--ease); }   /* round 7: keep the fast morph (QA #8) */
+.panel[data-station="fitness"] { --fw: min(calc(100vw - 48px), 1080px); top: 76px; bottom: 16px; left: calc(50% - var(--fw) / 2); width: var(--fw); }   /* round 44 */
 .panel[data-station="hub"] { inset: 0; pointer-events: none; }
 .panel[data-station="hub"] .panel-body { overflow: visible; }
 .panel[data-station="outside"] { left: 20px; bottom: 20px; width: min(400px, calc(100% - 40px)); }
 .panel[data-station="outside"] .panel-body { overflow: visible; }
 /* soft scrim on the panel side so page content stays readable over the lit room */
 .panels::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity var(--dur-scene) var(--ease); pointer-events: none; }
+[data-station="fitness"] .panels::before { opacity: 1; background: linear-gradient(150deg, color-mix(in srgb, var(--night-0) 58%, transparent) 62%, color-mix(in srgb, var(--night-0) 12%, transparent) 86%); }   /* round 44: dark enough, so the wall calendar's numbers don't run into the weekday letters, lighter where the wall quilt shows */
 [data-station="planner"] .panels::before { opacity: 1; background: linear-gradient(90deg, transparent 30%, color-mix(in srgb, var(--night-0) 50%, transparent) 62%, color-mix(in srgb, var(--night-0) 62%, transparent)); }
 [data-station="notes"] .panels::before { opacity: 1; background: linear-gradient(270deg, transparent 30%, color-mix(in srgb, var(--night-0) 50%, transparent) 62%, color-mix(in srgb, var(--night-0) 62%, transparent)); }
 
@@ -195,19 +197,19 @@ a { color: inherit; }
   /* the open section's sub-pages drop into their own glass strip under the pill */
   .nav-top { position: relative; margin-top: 0; padding: 4px; }
   .nav-group { position: static; }
-  .nav-main { padding: 9px clamp(10px, 3.4vw, 15px); font-size: 19px; }
+  .nav-main { padding: 10px clamp(6px, calc(4vw - 8.5px), 14px); font-size: clamp(16px, 4.5vw, 17px); }
   .nav-subs { position: absolute; right: 0; top: calc(100% + 6px); justify-content: center; padding: 5px 6px; border-radius: 999px;
     background: color-mix(in srgb, var(--night-0) 60%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--frost) 14%, transparent); }
   .nav-subs::before { display: none; }
   .nav-subs a { padding: 10px 10px; font-size: 14px; }
   /* round 28: the page starts right under the header (Val: no empty band of room between them): under the sub-page
      strip on the planner (pill 45 px + 6 px gap + strip 44 px), under the pill on notes */
-  .panel[data-station="planner"], .panel[data-station="notes"] { left: 0; right: 0; width: auto; top: calc(max(8px, env(safe-area-inset-top)) + 103px); bottom: 0; }
-  .panel[data-station="notes"] { top: calc(max(8px, env(safe-area-inset-top)) + 53px); }
+  .panel[data-station="planner"], .panel[data-station="notes"], .panel[data-station="fitness"] { left: 0; right: 0; width: auto; top: calc(max(8px, env(safe-area-inset-top)) + 103px); bottom: 0; }
+  .panel[data-station="notes"], .panel[data-station="fitness"] { top: calc(max(8px, env(safe-area-inset-top)) + 53px); }
   .panel[data-station="planner"] { translate: none; --grow-h: 0px; }
   .panel-size { display: none; }
   .panel[data-station="outside"] { left: 12px; right: 12px; bottom: 12px; width: auto; }
-  [data-station="planner"] .panels::before, [data-station="notes"] .panels::before { background: linear-gradient(180deg, transparent 4%, color-mix(in srgb, var(--night-0) 55%, transparent) 14%, color-mix(in srgb, var(--night-0) 70%, transparent)); }
+  [data-station="planner"] .panels::before, [data-station="notes"] .panels::before, [data-station="fitness"] .panels::before { background: linear-gradient(180deg, transparent 4%, color-mix(in srgb, var(--night-0) 55%, transparent) 14%, color-mix(in srgb, var(--night-0) 70%, transparent)); }
   .hub::before { width: 100%; height: 260px; }
   .due-box { left: 20px; bottom: max(24px, calc(env(safe-area-inset-bottom) + 12px)); column-gap: 14px; }
   .due { padding-left: 14px; }

@@ -75,6 +75,7 @@ const pad2 = (n) => String(n).padStart(2, '0');
 const dayKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;   // 'YYYY-MM-DD', same as store.dayKey / block.day
 const keyDate = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (k, n) => { const d = keyDate(k); d.setDate(d.getDate() + n); return dayKey(d); };
+const sundayOf = (k) => addDays(k, -keyDate(k).getDay());   // round 45: the calendar's week runs Sunday to Saturday
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAYNAME = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -1517,7 +1518,7 @@ export default {
     let gridSeq = 0;
     function timeGrid({ fixedDay = false, theme = 'paper', label = 'Plan', dropZone = null, onDay = null } = {}) {
       const uid = ++gridSeq;
-      let anchor = todayKey(), focusDay = anchor;
+      let focusDay = todayKey(), anchor = sundayOf(focusDay);   // the week on show starts at anchor; a narrow screen shows the days around focusDay
       let cols = fixedDay ? 1 : 7;
       let dayOff = 0;   // the schedule's day: today + dayOff (round 43: days before today are for looking back)
       let base = todayKey();
@@ -1538,7 +1539,7 @@ export default {
       const prevBtn = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Previous week', title: 'Previous week', text: '‹', onclick: () => shiftWeek(-1) });
       const nextBtn = h('button', { class: 'pl-btn pl-btn-ghost', type: 'button', 'aria-label': 'Next week', title: 'Next week', text: '›', onclick: () => shiftWeek(1) });
       // "today" keeps its place while hidden (.is-here: visibility), so › never moves; pressing it leaves focus on ›
-      const todayBtn = h('button', { class: 'pl-btn pl-btn-ink pl-to-today', type: 'button', text: 'today', onclick: () => { anchor = focusDay = todayKey(); render(); scrollToNow(); nextBtn.focus({ preventScroll: true }); } });
+      const todayBtn = h('button', { class: 'pl-btn pl-btn-ink pl-to-today', type: 'button', text: 'today', onclick: () => { focusDay = todayKey(); anchor = sundayOf(focusDay); render(); scrollToNow(); nextBtn.focus({ preventScroll: true }); } });
       const top = fixedDay ? null : h('div', { class: 'pl-tg-top' }, prevBtn, range, nextBtn, todayBtn);
       const pills = h('div', { class: 'pl-tg-pills', role: 'group', 'aria-label': 'Show day' });
       const head = h('div', { class: 'pl-tg-head' });
@@ -1714,7 +1715,7 @@ export default {
           range.textContent = days.length > 1
             ? `${MON[a.getMonth()]} ${a.getDate()} – ${a.getMonth() === z.getMonth() ? '' : MON[z.getMonth()] + ' '}${z.getDate()}`
             : `${DOW[a.getDay()]}, ${MON[a.getMonth()]} ${a.getDate()}`;
-          todayBtn.classList.toggle('is-here', anchor === tk && (cols === 7 || focusDay === tk));
+          todayBtn.classList.toggle('is-here', anchor === sundayOf(tk) && (cols === 7 || focusDay === tk));
         }
         if (!fixedDay && cols < 7) pills.replaceChildren(...windowDays().map((day) => {
           const d = keyDate(day), n = blocksOn(day).length;

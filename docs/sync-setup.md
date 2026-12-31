@@ -35,6 +35,9 @@ links stay on the device you added them on.
 The calendar sync adds another one (what Val deleted from an imported calendar): same step, and the rest of its setup is in
 `docs/calendar-setup.md`.
 
+The fitness page adds another (your workouts): the same step again, best done before the new site goes live. Until then workouts stay
+only on the device you logged them on (with no copy in your account), and everything else keeps syncing.
+
 ## Course pages (private, for Val only)
 
 The class pages themselves never go in the public repo. Signed-in Val can still open them on the live site,
@@ -61,7 +64,7 @@ The free tier holds 1 GB of storage, and the six classes take about 50 MB. One f
 
 ## How sync decides
 
-Each slice (tasks, deadlines, blocks, pad, scratchpad, links, calendars) is saved whole. The server gives every saved copy a version
+Each slice (tasks, deadlines, blocks, pad, scratchpad, links, calendars, workouts) is saved whole. The server gives every saved copy a version
 (its own clock, set by a trigger in `supabase/schema.sql`), and a device sends its edit along with the version it
 started from. If someone else saved first, the server refuses the write instead of overwriting it.
 

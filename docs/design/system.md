@@ -20,6 +20,7 @@ Every colour, duration and easing lives here. Stylesheets reference them with `v
 | Paper | `--paper`, `--paper-*`, `--sepia`, `--sepia-deep`, `--umber` (the planner's `--ink`) | Light study surfaces (planner pages, notes). Study pages are light mode |
 | Note pastels | `--note-{butter,rose,sage,sky,lilac,blush,peach}` + `--tint-{same}` | Sticky notes and category colour. `--note-*` is the fill, `--tint-*` the readable ink on it |
 | Desk | `--walnut-*`, `--brass*`, `--felt`, `--felt-dark` (round 22: the drawer trays' sage lining) | The Today desk, pegboard frame and the archive drawers |
+| Quilt | `--quilt-linen`, `--quilt-linen-2`, `--quilt-bind`, `--quilt-thread` (round 44) | The fitness quilt: empty days, days outside the month, the binding, the stitches. Its fabrics are cut from the note pastels |
 | Folders | `--folder-*`, `--glass-{lilac,smoke,mint}-*` | Class folders on the notes shelf |
 | Shadow | `--shadow-1/2/3`, `--edge-light` | Lift: 1 = resting chip, 2 = card/panel, 3 = lifted/dragged. `--edge-light` is the lit top-left rim |
 | Type | `--font-display` (Fraunces), `--font-ui` (Manrope), `--font-hand` (Caveat), `--font-mono` | Display for titles, UI for everything else, hand for notes and the jar |
@@ -83,6 +84,12 @@ are BEM (`.nt-cp__btn--go`). Keep each page's own convention when adding to it.
 | Cross-off check `.pl-dl-check`, `.due-done` | planner.css, world.css (round 31) | calendar list, room card | `aria-pressed="true"` = done (ink fill, cream ✓); done rows `.is-done` faded + struck under "done" | Same check on the room card, with an 8 s "crossed off · undo" line. Done marks elsewhere: `.pl-stamp.is-done`, `.pl-tg-chip.is-done`, `.pl-tg-dl.is-done` |
 | Card tabs `.pl-dl-tabs` / `.pl-dl-tab` | planner.css (round 31) | hard deadlines, recurring | `aria-selected` tab reads as the card title (21px, amber underline) | `role=tablist`; ← → Home End move and show; one Tab stop |
 | Recurring row `.pl-rep-row` + `.pl-rep-x` | planner.css (round 31) | bar from the block kind or class tint | removed → `.pl-rep-gone` line with undo (8 s) | Weekday toggles `.pl-rep-day` (`aria-pressed`) in the form |
+| Quilt `.ft-quilt` | fitness.css, `src/cloth.js` (round 44) | page and room share the painter | today ring `--lantern`, open day ring `--ember`; a new patch is sewn in over `--dur-gentle` | A canvas picture under one real button a day; one tab stop, arrows move by day |
+| Log card `.ft-card` | fitness.css (round 44) | steps: kind, how, day, edit (`fitness-log.js`) | `.ft-seg` as `.pl-seg`; undo line `.ft-undo` | One `.ft-gold` a view; the heading takes focus at each step |
+
+**The quilt's fabrics and blocks** (`KINDS` in `src/fitness.js`): skate = sky snowflakes, cardio = butter gingham, back/bi = lilac
+stripes, chest/shoulder/tri = blush flowers, glutes/hamstrings = peach dots, quads = sage leaves. Easy = plain square with crossed
+quilting, medium = diamond in a square, hard = sawtooth star.
 
 Disabled states are rare on purpose: the site hides an unavailable control with `visibility: hidden` so the
 layout doesn't move, rather than greying it out.
@@ -93,7 +100,7 @@ layout doesn't move, rather than greying it out.
 
 - **Keyboard first.** Every effect has a key path. Global keys live in `src/main.js`: Escape → `#hub` unless a
   handler called `preventDefault()`; ← / → move between tabs from anywhere (round 23), except in text, native controls, radio groups and anything whose handler claimed the key with `preventDefault()` (`ARROW_SKIP`); on the hub, P → planner
-  and N → notes (also announced with `aria-keyshortcuts`); in a class folder E expands the course page and N opens it in a
+  N → notes and F → fitness (also announced with `aria-keyshortcuts`); in a class folder E expands the course page and N opens it in a
   new tab; on the calendar M → month, W → week (round 25); E expands any planner page to full screen, and Enter expands
   on the planner and in a class folder when focus is on the page itself, not a control (round 26). Page keys stop at editable targets and open dialogs.
 - **Trackpad swipes.** A two-finger sideways swipe on the schedule (a day) and the calendar (a week or a month) flips

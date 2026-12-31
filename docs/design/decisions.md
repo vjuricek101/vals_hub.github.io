@@ -809,3 +809,27 @@ see what was planned yesterday".
 - **Past days** on the schedule: ‹ goes back as far as a year. What wasn't done has a lantern edge and "→ today"; "move N to today" takes them all.
   Moving plans it again and leaves the old block, so yesterday still shows what yesterday was. Nothing else can be planned or dragged there.
 - **Left from before.** A to-do planned on an earlier day and not done used to vanish from the tray for good. It now comes back at the top.
+
+## Round 44: Fitness, a quilt that fills in (2026-12-30)
+
+Val: "i want to stay consistent and see my month fill up", with the splits, how hard, and the weights in one place, apart from the
+schedule. The top priority was easy: a couple of taps, also on a phone.
+
+- **The quilt.** Of three looks (lit windows, a quilt, star stickers) Val picked the quilt: one patch a day. The fabric says what it
+  was, the block says how hard: easy a plain square, medium a diamond in a square, hard a sawtooth star. Each fabric has its own
+  print and a short word, so nothing rests on colour alone. Two workouts in a day are two triangles; small thread crosses count how hard.
+- **Two taps.** "what did you do today?", then "how hard?". The second tap saves. Details are optional: "same again" copies last
+  time's lines, "change" edits them. Cardio is one kind, and Val writes in which ("in the same way I write in the weights").
+- **Empty days are plain linen.** No streaks, and nothing about missed days.
+- **Its own place.** Val chose a pond door, a name in the top bar and an object in the room over a fourth planner tab: three taps from
+  opening the site on a phone.
+- **On the wall.** The first idea covered the chair ("I also want it smaller and not covering the full chair"), so it hangs under the
+  calendar from a walnut rod, always this month. The purple throw stays on the chair.
+- **On phones** the pond's fitness door floats at lower left and "notes" moved right to make room; the top bar's text is a little
+  smaller so three names fit at 360 px.
+
+## Round 45: The calendar's week is Sunday to Saturday (2026-12-30)
+
+Val: "i want the calendar week page to always shown Sunday-Sat, not orient it to the current day." The week used to start at today. Now
+it's the week today is in, like the month page, with the days already gone a little faded. A phone still opens on today, with the
+seven days above it running Sunday to Saturday; "today" shows once you leave this week (or, on a phone, this day).

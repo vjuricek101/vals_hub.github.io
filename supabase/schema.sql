@@ -17,10 +17,10 @@ create table if not exists public.planner_slices (
 );
 
 -- which slices exist (re-run this file after adding one; 'links' = the useful links in each class folder,
--- 'calendars' = the imported calendar items Val deleted)
+-- 'calendars' = the imported calendar items Val deleted, 'workouts' = the fitness quilt)
 alter table public.planner_slices drop constraint if exists planner_slices_slice_check;
 alter table public.planner_slices add constraint planner_slices_slice_check
-  check (slice in ('tasks', 'deadlines', 'blocks', 'pad', 'scratch', 'links', 'calendars'));
+  check (slice in ('tasks', 'deadlines', 'blocks', 'pad', 'scratch', 'links', 'calendars', 'workouts'));
 
 alter table public.planner_slices enable row level security;
 

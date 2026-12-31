@@ -1,11 +1,12 @@
 // Shared store — owned by producer. One in-memory state, one tiny event bus, and the planner's persistence.
-// Planner data (tasks, deadlines, blocks, pad, scratch, links) starts EMPTY and lives in this browser (localStorage, versioned
+// Planner data (tasks, deadlines, blocks, pad, scratch, links, workouts) starts EMPTY and lives in this browser (localStorage, versioned
 // keys). src/sync/ mirrors it to Val's own account when signed in. Nothing personal is ever bundled with the site.
 import { sanitizeHtml } from './sanitize.js';
 import { parseLinks, safeUrl } from './links-format.js';
 import { occursOn } from './occurs.js';
 import { cut } from './text.js';
 import { mergeSlice } from './sync/merge.js';
+import { cleanLines, cleanWorkout, HOWS } from './fitness.js';
 
 let seq = 100;
 const dayKey = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
@@ -14,11 +15,11 @@ const id = (p) => `${p}${Date.now().toString(36)}${(++seq).toString(36)}${TAB}`;
 const keyMs = (k) => { const [y, m, dd] = k.split('-').map(Number); return new Date(y, m - 1, dd).getTime(); };
 
 /** The planner slices: what persists, exports and syncs. Each one is replaced whole (last write wins per slice). */
-export const SLICES = ['tasks', 'deadlines', 'blocks', 'pad', 'scratch', 'links', 'calendars'];
+export const SLICES = ['tasks', 'deadlines', 'blocks', 'pad', 'scratch', 'links', 'calendars', 'workouts'];
 /** The order to take several slices in from outside: a post-it's line has to be there before the post-it looks for it. */
 export const PAD_FIRST = ['pad', ...SLICES.filter((k) => k !== 'pad')];
-const EVENT_OF = { tasks: 'tasks', deadlines: 'deadlines', blocks: 'schedule', pad: 'pad', scratch: 'scratch', links: 'links', calendars: 'calendars' };
-const SLICE_OF = { tasks: 'tasks', deadlines: 'deadlines', schedule: 'blocks', pad: 'pad', scratch: 'scratch', links: 'links', calendars: 'calendars' };
+const EVENT_OF = { tasks: 'tasks', deadlines: 'deadlines', blocks: 'schedule', pad: 'pad', scratch: 'scratch', links: 'links', calendars: 'calendars', workouts: 'workouts' };
+const SLICE_OF = { tasks: 'tasks', deadlines: 'deadlines', schedule: 'blocks', pad: 'pad', scratch: 'scratch', links: 'links', calendars: 'calendars', workouts: 'workouts' };
 const emptySlice = {
   tasks: () => [],
   deadlines: () => [],
@@ -27,6 +28,7 @@ const emptySlice = {
   scratch: () => ({ notes: [], openId: null }),
   links: () => ({ items: [] }),
   calendars: () => ({ hidden: {} }),
+  workouts: () => [],
 };
 
 const state = {
@@ -61,6 +63,8 @@ const state = {
   links: emptySlice.links(),
   // Calendar sync (round 32): the imported items Val deleted, so they never come back. hidden: { [src.key or src.series]: ms }
   calendars: emptySlice.calendars(),
+  // Fitness (round 44): { id, day, kind, how, lines, created } per workout (src/fitness.js). Never a schedule block.
+  workouts: emptySlice.workouts(),
   nav: { station: 'hub', sub: null, course: null },
   focus: null,    // { label, minutes, startedAt }
 };
@@ -211,6 +215,25 @@ const actions = {
     if (!link || state.links.items.some((l) => l.id === link.id)) return;
     const items = [...state.links.items]; items.splice(Math.min(index, items.length), 0, link); state.links = { items }; emit('links', state.links);
   },
+  // Fitness (round 44). Each returns the workout it touched, or null when there was nothing (usable) to do.
+  logWorkout({ day, kind, how, lines = [], id: wid } = {}) {
+    const w = cleanWorkout({ id: wid && !state.workouts.some((x) => x.id === wid) ? wid : id('w'), day, kind, how, lines, created: Date.now() });
+    if (!w) return null;
+    state.workouts = [...state.workouts, w]; emit('workouts', state.workouts); return w;
+  },
+  changeWorkout(wid, { how, lines } = {}) {
+    const old = state.workouts.find((x) => x.id === wid); if (!old) return null;
+    const w = { ...old, how: HOWS.includes(how) ? how : old.how, lines: lines ? cleanLines(old.kind, lines) : old.lines };
+    state.workouts = state.workouts.map((x) => (x === old ? w : x)); emit('workouts', state.workouts); return w;
+  },
+  removeWorkout(wid) {
+    const w = state.workouts.find((x) => x.id === wid); if (!w) return null;
+    state.workouts = state.workouts.filter((x) => x !== w); emit('workouts', state.workouts); return w;
+  },
+  restoreWorkout(workout) {
+    const w = cleanWorkout(workout); if (!w || state.workouts.some((x) => x.id === w.id)) return null;
+    state.workouts = [...state.workouts, w]; emit('workouts', state.workouts); return w;
+  },
   scratchPurge(nid) { state.scratch.notes = state.scratch.notes.filter((n) => n.id !== nid); emit('scratch', state.scratch); },
   // hard deadlines. due = a Date or ISO string; course = a course id or null (admin); kind hw|lab|exam|admin|other
   addDeadline({ title, due, course = null, kind = 'hw' } = {}) {
@@ -309,6 +332,15 @@ let seenRaw = null, cleared = 0;
 /** Whose planner is saved here (src/sync/sync.js notes it down), and whose this tab holds in memory. */
 const ownerNow = () => { try { return JSON.parse(localStorage.getItem('hub.v1.sync') || 'null')?.owner || null; } catch { return null; } };
 let holder = ownerNow();
+/** These lists aren't here any more, so nothing is agreed with the server about them: sync fetches its copy and adds to it, even if
+ *  something is logged first (an edit on top of the agreed version would replace the whole list there). */
+function forget(ks) {
+  try {
+    const m = JSON.parse(localStorage.getItem('hub.v1.sync') || 'null'); if (m?.v !== 1 || !ks.some((k) => m.base?.[k] || m.synced?.[k])) return;
+    for (const k of ks) { delete m.base?.[k]; delete m.synced?.[k]; }
+    localStorage.setItem('hub.v1.sync', JSON.stringify(m));
+  } catch { /* private mode */ }
+}
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const str = (v, max = 2000) => cut(typeof v === 'string' ? v : v == null ? '' : String(v), max);
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -337,6 +369,7 @@ function cleanSlice(k, v) {
   if (k === 'pad') { const lines = isObj(v) ? withId(v.lines) : null; return lines && { lines: lines.map((l) => ({ ...l, kind: str(l.kind, 20) || 'text', text: str(l.text, 2000) })) }; }
   if (k === 'scratch') { const notes = isObj(v) ? withId(v.notes) : null; return notes && { notes: notes.map((n) => ({ ...n, folder: n.folder === true || undefined, name: n.folder === true ? str(n.name, 80) || 'folder' : undefined, in: typeof n.in === 'string' ? n.in : null, html: sanitizeHtml(n.html), pinned: !!n.pinned, created: num(n.created, Date.now()), updated: num(n.updated, Date.now()), deleted: n.deleted == null ? null : num(n.deleted, null) })), openId: typeof v.openId === 'string' ? v.openId : null }; }
   if (k === 'calendars') return isObj(v) && isObj(v.hidden) ? { hidden: Object.fromEntries(Object.entries(v.hidden).filter(([, t]) => num(t) > 0).map(([key, t]) => [key, num(t)])) } : null;
+  if (k === 'workouts') return Array.isArray(v) ? v.map(cleanWorkout).filter(Boolean) : null;
   if (k === 'links') {
     if (isObj(v) && Array.isArray(v.items)) return { items: v.items.map(cleanLink).filter(Boolean) };
     if (isObj(v) && typeof v.text === 'string') {   // the short-lived notepad version (one text for every class): file each link under the class its heading named
@@ -368,7 +401,10 @@ function load() {
   const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
   if (saved?.v === 1) {
     for (const k of SLICES) if (k in saved) { const c = cleanSlice(k, saved[k]); if (c) { if (k === 'tasks') setTasks(c); else state[k] = c; } }
-    Object.assign(updated, saved.updated || {}); Object.assign(seen, updated); cleared = num(saved.cleared);
+    Object.assign(updated, saved.updated || {});
+    const lost = SLICES.filter((k) => !(k in saved)); for (const k of lost) updated[k] = 0;   // an older copy of the site saved over this without the list
+    if (lost.length) forget(lost);
+    Object.assign(seen, updated); cleared = num(saved.cleared);
     if (saved.seq > seq) seq = saved.seq;
     return;
   }
@@ -401,6 +437,7 @@ function refresh() {
   if (emptied) { cleared = oldClear ? Math.max(Date.now(), cleared + 1) : Math.max(cleared, num(disk.cleared)); holder = owner; clearTimeout(saveTimer); saveTimer = 0; if (oldTab) save(); }
   let last; const lastSaved = (k) => { try { last ??= JSON.parse(lastRaw); return last ? cleanSlice(k, last[k]) : null; } catch { return null; } };   // what both tabs had
   for (const k of PAD_FIRST) {
+    if (!(k in disk) && !emptied && !isEmptySlice(k)) { save(); continue; }   // an older copy of the site saved without this list: put it back
     const at = num(disk.updated?.[k]), unsaved = updated[k] !== seen[k];
     if (at === seen[k] && !emptied) continue;
     const older = at < seen[k]; seen[k] = at;
