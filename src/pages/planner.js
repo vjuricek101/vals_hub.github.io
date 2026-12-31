@@ -8,7 +8,6 @@ import { mountDataPanel } from './planner-data.js';
 import { sanitizeHtml } from '../sanitize.js';
 import { occursOn } from '../occurs.js';
 import { plannedAhead, wasPlanned, leftOpen, blockToShow, missedOn } from '../plan.js';
-import { allTodos, dueOf } from '../todos.js';
 import { detailsOf } from '../calendars/details.js';
 import { safeUrl } from '../links-format.js';
 import { fold, hits, snippet } from '../find.js';
@@ -206,21 +205,10 @@ export default {
       const drawersEl = h('div', { class: 'pl-drawers' }, drawers.school.el, drawers.life.el, drawerHelp);
 
       const pad = notesPad();
-      // round 47: the tab holds two views: today (the desk) and all to-dos (one list of everything)
-      const desk = h('div', { class: 'pl-today-cols' }, pad.el, h('div', { class: 'pl-board-wrap' }, help, board), peg, drawersEl);
-      const all = allList();
-      const segBtns = ['today', 'all to-dos'].map((v) => h('button', { class: 'pl-seg-btn', type: 'button', 'data-v': v, 'aria-pressed': String(v === 'today'), text: v, onclick: () => setAll(v !== 'today') }));
-      function setAll(on) {
-        if (on === all.on) return;
-        if (editing) finishEdit(true);
-        all.finish(); closePrio(false);
-        all.on = on; desk.hidden = on; all.el.hidden = !on; addBtn.hidden = on;
-        segBtns.forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.v !== 'today') === on)));
-        if (on) all.fresh();
-      }
       const sec = h('section', { class: 'pl-view pl-today', 'data-sub': 'today', 'aria-label': 'To-dos' },
-        viewHead('to-dos', nextChip, h('div', { class: 'pl-seg', role: 'group', 'aria-label': 'Show' }, segBtns), count, addBtn),
-        desk, all.el, toast);
+        viewHead('to-dos', nextChip, count, addBtn),
+        h('div', { class: 'pl-today-cols' }, pad.el, h('div', { class: 'pl-board-wrap' }, help, board), peg, drawersEl),
+        toast);
 
       // ---------- notes pad: type like Apple Notes; task lines become post-its in the background ----------
       // Lines are <div class="pl-ln" data-lid> in one contenteditable page. The lid is the stable line↔post-it link
@@ -842,7 +830,7 @@ export default {
         btn.setAttribute('aria-label', p ? `${PRIO_SAY[p]}, change` : 'Set priority');
         btn.title = p ? PRIO_SAY[p] : 'priority';
       }
-      const holderOf = (wrap) => wrap.closest('.pl-note, .pl-tag, .pl-all-row');
+      const holderOf = (wrap) => wrap.closest('.pl-note, .pl-tag');
       function closePrio(focusBack) {
         const o = prioOpen; if (!o) return; prioOpen = null;
         o.pop.remove(); holderOf(o.wrap)?.classList.remove('is-picking');
@@ -862,7 +850,7 @@ export default {
           h('span', { class: 'pl-prio-sep', 'aria-hidden': 'true' }), arch);   // round 22: archive sits apart from the three levels
         const stops = [...opts, arch];
         arch.addEventListener('pointerdown', (e) => e.stopPropagation());
-        arch.addEventListener('click', (e) => { e.stopPropagation(); fileAway(id); });
+        arch.addEventListener('click', (e) => { e.stopPropagation(); closePrio(false); archive(id); });
         pop.addEventListener('pointerdown', (e) => e.stopPropagation());   // a gap between pills isn't a drag or an edit
         // a tag's pills hang off the pegboard frame, not inside the scrolling strip, so the strip can't clip them
         const strip = wrap.closest('.pl-peg-list'), host = strip ? strip.closest('.pl-peg') : wrap;
@@ -875,7 +863,7 @@ export default {
           strip.addEventListener('scroll', () => { if (prioOpen?.pop === pop) closePrio(false); }, { once: true, passive: true });
         }
         {   // keep the pills on the board and the screen: slide left when the note sits near the right edge
-          const edge = Math.min(innerWidth, wrap.closest('.pl-board, .pl-peg, .pl-all')?.getBoundingClientRect().right ?? innerWidth) - 8;
+          const edge = Math.min(innerWidth, wrap.closest('.pl-board, .pl-peg')?.getBoundingClientRect().right ?? innerWidth) - 8;
           const over = pop.getBoundingClientRect().right - edge;
           if (over > 0) pop.style.left = `${parseFloat(getComputedStyle(pop).left) - over}px`;
         }
@@ -888,14 +876,13 @@ export default {
           const i = stops.indexOf(document.activeElement), mv = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
           if (mv) { e.preventDefault(); stops[(i + mv + stops.length) % stops.length].focus(); }
           else if (e.key === 'Escape') { e.preventDefault(); closePrio(true); }
-          else if (e.key === 'a' || e.key === 'A') { e.preventDefault(); fileAway(id); }
+          else if (e.key === 'a' || e.key === 'A') { e.preventDefault(); closePrio(false); archive(id); }
           else if (/^[0-3]$/.test(e.key)) { e.preventDefault(); setPrio(id, e.key === '0' ? null : PRIOS[+e.key - 1]); closePrio(true); }
           else if (e.key === 'Tab') closePrio(false);
         });
         pop.addEventListener('focusout', () => setTimeout(() => { if (prioOpen?.pop === pop && !wrap.contains(document.activeElement) && !pop.contains(document.activeElement)) closePrio(false); }, 0));
         (opts.find((o) => o.tabIndex === 0) || opts[0]).focus({ preventScroll: true });
       }
-      const fileAway = (id) => { closePrio(all.on); if (all.on) all.archive(id); else archive(id); };
       // a cork note moves into its priority's row when it isn't there yet (PRIO_ROWS)
       function setPrio(id, p) {
         const t = taskOf(id); if (!t) return;
@@ -934,10 +921,6 @@ export default {
         return n;
       }
 
-      function whenOf(t) {   // its time on the plan
-        const last = blockToShow(blocks(), t.id, todayKey()), b = last && (t.done || plannedAhead([last], { taskId: t.id }, todayKey())) ? last : null;   // round 43: a time that passed undone isn't its time any more
-        return b ? (dayOf(b) === todayKey() ? fmtClock(b.start) : `${DOW[keyDate(dayOf(b)).getDay()]} ${fmtClock(b.start)}`) : null;
-      }
       function paint(n, t) {
         n.dataset.color = t.color;
         n.classList.toggle('is-done', t.done);
@@ -946,7 +929,8 @@ export default {
         c.setAttribute('aria-pressed', String(t.done));
         c.setAttribute('aria-label', t.done ? 'Mark not done' : 'Check off');
         // quiet facts under the text: category · scheduled time · due hint (priority has its own button below)
-        const when = whenOf(t), bits = [];
+        const last = blockToShow(blocks(), t.id, todayKey()), b = last && (t.done || plannedAhead([last], { taskId: t.id }, todayKey())) ? last : null, bits = [];   // round 43: a time that passed undone isn't its time any more
+        const when = b ? (dayOf(b) === todayKey() ? fmtClock(b.start) : `${DOW[keyDate(dayOf(b)).getDay()]} ${fmtClock(b.start)}`) : null;
         const cat = catOf(t.text);
         if (cat) bits.push(h('span', { class: 'pl-cat', text: cat.id }));
         if (when) bits.push(h('span', { class: 'pl-when', text: when }));
@@ -974,7 +958,6 @@ export default {
         empty.hidden = corkTasks().length > 0 || !!editing;
         renderPeg();
         renderDrawers();
-        if (all.on) all.render();
       }
 
       function renderNext() {
@@ -1149,12 +1132,12 @@ export default {
         toast.replaceChildren(h('span', { text: `${verb} “${short}”` }),
           h('button', { class: 'pl-linkish', type: 'button', text: 'undo', onclick: () => {
             toast.classList.remove('is-on');
-            if (verb === 'archived') { unarchive(t.id); if (all.on) all.focus(t.id); return; }
+            if (verb === 'archived') { unarchive(t.id); return; }
             if (verb === 'crumpled') { const balls = jarBalls.children; balls[balls.length - 1]?.remove(); }
             pad.putLine(line);
             const back = { ...t }; if (!pad.lineFree(t.line, t.id)) delete back.line;   // its line is gone, or was re-typed into a new post-it
             const [nt] = store.actions.applyTaskOps({ add: [back] });   // same id, line link (re-linked by the pad), due…
-            if (all.on) all.focus(nt.id); else (els.get(nt.id) || tagEls.get(nt.id))?.focus({ preventScroll: true });
+            (els.get(nt.id) || tagEls.get(nt.id))?.focus({ preventScroll: true });
           } }));
         toast.classList.add('is-on');
         toastTimer = setTimeout(() => toast.classList.remove('is-on'), 5000);
@@ -1169,7 +1152,7 @@ export default {
         const kind = kindOf(t), n = els.get(id) || tagEls.get(id), hadFocus = n?.contains(document.activeElement);
         if (editing?.id === id) finishEdit(false);
         const padText = pad.dropLine(t.line);
-        const fly = n && !reduced() && n.getClientRects().length > 0;
+        const fly = n && !reduced() && n.isConnected;
         let ghost = null;
         if (fly) {   // the note itself flies to its drawer (the crumple flight, without the crumple)
           const a = n.getBoundingClientRect(), b = drawers[kind].front.getBoundingClientRect();
@@ -1382,160 +1365,6 @@ export default {
         else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); takeDown(id); }
       }
 
-      // ---- round 47: all to-dos. Every to-do once, on two sheets (school, life), then the checked-off ones and the ones in
-      // the drawers. It shows the same to-dos as the desk, so everything done here goes through the same actions. One tab
-      // stop per list, arrows move between rows, and a row takes the same keys as a note. ----
-      function allList() {
-        const rows = new Map(), keep = new Set(), sections = {};   // keep: checked off since the list was opened; they stay in place, crossed out
-        let edit = null;   // { id, input }
-        const listOf = (key, label) => h('ul', { class: 'pl-all-list', 'data-list': key, 'aria-label': label });
-        const sheet = (key, label, hint) => {
-          const list = listOf(key, label), none = h('p', { class: 'pl-all-none', text: 'all clear' }), n = h('span', { class: 'pl-all-n' });
-          const input = h('input', { class: 'pl-all-in', type: 'text', maxlength: '120', placeholder: hint, 'aria-label': hint, autocomplete: 'off', enterkeyhint: 'done' });
-          input.addEventListener('keydown', (e) => {
-            if (e.isComposing) return;
-            if (e.key === 'Enter') { e.preventDefault(); add(key, input); }
-            else if (e.key === 'Escape' && input.value) { e.preventDefault(); e.stopPropagation(); input.value = ''; }
-          });
-          const plus = h('button', { class: 'pl-all-plus', type: 'button', tabindex: '-1', 'aria-hidden': 'true', onclick: () => { if (!add(key, input)) input.focus(); } }, '+');
-          sections[key] = { list, none, n, input };
-          return h('section', { class: 'pl-all-sheet', 'aria-label': label }, h('h3', { class: 'pl-all-t' }, key, n), list, none, h('div', { class: 'pl-all-add' }, plus, input));
-        };
-        const fold = (key, label) => {
-          const list = listOf(key, label), n = h('span', { class: 'pl-all-n' });
-          const box = h('div', { id: `pl-all-${key}`, class: 'pl-all-box' }, list);   // shown by the button's aria-expanded (planner.css)
-          const btn = h('button', { class: 'pl-all-fold', type: 'button', 'data-stays': '', 'aria-expanded': 'false', 'aria-controls': box.id, onclick: () => btn.setAttribute('aria-expanded', String(btn.getAttribute('aria-expanded') !== 'true')) }, h('span', { class: 'pl-all-caret', 'aria-hidden': 'true' }), label, n);
-          const el = h('section', { class: 'pl-all-sheet is-folded' }, btn, box);
-          sections[key] = { list, n, el };
-          return el;
-        };
-        const el = h('div', { class: 'pl-all', hidden: '' },
-          h('p', { class: 'pl-sr', id: 'pl-all-help', text: 'Enter to edit, Space to check off, Delete to delete, up and down arrows to move. 1, 2 or 3 for high, medium or low priority, 0 for none, P to pick, A to archive.' }),
-          h('p', { class: 'pl-sr', id: 'pl-all-help-away', text: 'Enter or U to put it back, up and down arrows to move.' }),
-          sheet('school', 'School to-dos', 'add a school to-do'), sheet('life', 'Life to-dos', 'add a life to-do'), fold('done', 'done'), fold('away', 'archived'));
-
-        function add(key, input) {
-          const text = input.value.trim().replace(/\s+/g, ' '); if (!text) return false;
-          const life = key === 'life';
-          store.actions.applyTaskOps({ add: [{ text, color: catOf(text)?.color || nextColor([], null, life ? 'life' : null), ...(life ? { board: 'life', x: .4, y: .4 } : freeSpot()) }] });
-          input.value = ''; input.focus({ preventScroll: true });
-          announce(`${text}: added`);
-          return true;
-        }
-        const all = () => allTodos({ tasks: S.tasks, archive: S.archive }, { rank: prioRank, now: +now(), keep });
-        const seen = (li) => !!li?.getClientRects().length;
-        const rove = (li) => { for (const c of li.parentNode.children) c.tabIndex = c === li ? 0 : -1; };
-        function focus(id) { const li = rows.get(id); if (seen(li)) { rove(li); li.focus({ preventScroll: true }); li.scrollIntoView({ block: 'nearest' }); } }
-        // do something that takes a row away, then hand focus to the one that took its place
-        function leaving(id, fn) {
-          const li = rows.get(id), had = !!li?.contains(document.activeElement), list = li?.parentNode, i = list ? [...list.children].indexOf(li) : 0;
-          fn();
-          if (!had || (seen(li) && li.parentNode === list)) return;
-          const next = list.children[Math.min(i, list.children.length - 1)];
-          if (seen(next)) { rove(next); next.focus({ preventScroll: true }); } else (list.closest('.pl-all-sheet').querySelector('.pl-all-in, .pl-all-fold:not([hidden])') || segBtns[1]).focus({ preventScroll: true });
-        }
-        function check(id) {
-          const t = taskOf(id); if (!t) return;
-          if (edit?.id === id) edit.finish(true);
-          if (t.done) keep.delete(id); else { keep.add(id); spark(rows.get(id).querySelector('.pl-check')); }
-          leaving(id, () => store.actions.toggleTask(id));
-        }
-        function remove(id) {
-          if (edit?.id === id) edit.finish(true);   // undo brings back what was typed, too
-          const t = taskOf(id); if (!t) return;
-          const snapshot = { ...t }, line = pad.takeLine(t);
-          leaving(id, () => store.actions.removeTask(id));
-          showUndo(snapshot, 'deleted', line);
-        }
-        function startRow(id) {
-          const t = taskOf(id), li = rows.get(id); if (!t || !li || edit?.id === id) return;
-          edit?.finish(true);
-          const text = li.querySelector('.pl-all-text');
-          const input = h('input', { class: 'pl-all-edit', type: 'text', maxlength: '120', 'aria-label': 'To-do', autocomplete: 'off', enterkeyhint: 'done' });
-          input.value = t.text; text.hidden = true; text.after(input); li.classList.add('is-editing');
-          const finish = (save, key) => {
-            if (edit?.input !== input) return; edit = null;
-            const val = input.value.trim().replace(/\s+/g, ' '), cur = taskOf(id);
-            input.remove(); text.hidden = false; li.classList.remove('is-editing');
-            if (save && val && cur && val !== cur.text) store.actions.editTask(id, val); else render();
-            if (key) focus(id);
-          };
-          edit = { id, input, finish };
-          input.addEventListener('keydown', (e) => {
-            e.stopPropagation(); if (e.isComposing) return;
-            if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); finish(e.key === 'Enter', true); }
-          });
-          input.addEventListener('blur', () => finish(true));
-          input.focus({ preventScroll: true }); input.setSelectionRange(input.value.length, input.value.length);
-        }
-        function onKey(e, id) {
-          if (e.target !== e.currentTarget) return;
-          const li = e.currentTarget, list = [...li.parentNode.children], i = list.indexOf(li);
-          const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: list.length - 1 }[e.key];
-          if (to !== undefined) { e.preventDefault(); const next = list[clamp(to, 0, list.length - 1)]; rove(next); next.focus(); return; }
-          if (e.metaKey || e.ctrlKey || e.altKey) return;
-          if (li.classList.contains('is-away')) { if (e.key === 'Enter' || e.key.toLowerCase() === 'u') { e.preventDefault(); putBack(id); } return; }
-          if (e.key === 'a' || e.key === 'A') { e.preventDefault(); file(id); return; }
-          if (!taskOf(id)?.done && prioKey(e, id, li)) return;
-          if (e.key === 'Enter') { e.preventDefault(); startRow(id); }
-          else if (e.key === ' ') { e.preventDefault(); check(id); }
-          else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(id); }
-        }
-        const file = (id) => { if (edit?.id === id) edit.finish(true); leaving(id, () => archive(id)); };
-        const putBack = (id) => leaving(id, () => unarchive(id));
-        function row(id) {
-          const tick = h('button', { class: 'pl-check', type: 'button', tabindex: '-1', onclick: () => check(id) }, h('span', { 'aria-hidden': 'true', text: '✓' }));
-          const del = h('button', { class: 'pl-del', type: 'button', tabindex: '-1', 'aria-label': 'Delete to-do', title: 'Delete', onclick: () => remove(id) }, h('span', { 'aria-hidden': 'true', text: '×' }));
-          const lift = h('button', { class: 'pl-drawer-lift', type: 'button', tabindex: '-1', 'aria-label': 'Unarchive', title: 'put back', onclick: () => putBack(id) });
-          lift.innerHTML = LIFT_ICO;
-          pressable(tick, del);
-          const li = h('li', { class: 'pl-all-row', tabindex: '-1' }, tick,
-            h('div', { class: 'pl-all-body' }, h('p', { class: 'pl-all-text', onclick: () => { if (!li.classList.contains('is-away')) startRow(id); } }), h('p', { class: 'pl-all-facts', 'aria-hidden': 'true' })), prioCtl(id), del, lift);
-          li.addEventListener('keydown', (e) => onKey(e, id));
-          li.addEventListener('focus', () => rove(li));
-          return li;
-        }
-        function paintRow(li, t, away) {
-          li.dataset.color = t.color || 'butter';
-          li.classList.toggle('is-done', !!t.done); li.classList.toggle('is-away', away);
-          li.setAttribute('aria-describedby', away ? 'pl-all-help-away' : 'pl-all-help');
-          li.querySelector('.pl-all-text').textContent = t.text;
-          const tick = li.querySelector('.pl-check'); tick.hidden = away;
-          tick.setAttribute('aria-pressed', String(!!t.done)); tick.setAttribute('aria-label', t.done ? 'Mark not done' : 'Check off');
-          li.querySelector('.pl-del').hidden = away; li.querySelector('.pl-drawer-lift').hidden = !away;
-          const prio = li.querySelector('.pl-prio-wrap'); prio.hidden = away || t.done; paintPrio(prio, t);
-          const cat = catOf(t.text), when = away ? null : whenOf(t), at = dueOf(t), left = Number.isFinite(at) ? countdown(new Date(at), now()) : null;
-          const due = t.done || away ? null : left ? (left.level === 'past' ? 'past due' : `due ${left.text}`) : t.due ? `due ${t.due}` : null;
-          const facts = li.querySelector('.pl-all-facts');
-          facts.replaceChildren(...[cat && h('span', { text: cat.id }), when && h('span', { text: `planned ${when}` }), due && h('span', { class: left?.level === 'past' ? 'is-late' : '', text: due })].filter(Boolean));
-          facts.hidden = !facts.children.length;
-          const p = prioOf(t);
-          li.setAttribute('aria-label', [t.done ? 'done' : '', t.text, cat?.id, p && !t.done ? PRIO_SAY[p] : '', when ? `planned ${when}` : '', due].filter(Boolean).join(', '));
-        }
-        function render() {
-          const lists = all(), active = document.activeElement, ids = new Set(Object.values(lists).flat().map((t) => t.id));
-          for (const [id, li] of rows) if (!ids.has(id)) { if (edit?.id === id) edit = null; li.remove(); rows.delete(id); }
-          for (const [key, list] of Object.entries(lists)) {
-            const s = sections[key];
-            list.forEach((t, i) => {
-              let li = rows.get(t.id);
-              if (!li) { li = row(t.id); rows.set(t.id, li); }
-              if (edit?.id !== t.id) paintRow(li, t, key === 'away');
-              if (s.list.children[i] !== li) s.list.insertBefore(li, s.list.children[i] || null);
-            });
-            const left = key === 'away' || key === 'done' ? list.length : list.filter((t) => !t.done).length;
-            s.n.textContent = left ? String(left) : '';
-            if (s.none) s.none.hidden = list.length > 0; else s.el.hidden = !list.length;
-          }
-          for (const s of Object.values(sections)) {   // one tab stop per list, wherever rows moved from
-            const stops = [...s.list.children].filter((c) => c.tabIndex === 0);
-            if (stops.length !== 1 && s.list.firstElementChild) rove(stops.find((c) => c === active) || stops[0] || s.list.firstElementChild);
-          }
-          if (active && active !== document.activeElement && active.isConnected && el.contains(active)) active.focus({ preventScroll: true });   // a move drops focus
-        }
-        return { el, on: false, render, focus, archive: file, fresh() { keep.clear(); render(); }, finish: () => edit?.finish(true), type: () => sections.school.input.focus({ preventScroll: true }) };
-      }
-
       // ---- keyboard ----
       function onNoteKey(e, id) {
         if (e.target !== e.currentTarget) return;
@@ -1589,7 +1418,7 @@ export default {
 
       render(); renderNext();
       cleanups.push(store.on('tasks', render), store.on('schedule', render));
-      return { sec, render, renderNext: () => { renderNext(); if (all.on) all.render(); }, pad, finishEdit: () => { all.finish(); if (editing) finishEdit(true); }, shown() { if (all.on) all.fresh(); }, type: () => (all.on ? all.type() : pad.focusEnd()) };   // round 11: landing on Today leaves focus on the title (← → keep working); typing jumps into the pad
+      return { sec, render, renderNext, pad, finishEdit: () => editing && finishEdit(true), shown() {}, type: () => pad.focusEnd() };   // round 11: landing on Today leaves focus on the title (← → keep working); typing jumps into the pad
     }
 
     // =====================================================================

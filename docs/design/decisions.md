@@ -864,3 +864,10 @@ Val, on attaching screenshots to the fitness tracker: "i just want them to appea
   Supabase. Never in the repo or the public site. Offline or signed out they wait on the device, and the open picture says so.
 - The export file holds the workouts but not the pictures.
 - **Chinese** is the seventh folder. It has no course page yet; links and deadlines work without one.
+
+## Round 49: "all to-dos" comes out (2026-12-30)
+
+Val: "remove the all to-dos. Let's keep just today but the to-do label is good."
+
+- The tab is still called **to-dos** and shows the desk only; the today / all to-dos switch and its list are gone.
+- The fix from round 47 for note folders stays.
