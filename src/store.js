@@ -63,7 +63,7 @@ const state = {
   links: emptySlice.links(),
   // Calendar sync (round 32): the imported items Val deleted, so they never come back. hidden: { [src.key or src.series]: ms }
   calendars: emptySlice.calendars(),
-  // Fitness (round 43): { id, day, kind, how, lines, created } per workout (src/fitness.js). Never a schedule block.
+  // Fitness (round 44): { id, day, kind, how, lines, created } per workout (src/fitness.js). Never a schedule block.
   workouts: emptySlice.workouts(),
   nav: { station: 'hub', sub: null, course: null },
   focus: null,    // { label, minutes, startedAt }
@@ -208,7 +208,7 @@ const actions = {
     if (!link || state.links.items.some((l) => l.id === link.id)) return;
     const items = [...state.links.items]; items.splice(Math.min(index, items.length), 0, link); state.links = { items }; emit('links', state.links);
   },
-  // Fitness (round 43). Each returns the workout it touched, or null when there was nothing (usable) to do.
+  // Fitness (round 44). Each returns the workout it touched, or null when there was nothing (usable) to do.
   logWorkout({ day, kind, how, lines = [], id: wid } = {}) {
     const w = cleanWorkout({ id: wid && !state.workouts.some((x) => x.id === wid) ? wid : id('w'), day, kind, how, lines, created: Date.now() });
     if (!w) return null;

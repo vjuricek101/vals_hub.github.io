@@ -1,4 +1,4 @@
-// The fitness log card's steps, as data (round 43): what's showing, and what each tap does. No page code, so
+// The fitness log card's steps, as data (round 44): what's showing, and what each tap does. No page code, so
 // tests/unit/fitness-log.test.mjs can walk through all of it. src/pages/fitness.js draws `view` and calls these.
 //   kind → how → (saved) day ⇄ edit.   `kind` = "what did you do?", `day` = that day's workouts, the new one marked `fresh`.
 import { KIND, HOWS, cleanLines, cardioKinds, lastLift, lastTime, onDay, readNum, sayDay, shiftMonth } from '../fitness.js';

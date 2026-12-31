@@ -793,3 +793,21 @@ Val: "Incorporate an easy way of bullet pointing in the notes app like in google
 Val: "when i delete a post-it, it should also remove the line associated with the post-it." The line used to stay on the pad, off
 the board. Now sticky notes and life tags take their line with them, and undo puts it back where it was, still a bullet or ticked.
 A line that has since become another note's stays.
+
+## Round 44: Fitness, a quilt that fills in (2026-12-30)
+
+Val: "i want to stay consistent and see my month fill up", with the splits, how hard, and the weights in one place, apart from the
+schedule. The top priority was easy: a couple of taps, also on a phone.
+
+- **The quilt.** Of three looks (lit windows, a quilt, star stickers) Val picked the quilt: one patch a day. The fabric says what it
+  was, the block says how hard: easy a plain square, medium a diamond in a square, hard a sawtooth star. Each fabric has its own
+  print and a short word, so nothing rests on colour alone. Two workouts in a day are two triangles; small thread crosses count how hard.
+- **Two taps.** "what did you do today?", then "how hard?". The second tap saves. Details are optional: "same again" copies last
+  time's lines, "change" edits them. Cardio is one kind, and Val writes in which ("in the same way I write in the weights").
+- **Empty days are plain linen.** No streaks, and nothing about missed days.
+- **Its own place.** Val chose a pond door, a name in the top bar and an object in the room over a fourth planner tab: three taps from
+  opening the site on a phone.
+- **On the wall.** The first idea covered the chair ("I also want it smaller and not covering the full chair"), so it hangs under the
+  calendar from a walnut rod, always this month. The purple throw stays on the chair.
+- **On phones** the pond's fitness door floats at lower left and "notes" moved right to make room; the top bar's text is a little
+  smaller so three names fit at 360 px.

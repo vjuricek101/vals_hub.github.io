@@ -1,7 +1,7 @@
 # personal_web: val's hub
 
-Val's personal site: a lamplit 3D room at night (three.js), entered from a 2D moon pond, holding a planner
-and a shelf of class folders. Live at https://vjuricek101.github.io/vals_hub.github.io/ (public repo, public site).
+Val's personal site: a lamplit 3D room at night (three.js), entered from a 2D moon pond, holding a planner,
+a shelf of class folders and a fitness quilt. Live at https://vjuricek101.github.io/vals_hub.github.io/ (public repo, public site).
 Status: **in production work**. The plan and its progress live in `docs/production-plan.md`.
 
 ## Read first
@@ -15,7 +15,7 @@ Status: **in production work**. The plan and its progress live in `docs/producti
 
 ## Run
 
-- `npm install`, then `npm run dev` → http://localhost:5173/ (`#pond`, `#hub`, `#planner/today`, `#notes/classes`).
+- `npm install`, then `npm run dev` → http://localhost:5173/ (`#pond`, `#hub`, `#planner/today`, `#notes/classes`, `#fitness`).
 - Phone on the same Wi-Fi: `npm run dev -- --host`. Opt-in only: on shared Wi-Fi anyone on the network can open it.
 - `npm run build` → `dist/` (base `/vals_hub.github.io/`), `npm run preview` → http://localhost:4173/vals_hub.github.io/.
 - `npm run sync` copies Val's course pages from `../../classes/` into `content/` (gitignored, dev server only). Then
@@ -28,7 +28,7 @@ Status: **in production work**. The plan and its progress live in `docs/producti
 
 `index.html` entry · `src/main.js` hash router + nav · `src/world.js` renderer, camera, post, the one rAF loop ·
 `src/world/*` room, outside, fog glass, fairy lights, path tracer · `src/pond.js`, `src/landing.js`, `src/ice.js` the pond ·
-`src/pages/*` hub, planner, notes (each page imports its own CSS) · `src/store.js` shared state + persistence · `src/calendars/` Canvas and Google feeds → planner ·
+`src/pages/*` hub, planner, notes, fitness (each page imports its own CSS) · `src/fitness.js` + `src/cloth.js` workout rules and the quilt's cloth · `src/store.js` shared state + persistence · `src/calendars/` Canvas and Google feeds → planner ·
 `src/tokens.css` design tokens · `public/` static files (`prototype/world/` there redirects old bookmarks) · `tools/` scripts.
 
 ## The office (subagents in `.claude/agents/`)

@@ -1,6 +1,6 @@
 // App shell: hash router, nav chrome, panel host + morph transitions, page/ice/pond loading.
 // Routes: #pond (landing; '#', unknown and #outside land here) · #hub · #planner/scratchpad|today|schedule|calendar (← → step through them, ← past the first → #hub) ·
-// #fitness (round 43) · #notes/classes|notes (round 9: formula sheets live inside each class). Crossing between the pond and the room is landing.enter/leave (?enter=rise|reflect).
+// #fitness (round 44) · #notes/classes|notes (round 9: formula sheets live inside each class). Crossing between the pond and the room is landing.enter/leave (?enter=rise|reflect).
 // Navigation IS the transition: world.go() eases the camera while the new panel morphs out of its station's
 // anchor (world.rectFor) and the old one folds back into its own. Sub-page switches call update(sub) in place.
 import { store } from './store.js';
@@ -35,7 +35,7 @@ const NAV = {
   hub: { label: 'Hub', subs: [] },
   planner: { label: 'Planner', subs: ['scratchpad', 'today', 'schedule', 'calendar'], home: 'today', main: 'scratchpad', navSubs: ['today', 'schedule', 'calendar'], arrows: true, subLabels: { today: 'Today', calendar: 'Calendar', schedule: 'Schedule', scratchpad: 'Scratchpad' } },
   notes: { label: 'Notes', subs: ['classes', 'notes'], main: 'classes', navSubs: [], subLabels: { classes: 'Classes', notes: 'Notes' } },
-  fitness: { label: 'Fitness', subs: [] },   // round 43
+  fitness: { label: 'Fitness', subs: [] },   // round 44
 };
 const LIGHT = { key: 'moonlight, upper-left (cool)', fill: 'lamp + candle, lower-right (warm)', rim: 'fairy lights' };
 
@@ -159,7 +159,7 @@ function markNav(station, sub) {
       : a.classList.contains('wordmark') && station === 'hub';
     if (hit) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  for (const a of navEl.querySelectorAll('a.nav-main')) {   // the hub's P / N / F (round 18d, 43)
+  for (const a of navEl.querySelectorAll('a.nav-main')) {   // the hub's P / N / F (round 18d, 44)
     const k = { planner: 'p', notes: 'n', fitness: 'f' }[a.dataset.station];
     if (k && station === 'hub') a.setAttribute('aria-keyshortcuts', k); else a.removeAttribute('aria-keyshortcuts');
   }
@@ -436,7 +436,7 @@ async function route() {
     el = back.el; handle = back.handle;
     el.hidden = false; el.inert = false; el.removeAttribute('aria-hidden'); el.classList.remove('is-out', 'is-in'); el.style.transform = '';
     if (back.sub !== sub) { try { handle?.update?.(sub); } catch (e) { console.error(e); } }
-    try { handle?.shown?.(); } catch (e) { console.error(e); }   // round 43: fitness catches up with the clock
+    try { handle?.shown?.(); } catch (e) { console.error(e); }   // round 44: fitness catches up with the clock
   } else {
     el = document.createElement('section');
     el.className = 'panel'; el.dataset.station = station;

@@ -172,7 +172,7 @@ export function buildRoom({ reduced, store = null, onPaint }) {
   calendar.group.position.set(W.x1 + .78, 1.98, bz + .02); root.add(calendar.group);
   spots.calendar = { obj: calendar.sheet, hash: '#planner/calendar', label: 'calendar' };
 
-  // ---------- round 43: the fitness quilt, on its own rod under the calendar ----------
+  // ---------- round 44: the fitness quilt, on its own rod under the calendar ----------
   const quilt = store?.state?.workouts ? createRoomQuilt({ store, walnut, onPaint }) : null;
   if (quilt) {
     quilt.group.position.x = calendar.group.position.x; quilt.group.position.z = calendar.group.position.z + .004; root.add(quilt.group);

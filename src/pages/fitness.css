@@ -1,4 +1,4 @@
-/* Fitness (round 43): the month's quilt beside a paper card. The cloth is a canvas; the days over it are real buttons. */
+/* Fitness (round 44): the month's quilt beside a paper card. The cloth is a canvas; the days over it are real buttons. */
 .panel[data-station="fitness"] .panel-body { container: ftpanel / inline-size; }
 .ft { min-height: 100%; padding: 6px 12px max(16px, env(safe-area-inset-bottom)); }
 .ft-in, .ft-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }

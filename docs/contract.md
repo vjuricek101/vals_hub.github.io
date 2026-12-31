@@ -14,6 +14,7 @@ Deps: three 0.170.0, three-mesh-bvh 0.8.3, three-gpu-pathtracer 0.0.23 from npm,
 | world (motion-engineer + frontend-engineer) | `index.html`, `src/main.js`, `src/world.js`, `src/world.css`, `src/pages/hub.js`, `src/pond.js`, `src/landing.js` (+ any `src/world/*`: `outside.js`, `facade.js`) |
 | planner (workspace-architect + frontend) | `src/pages/planner.js`, `src/pages/planner.css` |
 | notes (workspace-architect + creative-director) | `src/pages/notes.js`, `src/pages/notes.css` |
+| fitness (frontend-engineer) | `src/pages/fitness.js`, `src/pages/fitness.css`, `src/pages/fitness-log.js`, `src/fitness.js`, `src/cloth.js`, `src/world/quilt.js` |
 | ice (motion-engineer) | `src/ice.js`, `ice-concepts.html` |
 
 ## Interfaces
@@ -86,11 +87,13 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
   unit-tested). Only http(s) hrefs survive `cleanLink`. An empty title means "name it from the address". A planner slice:
   saved, exported and synced like the others (merged by id). Every action emits `'links'`. The short-lived notepad shape
   `{ text }` migrates on load, each link filed under the class its heading named.
-- **Fitness (round 43).** `state.workouts = [{ id, day:'YYYY-MM-DD', kind, how:'easy'|'medium'|'hard', lines, created }]`.
+- **Fitness (round 44).** `state.workouts = [{ id, day:'YYYY-MM-DD', kind, how:'easy'|'medium'|'hard', lines, created }]`.
   `kind` is skate, cardio, back, chest, glutes or quads. A lift line is `{ name, lb, sets, reps }`, a cardio line
   `{ name, min }`, a skate line `{ min }` (cardio and skate have at most one). A planner slice: saved, exported and synced like
   the others (merged by id), and never a schedule block. Each action returns the workout, or null when there was nothing usable,
   and emits `'workouts'`. The rules (cleaning, "last time", totals, what each quilt patch shows) are in `src/fitness.js` (pure, unit-tested).
+  The log card's steps are `createFitnessLog({ store })` in `src/pages/fitness-log.js` (no page code, unit-tested). `src/cloth.js` paints the cloth:
+  `createQuilt({ patch, bump, onPaint })` → `{ canvas, bump, size, show(model), dispose }`, `paintPatch(sewn, px)` for one patch.
 - **Course pages online.** `src/sync/course-pages.js`: `uploadCourses(sync, ids, onProgress)` (dev only; reads the
   dev server's `/content/<c>/files.json`) mirrors `content/<c>/` to the private bucket `course-pages` under
   `<uid>/<c>/`. `openCoursePage(sync, id)` → `{ state: 'ok', url }` (a same-origin blob: URL whose clip src/poster
@@ -109,6 +112,7 @@ export default {
   mount(el, ctx) {                     // ctx = { store, sub, go(station, sub), reducedMotion, light }
     // render into el (a full-size, position:relative container the world places over the 3D view)
     return { update(sub) {}, unmount() {} };   // update = switch sub-page without remount
+    // optional: arrow(dir) → true claims ← / →; shown() runs when a parked page comes back (round 44)
   }
 };
 ```
@@ -121,14 +125,14 @@ export default {
 
 ### Routes (round 4)
 `#pond` is the landing pad and the default: `''`, `#`, unknown hashes and the old `#outside` all resolve to `#pond`
-(`replaceState`, no extra history). Room stations: `#hub`, `#planner/<sub>`, `#notes/<sub>`. Deep links, back/forward
-work in both directions. Esc in the room → `#hub`; Esc on the pond does nothing. Nav chrome: Pond · Planner · Notes
+(`replaceState`, no extra history). Room stations: `#hub`, `#planner/<sub>`, `#notes/<sub>`, `#fitness`. Deep links, back/forward
+work in both directions. Esc in the room → `#hub`; Esc on the pond does nothing. Nav chrome: Planner · Notes · Fitness
 + the "val's hub" wordmark (→ `#hub`). Transition style: `?enter=reflect` (default since round 4b) | `?enter=rise`, also switchable
 from the pond's "little settings" popover (written back with `replaceState`). Under reduced motion both are short crossfades.
 
 ### Pond — `src/pond.js` (the R2-A moon pond as a module)
 ```js
-export const DOORS                       // [{ id:'hub'|'planner'|'notes', label, href }]
+export const DOORS                       // [{ id, label, href, kind, … }], in Tab order; landing.js builds its tags from it
 export function createPond({ canvas, store, ice, reducedMotion, mode = 'landing', texLong = 1024 }) -> {
   canvas, dirty, visible, fullRate,      // set by the world: visible = on screen; fullRate = hand-off fills the screen (no 15 Hz cap)
   mode,                                  // 'landing' = full-screen DOM canvas, DPR ≤ 2; 'texture' = fixed size, ≤ 15 Hz, tags drawn on canvas
@@ -246,10 +250,12 @@ skater draws a heart beside it, and re-entering the mode each time the pond open
   calendar draws this month plus `store.state.deadlines`. They redraw on `store.on('tasks')`, on `change` with evt
   `deadlines`, and when the day rolls over. The fog window reads `"N task(s) ✧"`, or `"welcome <3"` when nothing is
   open (`fogLine()` in room.js, `fogGlass.setText()`).
-- Room spots (`room.spots`: easel, notepad → `#planner/today`; calendar → `#planner/calendar`; bookcase →
+- Room spots (`room.spots`: easel, notepad → `#planner/today`; calendar → `#planner/calendar`; quilt → `#fitness`; bookcase →
   `#notes/classes`; window → `#pond`). The canvas picks them by click. `<nav class="room-spots">` holds one
   `<a class="room-spot">` per spot, placed over the object and focusable only at `#hub`: that is the keyboard path.
-  The aria-labels carry the live task count, the month and the next deadline.
+  The aria-labels carry the live task count, the days with a workout, the month and the next deadline.
+- The fitness quilt (`src/world/quilt.js`, round 44): this month's patches under the calendar. It repaints whole, .9 s after
+  `workouts` changes and when the month rolls over, then calls `onPaint` for one frame, so it never keeps the room awake.
 - `room.setStill(k)`: 1 = idle motion (tulle breeze, charms, flame flicker, armchair swivel sway), 0 = rest pose.
   Reduced motion → always 0.
 - Outside (`src/world/outside.js`): the room is about 20 floors up. Exports `GROUND` (-62), `FACADE_Y0`, `GRID`,

@@ -1,4 +1,4 @@
-// Fitness (round 43): the month as a patchwork quilt, and a card that logs a workout in two taps (what, how hard).
+// Fitness (round 44): the month as a patchwork quilt, and a card that logs a workout in two taps (what, how hard).
 // The card's steps live in fitness-log.js, the rules in ../fitness.js and the cloth in ../cloth.js. This file only draws
 // them: the canvas is a picture, and every day over it is a real button. Patches are painted after the tap has been
 // answered, so a tap never waits for cloth.

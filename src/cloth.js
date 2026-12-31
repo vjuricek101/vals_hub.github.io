@@ -1,4 +1,4 @@
-// The fitness quilt as cloth (round 43): one painter for the page (src/pages/fitness.js) and the room (src/world/quilt.js).
+// The fitness quilt as cloth (round 44): one painter for the page (src/pages/fitness.js) and the room (src/world/quilt.js).
 // A patch is painted whole and alone: printed fabrics first (canvas 2D), then a height field from its seams and quilting
 // lines shades it, puffed between the lines and pulled in along them. Its edges are seams (height 0), so neighbours always
 // meet. Finished patches are kept, so logging a workout repaints one patch and changing month mostly copies.

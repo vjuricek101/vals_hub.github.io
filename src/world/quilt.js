@@ -1,4 +1,4 @@
-// The fitness quilt on the wall (round 43): this month's patches, hung from a walnut rod under the calendar. The same
+// The fitness quilt on the wall (round 44): this month's patches, hung from a walnut rod under the calendar. The same
 // cloth as the page (../cloth.js). It's painted off to the side and copied over once it's whole, so the wall never shows
 // a half-sewn sheet, and only a while after a workout is logged, so it never slows a tap on the page.
 import * as THREE from 'three';

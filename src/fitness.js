@@ -1,4 +1,4 @@
-// The rules about workouts (round 43): the six kinds, what a workout may hold, "last time", month totals, and what each
+// The rules about workouts (round 44): the six kinds, what a workout may hold, "last time", month totals, and what each
 // patch of the quilt shows. Pure: no page, no store, no clock. Months are 'YYYY-MM', days 'YYYY-MM-DD'.
 //   Workout = { id, day, kind, how: 'easy'|'medium'|'hard', lines: Line[], created: ms }
 //   Line    = lift { name, lb, sets, reps } | cardio { name, min } | skate { min }   (cardio and skate have at most one)

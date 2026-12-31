@@ -33,8 +33,8 @@ export const DOORS = [
   // round 7: nudged inside the rink boards
   { id: 'calendar', label: 'calendar', href: '#planner/calendar', kind: 'planet', inner: 'star', wide: [.18, .18], tall: [.22, .15] },
   { id: 'planner', label: 'planner', href: '#planner/today', kind: 'star', wide: [.6, .155], tall: [.66, .15] },   // round 22: up off the moon on phones
-  { id: 'notes', label: 'notes', href: '#notes/classes', kind: 'planet', inner: 'flower', wide: [.21, .8], tall: [.41, .81] },   // round 8: up a little so the hanging tag clears the boards; round 43: right on phones, room for fitness
-  { id: 'fitness', label: 'fitness', href: '#fitness', kind: 'planet', inner: 'dumbbell', wide: [.85, .395], tall: [.15, .66] },   // round 43: phones: the open water at lower left
+  { id: 'notes', label: 'notes', href: '#notes/classes', kind: 'planet', inner: 'flower', wide: [.21, .8], tall: [.41, .81] },   // round 8: up a little so the hanging tag clears the boards; round 44: right on phones, room for fitness
+  { id: 'fitness', label: 'fitness', href: '#fitness', kind: 'planet', inner: 'dumbbell', wide: [.85, .395], tall: [.15, .66] },   // round 44: phones: the open water at lower left
   { id: 'office', label: 'office', href: '#hub', kind: 'jar', v: 1, wide: [.84, .74], tall: [.7, .76] },   // the way inside (replaces the window's reflection)
 ];
 /** Same rule as R2-A's media query: (max-width: 700px), (max-aspect-ratio: 5/6). */

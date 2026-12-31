@@ -21,7 +21,7 @@ npm run dev            # http://localhost:5173/
 | `npm run preview` | Serve the build at http://localhost:4173/vals_hub.github.io/ |
 | `npm run sync` | Copy course pages from `../../classes/` into `content/` (local only, never published) |
 
-Routes: `#pond` (landing), `#hub`, `#planner/scratchpad|today|schedule|calendar`, `#notes/classes`.
+Routes: `#pond` (landing), `#hub`, `#planner/scratchpad|today|schedule|calendar`, `#notes/classes`, `#fitness`.
 
 ## Built with
 

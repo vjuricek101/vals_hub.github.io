@@ -51,7 +51,7 @@ export const STATIONS = {
   hub: { d: { p: [-.25, 1.66, 1.35], t: [-.25, 1.42, -3], fov: 46, fitW: 5.9, s: [0, .1] }, m: { p: [-.25, 1.62, 2.35], t: [-.25, 1.45, -3], fov: 64, fitW: 3.9, s: [0, .12] } },   // centred on the window + desk (x = -.25)
   planner: { d: { p: [-1.75, 1.78, -.55], t: [.25, .92, -2.75], fov: 46, s: [-.42, 0] }, m: { p: [-.3, 2.05, .3], t: [-.05, .95, -2.7], fov: 62, s: [0, .52] } },
   notes: { d: { p: [-1.75, 1.55, -.3], t: [-2.45, 1.3, -2.85], fov: 46, s: [.42, 0] }, m: { p: [-2.2, 1.6, .55], t: [-2.5, 1.3, -2.8], fov: 60, s: [0, .52] } },
-  fitness: { d: { p: [1.35, 1.3, .6], t: [2.03, .9, -3], fov: 46, s: [.47, -.66] }, m: { p: [1.4, 1.6, .3], t: [2.03, 1.1, -3], fov: 60, s: [0, .52] } },   // round 43: the quilt on the wall shows in the gap under the month's totals
+  fitness: { d: { p: [1.35, 1.3, .6], t: [2.03, .9, -3], fov: 46, s: [.47, -.66] }, m: { p: [1.4, 1.6, .3], t: [2.03, 1.1, -3], fov: 60, s: [0, .52] } },   // round 44: the quilt on the wall shows in the gap under the month's totals
   outside: { d: { p: [POND.x, POND.y + 25, POND.z + 10.5], t: [POND.x, POND.y, POND.z - .5], fov: 48, s: [.14, .02] }, m: { p: [POND.x, POND.y + 34, POND.z + 16], t: [POND.x, POND.y, POND.z - 1], fov: 62, s: [0, .42] } },
 };
 const WIN_IN = new THREE.Vector3(-1.0, 1.85, -2.2), WIN_OUT = new THREE.Vector3(-1.0, 1.6, -5.4);   // left pane: clear of the mullion + tulle
@@ -195,7 +195,7 @@ export function createWorld(host, { store, ice, pond: pond0 = null } = {}) {
   });
   // the easel, notepad and calendar have just been redrawn (room.js): show it even if the room is asleep
   const offPaper = store?.on?.('change', ({ evt } = {}) => { if (evt === 'tasks' || evt === 'deadlines') invalidate(); });
-  // round 43: the quilt repaints a moment after a workout changes (quilt.js); a longer month hangs lower
+  // round 44: the quilt repaints a moment after a workout changes (quilt.js); a longer month hangs lower
   function quiltPainted() {
     const box = pickBoxes.find((p) => p.id === 'quilt')?.box; room.quilt.cloth.updateWorldMatrix(true, false); box?.setFromObject(room.quilt.cloth); if (box) anchorBoxes.fitness.copy(box);
     renderer.shadowMap.needsUpdate = true; spotsDirty = true; labelSpots(); tracer?.texturesChanged(); invalidate();

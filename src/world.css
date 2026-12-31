@@ -115,14 +115,14 @@ a { color: inherit; }
 /* an open class (notes + formula sheet) needs the full width so the 4-column table reads across rows (study-guide rule) */
 [data-sub="notes"] .panel[data-station="notes"] { transition: width var(--dur-slow) var(--ease-camera), transform var(--dur-slow) var(--ease-camera), opacity var(--dur-base) var(--ease) var(--dur-beat); }
 [data-sub="notes"] .panel.is-out[data-station="notes"] { transition: transform var(--dur-base) var(--ease-camera), opacity var(--dur-fast) var(--ease); }   /* round 7: keep the fast morph (QA #8) */
-.panel[data-station="fitness"] { --fw: min(calc(100vw - 48px), 1080px); top: 76px; bottom: 16px; left: calc(50% - var(--fw) / 2); width: var(--fw); }   /* round 43 */
+.panel[data-station="fitness"] { --fw: min(calc(100vw - 48px), 1080px); top: 76px; bottom: 16px; left: calc(50% - var(--fw) / 2); width: var(--fw); }   /* round 44 */
 .panel[data-station="hub"] { inset: 0; pointer-events: none; }
 .panel[data-station="hub"] .panel-body { overflow: visible; }
 .panel[data-station="outside"] { left: 20px; bottom: 20px; width: min(400px, calc(100% - 40px)); }
 .panel[data-station="outside"] .panel-body { overflow: visible; }
 /* soft scrim on the panel side so page content stays readable over the lit room */
 .panels::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity var(--dur-scene) var(--ease); pointer-events: none; }
-[data-station="fitness"] .panels::before { opacity: 1; background: linear-gradient(150deg, color-mix(in srgb, var(--night-0) 58%, transparent) 62%, color-mix(in srgb, var(--night-0) 12%, transparent) 86%); }   /* round 43: dark enough, so the wall calendar's numbers don't run into the weekday letters, lighter where the wall quilt shows */
+[data-station="fitness"] .panels::before { opacity: 1; background: linear-gradient(150deg, color-mix(in srgb, var(--night-0) 58%, transparent) 62%, color-mix(in srgb, var(--night-0) 12%, transparent) 86%); }   /* round 44: dark enough, so the wall calendar's numbers don't run into the weekday letters, lighter where the wall quilt shows */
 [data-station="planner"] .panels::before { opacity: 1; background: linear-gradient(90deg, transparent 30%, color-mix(in srgb, var(--night-0) 50%, transparent) 62%, color-mix(in srgb, var(--night-0) 62%, transparent)); }
 [data-station="notes"] .panels::before { opacity: 1; background: linear-gradient(270deg, transparent 30%, color-mix(in srgb, var(--night-0) 50%, transparent) 62%, color-mix(in srgb, var(--night-0) 62%, transparent)); }
 
