@@ -839,3 +839,17 @@ seven days above it running Sunday to Saturday; "today" shows once you leave thi
 Val: "make the logos at the bottom colored like in onenote". Each mark at the foot of a note has its own colour (`--mark-*`), and keeps it in
 the note. The note still saves plain characters: the colour is painted over them, so older notes get it too. A "!" or "?" typed in a
 sentence stays ink; only the ones from the bar are coloured.
+
+## Round 47: "to-dos", with today and all to-dos (2026-12-30)
+
+Val: "change the "today" tab to "to-dos" and have a "today" and "all to-dos" subtabs like we have for the others switching between
+subtabs of it". The switch is the calendar's week/month pill. The address stays `#planner/today`, so old links work.
+
+- **today** is the desk as it was.
+- **all to-dos** is the same desk with the notes put away: a school sheet and a life sheet, each with a line to add one, then "done" and
+  "archived", folded. Order is the one "plan all" uses: late or due within a day, then priority, then soonest due.
+- It's the same to-dos, so ticking, editing, deleting, priority and archiving show on the desk and in the pad too. One checked off here
+  stays in place, crossed out, until the list is opened again.
+- Deadlines stay in the calendar; they aren't in this list.
+
+Also fixed: leaving the planner and coming back marked open note folders as closed while still showing what was in them.

@@ -33,7 +33,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 const NAV = {
   pond: { label: 'Pond', subs: [] },
   hub: { label: 'Hub', subs: [] },
-  planner: { label: 'Planner', subs: ['scratchpad', 'today', 'schedule', 'calendar'], home: 'today', main: 'scratchpad', navSubs: ['today', 'schedule', 'calendar'], arrows: true, subLabels: { today: 'Today', calendar: 'Calendar', schedule: 'Schedule', scratchpad: 'Scratchpad' } },
+  planner: { label: 'Planner', subs: ['scratchpad', 'today', 'schedule', 'calendar'], home: 'today', main: 'scratchpad', navSubs: ['today', 'schedule', 'calendar'], arrows: true, subLabels: { today: 'To-dos', calendar: 'Calendar', schedule: 'Schedule', scratchpad: 'Scratchpad' } },
   notes: { label: 'Notes', subs: ['classes', 'notes'], main: 'classes', navSubs: [], subLabels: { classes: 'Classes', notes: 'Notes' } },
   fitness: { label: 'Fitness', subs: [] },   // round 44
 };
@@ -324,9 +324,9 @@ function focusHeading(el, retry = true) {
   if (retry && document.activeElement !== target) requestAnimationFrame(() => { if (el.isConnected) focusHeading(el, false); });
 }
 
-function closeMenus(el) {
+function closeMenus(el) {   // data-stays: a folder or section that is meant to be as it was left
   el.querySelectorAll('details[open]').forEach((d) => { d.open = false; });
-  el.querySelectorAll('[aria-expanded="true"]').forEach((b) => { b.setAttribute('aria-expanded', 'false'); });
+  el.querySelectorAll('[aria-expanded="true"]:not([data-stays])').forEach((b) => { b.setAttribute('aria-expanded', 'false'); });
   el.querySelectorAll('dialog[open]').forEach((d) => { try { d.close(); } catch { /* ignore */ } });
   if (el.contains(document.activeElement)) document.activeElement.blur();
 }

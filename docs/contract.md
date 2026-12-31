@@ -113,7 +113,7 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
 export default {
   id: 'planner',                       // 'hub' | 'planner' | 'notes'
   subs: ['today', 'calendar', 'schedule'],
-  label: 'Planner', subLabels: { today: 'Today', ... },
+  label: 'Planner', subLabels: { today: 'To-dos', ... },
   mount(el, ctx) {                     // ctx = { store, sub, go(station, sub), reducedMotion, light }
     // render into el (a full-size, position:relative container the world places over the 3D view)
     return { update(sub) {}, unmount() {} };   // update = switch sub-page without remount
