@@ -35,8 +35,8 @@ links stay on the device you added them on.
 The calendar sync adds another one (what Val deleted from an imported calendar): same step, and the rest of its setup is in
 `docs/calendar-setup.md`.
 
-The fitness page adds another (your workouts): the same step again. Until then workouts stay on the device you logged them on
-and everything else keeps syncing. You can run it before or after the site is updated.
+The fitness page adds another (your workouts): the same step again, best done before the new site goes live. Until then workouts stay
+only on the device you logged them on (with no copy in your account), and everything else keeps syncing.
 
 ## Course pages (private, for Val only)
 

@@ -325,6 +325,15 @@ let seenRaw = null, cleared = 0;
 /** Whose planner is saved here (src/sync/sync.js notes it down), and whose this tab holds in memory. */
 const ownerNow = () => { try { return JSON.parse(localStorage.getItem('hub.v1.sync') || 'null')?.owner || null; } catch { return null; } };
 let holder = ownerNow();
+/** These lists aren't here any more, so nothing is agreed with the server about them: sync fetches its copy and adds to it, even if
+ *  something is logged first (an edit on top of the agreed version would replace the whole list there). */
+function forget(ks) {
+  try {
+    const m = JSON.parse(localStorage.getItem('hub.v1.sync') || 'null'); if (m?.v !== 1 || !ks.some((k) => m.base?.[k] || m.synced?.[k])) return;
+    for (const k of ks) { delete m.base?.[k]; delete m.synced?.[k]; }
+    localStorage.setItem('hub.v1.sync', JSON.stringify(m));
+  } catch { /* private mode */ }
+}
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const str = (v, max = 2000) => cut(typeof v === 'string' ? v : v == null ? '' : String(v), max);
 const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -386,7 +395,8 @@ function load() {
   if (saved?.v === 1) {
     for (const k of SLICES) if (k in saved) { const c = cleanSlice(k, saved[k]); if (c) { if (k === 'tasks') setTasks(c); else state[k] = c; } }
     Object.assign(updated, saved.updated || {});
-    for (const k of SLICES) if (!(k in saved)) updated[k] = 0;   // an older copy of the site saved over this without the list: 0 makes sync fetch it again
+    const lost = SLICES.filter((k) => !(k in saved)); for (const k of lost) updated[k] = 0;   // an older copy of the site saved over this without the list
+    if (lost.length) forget(lost);
     Object.assign(seen, updated); cleared = num(saved.cleared);
     if (saved.seq > seq) seq = saved.seq;
     return;
@@ -420,6 +430,7 @@ function refresh() {
   if (emptied) { cleared = oldClear ? Math.max(Date.now(), cleared + 1) : Math.max(cleared, num(disk.cleared)); holder = owner; clearTimeout(saveTimer); saveTimer = 0; if (oldTab) save(); }
   let last; const lastSaved = (k) => { try { last ??= JSON.parse(lastRaw); return last ? cleanSlice(k, last[k]) : null; } catch { return null; } };   // what both tabs had
   for (const k of PAD_FIRST) {
+    if (!(k in disk) && !emptied && !isEmptySlice(k)) { save(); continue; }   // an older copy of the site saved without this list: put it back
     const at = num(disk.updated?.[k]), unsaved = updated[k] !== seen[k];
     if (at === seen[k] && !emptied) continue;
     const older = at < seen[k]; seen[k] = at;

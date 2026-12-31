@@ -4,7 +4,7 @@
 import { KIND, HOWS, cleanLines, cardioKinds, lastLift, lastTime, onDay, readNum, sayDay, shiftMonth } from '../fitness.js';
 
 const UNDO_MS = 8000;   // how long a removed workout can be brought back (as deadlines)
-const SETTLE_MS = 350;  // right after a save, the second tap of a double tap lands on whatever has just appeared there
+const SETTLE_MS = 350;  // the second tap of a double tap lands on whatever the first one has just made appear there
 const STILL_AT_IT = 30 * 60000;   // a workout logged just before midnight keeps its day this long, so its details can go in
 const STEP = 5;         // lb and minutes per tap
 const blank = (kind) => (kind === 'skate' ? { min: '' } : kind === 'cardio' ? { name: '', min: '' } : { name: '', lb: '', sets: '3', reps: '10' });
@@ -19,6 +19,7 @@ export function createFitnessLog({ store, later = setTimeout }) {
   const settling = () => now() < busyUntil;
 
   function show() {
+    if (undo?.logged && all().find((w) => w.id === undo.logged)?.lines.length) undo = null;   // it has details now: only “remove” takes it off, and that can be undone
     const workouts = onDay(all(), day), other = day !== today, w = fresh && workouts.find((x) => x.id === fresh);
     view = {
       month, today, day, step, kind, workouts, fresh, draft, last: w ? lastTime(all(), w) : null, undo: undo && { say: undo.say },
@@ -44,9 +45,9 @@ export function createFitnessLog({ store, later = setTimeout }) {
     on(fn) { subs.add(fn); return () => subs.delete(fn); },
     openDay(d) { if (d > today) return false; day = d; following = d === today; fresh = null; if (undo?.logged) undo = null; rest(); show(); return true; },
     shiftMonth(n) { const to = shiftMonth(month, n); if (to > today.slice(0, 7)) return false; month = to; show(); return true; },
-    pickKind(k) { if (step !== 'kind' || !KIND[k]) return; kind = k; step = 'how'; show(); },
+    pickKind(k) { if (step !== 'kind' || !KIND[k]) return; kind = k; step = 'how'; busyUntil = now() + SETTLE_MS; show(); },
     pickHow(how) {
-      if (step !== 'how' || !HOWS.includes(how)) return;
+      if (step !== 'how' || !HOWS.includes(how) || settling()) return;
       const w = A.logWorkout({ day, kind, how }); if (!w) return;
       fresh = w.id; loggedAt = now(); busyUntil = loggedAt + SETTLE_MS; offer({ say: `added ${KIND[w.kind].label}`, logged: w.id }); rest(); show();
     },
@@ -63,7 +64,8 @@ export function createFitnessLog({ store, later = setTimeout }) {
     edit(id) {
       const w = step === 'day' && !settling() && all().find((x) => x.id === id); if (!w) return;
       const from = w.lines.length ? w.lines : lastTime(all(), w)?.lines || [];
-      draft = { id, kind: w.kind, how: w.how, lines: from.length ? from.map(typed) : [blank(w.kind)], workout: w }; step = 'edit'; show();
+      const lines = from.length ? from.map(typed) : [blank(w.kind)];
+      draft = { id, kind: w.kind, how: w.how, lines, workout: w, opened: JSON.stringify(lines), offered: from !== w.lines && from.length > 0 }; step = 'edit'; show();
     },
     remove(id) {
       if (settling()) return;
@@ -79,9 +81,13 @@ export function createFitnessLog({ store, later = setTimeout }) {
     pickCardio(name) { const min = cardioKinds(all()).find((c) => c.name === name)?.min; patch(0, { name, ...(min ? { min: String(min) } : {}) }); },
     save() {
       if (!draft) return;
-      const { id, how, lines, workout } = draft; draft = null; step = 'day';
+      const { id, how, lines, workout, opened, offered } = draft; draft = null; step = 'day';
+      // only what was changed here goes in: the phone may have changed the rest meanwhile. Last time's numbers, saved as they
+      // were offered, count too, unless the phone has put some in
+      const change = {}; if (how !== workout.how) change.how = how;
+      if (JSON.stringify(lines) !== opened || (offered && !all().find((w) => w.id === id)?.lines.length)) change.lines = lines;
       // removed on the other device meanwhile? What Val just typed wins, as in every planner list
-      if (!A.changeWorkout(id, { how, lines })) A.restoreWorkout({ ...workout, how, lines: cleanLines(workout.kind, lines) });
+      if (!A.changeWorkout(id, change)) A.restoreWorkout({ ...workout, how, lines: cleanLines(workout.kind, lines) });
       rest(); show();
     },
     cancel() { if (draft) { rest(); show(); } },

@@ -24,9 +24,9 @@ const has = (map, k) => typeof k === 'string' && Object.hasOwn(map, k);
 const isLift = (kind) => kind !== 'cardio' && kind !== 'skate';
 const byWhen = (a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.created - b.created);
 
-/** What a number box holds: '12,5' counts as 12.5, and anything that isn't a number (or is below 0) as 0. */
+/** What a number box holds: '12,5' counts as 12.5, '135 lb' as 135, and anything that doesn't start with a number (or is below 0) as 0. */
 export function readNum(text) {
-  const n = Number(String(text ?? '').trim().replace(',', '.'));
+  const n = parseFloat(String(text ?? '').trim().replace(',', '.'));
   return Number.isFinite(n) && n > 0 ? n : 0;
 }
 const whole = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(readNum(v))));
@@ -49,7 +49,7 @@ const realDay = (day) => {
 };
 /** One workout from outside (a file, the server, the page), type-checked. null when it isn't usable. */
 export function cleanWorkout(x) {
-  if (!x || typeof x.id !== 'string' || !x.id || !has(KIND, x.kind) || !HOWS.includes(x.how) || !realDay(x.day)) return null;
+  if (!x || typeof x.id !== 'string' || !/^[\w-]{1,80}$/.test(x.id) || !has(KIND, x.kind) || !HOWS.includes(x.how) || !realDay(x.day)) return null;
   return { id: x.id, day: x.day, kind: x.kind, how: x.how, lines: cleanLines(x.kind, x.lines), created: Number.isFinite(+x.created) ? +x.created : 0 };
 }
 

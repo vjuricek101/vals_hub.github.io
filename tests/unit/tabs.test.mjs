@@ -104,9 +104,10 @@ globalThis.fakeClient = () => ({
     } }),
   }),
 });
-const signedTab = async (name) => {
+const signedTab = async (name, before = null) => {   // before: what happens while signed out, or before the sync code has loaded
   const d = join(dir, `${name}${++n}`); cpSync(join(root, 'src'), d, { recursive: true, filter: (f) => !/\.(css|glsl|png|jpg)$/.test(f) });
   tabNow = name; const m = await import(pathToFileURL(join(d, 'store.js'))), { createSync } = await import(pathToFileURL(join(d, 'sync/sync.js')));
+  if (before) { before(m.store.actions); await wait(SAVED); }
   const sync = createSync(); await wait(120); return { ...m, sync, S: m.store.state, A: m.store.actions };
 };
 const server = () => (rows.get('scratch')?.data.notes || []).map((x) => x.html).sort(), SENT = 1700;
@@ -192,6 +193,13 @@ try {
     const old = disk(); delete old.workouts; handlers = []; live = []; mem.set(KEY, JSON.stringify(old));
     const c = await signedTab('c'); await wait(SENT); c.A.logWorkout({ day: '2027-01-05', kind: 'quads', how: 'easy' }); await wait(SENT);
     is([c.S.workouts.length, rows.get('workouts').data.length], [2, 2], 'workouts an old copy of the site dropped come back, and aren’t wiped by the next one'); }
+  { newBrowser(); newServer(); const a = await signedTab('a'); for (const day of ['2027-01-04', '2027-01-05']) a.A.logWorkout({ day, kind: 'back', how: 'hard' }); await wait(SENT);
+    const old = disk(); delete old.workouts; handlers = []; live = []; mem.set(KEY, JSON.stringify(old));
+    const c = await signedTab('c', (A) => A.logWorkout({ day: '2027-01-06', kind: 'quads', how: 'easy' })); await wait(SENT);
+    is([c.S.workouts.length, rows.get('workouts').data.length], [3, 3], 'nor by one logged before sync has started'); }
+  { newBrowser(); newServer(); const a = await openTab('a'); a.A.logWorkout({ day: '2027-01-04', kind: 'back', how: 'hard' }); await wait(SAVED);
+    const old = disk(); delete old.workouts; old.tasks = [{ id: 'x', text: 'from the old copy' }]; old.updated.tasks = Date.now(); localStorage.setItem(KEY, JSON.stringify(old)); await wait(SAVED * 2);
+    is([disk().workouts?.length, disk().tasks.length, (await openTab('c')).S.workouts.length], [1, 1, 1], 'an open tab puts back the workouts an old copy of the site dropped'); }
   { newBrowser(); newServer(); refuses.add('workouts'); const a = await signedTab('a');
     a.A.logWorkout({ day: '2027-01-04', kind: 'back', how: 'hard' }); a.A.addTask('t'); await wait(SENT);
     is([rows.has('workouts'), rows.get('tasks')?.data.length, a.S.workouts.length, a.sync.state().status], [false, 1, 1, 'synced'], 'a server without the new list: workouts wait here, the rest still syncs');

@@ -12,11 +12,12 @@ const { is, done } = checker();
 const W = (id, day, kind, how = 'medium', lines = [], created = 1) => ({ id, day, kind, how, lines, created });
 is(KINDS.map((k) => k.id), ['skate', 'cardio', 'back', 'chest', 'glutes', 'quads'], 'six kinds, in order');
 is(['12.5', '12,5', '', 'abc', '-5', ' 70 '].map(readNum), [12.5, 12.5, 0, 0, 0, 70], 'odd numbers in the weight box');
+is(['135lb', '135 lb', '8-10', '12,5kg', '.5', '- 5', 'x5'].map(readNum), [135, 135, 8, 12.5, .5, 0, 0], 'a number with something after it still counts');
 is(cleanLines('back', [{ name: ' lat pulldown ', lb: '70', sets: 3, reps: 10, junk: 1 }, { name: '', lb: 5 }, { name: 'row', lb: 99999, sets: 0, reps: 'x' }]),
   [{ name: 'lat pulldown', lb: 70, sets: 3, reps: 10 }, { name: 'row', lb: 2000, sets: 1, reps: 1 }], 'lift lines are cleaned');
 is([cleanLines('cardio', [{ name: 'run', min: 20 }, { name: 'row', min: 5 }]), cleanLines('cardio', [{ name: ' ', min: 20 }]), cleanLines('skate', [{ min: 60, name: 'x' }]), cleanLines('skate', [{ min: 0 }])],
   [[{ name: 'run', min: 20 }], [{ name: 'cardio', min: 20 }], [{ min: 60 }], []], 'cardio and skate keep one line');
-is([cleanWorkout(W('a', '2027-02-30', 'back')), cleanWorkout(W('a', '2027-01-04', 'yoga')), cleanWorkout(W('a', '2027-01-04', 'back', 'brutal')), cleanWorkout(W('', '2027-01-04', 'back'))], [null, null, null, null], 'bad workouts are dropped');
+is([cleanWorkout(W('a', '2027-02-30', 'back')), cleanWorkout(W('a', '2027-01-04', 'yoga')), cleanWorkout(W('a', '2027-01-04', 'back', 'brutal')), cleanWorkout(W('', '2027-01-04', 'back')), cleanWorkout(W('"><img src=x onerror=alert(1)>', '2027-01-04', 'back'))], [null, null, null, null, null], 'bad workouts are dropped');
 const ws = [W('1', '2027-01-04', 'back', 'hard', [{ name: 'lat pulldown', lb: 70, sets: 3, reps: 10 }]), W('2', '2027-01-06', 'back', 'easy'), W('3', '2027-01-08', 'cardio', 'easy', [{ name: 'Run', min: 25 }]),
   W('4', '2027-01-09', 'cardio', 'easy', [{ name: 'swim', min: 30 }]), W('5', '2027-01-09', 'quads', 'hard', [], 2), W('6', '2026-12-30', 'skate')];
 is([lastTime(ws, { day: '2027-01-10', kind: 'back' })?.id, lastTime(ws, { day: '2027-01-03', kind: 'back' }), lastTime(ws, { id: '1', day: '2027-01-04', kind: 'back', created: 1 })], ['1', null, null], 'last time: the newest earlier one with details, never itself or a later one');

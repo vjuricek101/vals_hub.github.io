@@ -34,8 +34,8 @@ const STEPS = {
     return `<section class="ft-one">
       <h4>${swatch(w.kind, 'easy', FABRIC, 'ft-dot')}${esc(name)}</h4>
       ${last ? `<p class="ft-last">last time</p>${lineList(last)}` : w.lines.length ? lineList(w) : ''}
-      <div class="ft-acts">${last ? btn('same', 'ft-gold', 'same again') : ''}${btn(`edit:${w.id}`, 'ft-soft', w.lines.length || last ? 'change' : 'add details', `${about}${w.lines.length || last ? 'change' : 'add details'}: ${name}"`)}${
-        isNew && v.undo ? '' : btn(`remove:${w.id}`, 'ft-link', 'remove', `${about}remove: ${name}"`)}</div>
+      <div class="ft-acts">${last ? btn('same', 'ft-gold', 'same again') : ''}${btn(`edit:${esc(w.id)}`, 'ft-soft', w.lines.length || last ? 'change' : 'add details', `${about}${w.lines.length || last ? 'change' : 'add details'}: ${name}"`)}${
+        isNew && v.undo ? '' : btn(`remove:${esc(w.id)}`, 'ft-link', 'remove', `${about}remove: ${name}"`)}</div>
     </section>`;
   }).join('')}<div class="ft-acts ft-more">${btn('another', 'ft-soft', '+ another')}</div>`,
 
