@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # sync-courses.sh — copy Val's course pages into content/<course>/ for the notes desk.
 #
-#   tools/sync-courses.sh   # or: npm run sync              # every class (cs217 ee180 ee292a ee272 physics41 ee102a)
+#   tools/sync-courses.sh   # or: npm run sync              # every class (cs217 ee180 ee292a ee272 physics41 ee102a chinese)
 #   tools/sync-courses.sh   # or: npm run sync ee180        # just one
 #   CLASSES_DIR=/path/to/classes tools/sync-courses.sh   # or: npm run sync
 #
@@ -25,7 +25,7 @@ MEDIA_RE='\.(mp4|webm|m4v|jpg|jpeg|png|gif|svg|webp|vtt)$'
   || { echo "sync-courses: refusing to write to unexpected path: $DEST_ROOT" >&2; exit 1; }
 [ -d "$SRC_ROOT" ] || { echo "sync-courses: no classes folder at $SRC_ROOT (set CLASSES_DIR)" >&2; exit 1; }
 
-if [ "$#" -gt 0 ]; then COURSES=("$@"); else COURSES=(cs217 ee180 ee292a ee272 physics41 ee102a); fi
+if [ "$#" -gt 0 ]; then COURSES=("$@"); else COURSES=(cs217 ee180 ee292a ee272 physics41 ee102a chinese); fi
 
 # a course whose page file isn't named after its folder
 page_name() { case "$1" in physics41) echo ph41 ;; *) echo "$1" ;; esac; }
@@ -42,7 +42,7 @@ for c in "${COURSES[@]}"; do
   if ! [[ "$c" =~ ^[a-z0-9]+$ ]]; then echo "sync-courses: skipping odd course id '$c'" >&2; status=1; continue; fi
   src="$SRC_ROOT/$c/html"
   page="$src/$(page_name "$c")_coursepage.html"
-  if [ ! -f "$page" ]; then echo "sync-courses: $c — no course page at $page, skipped" >&2; status=1; continue; fi
+  if [ ! -f "$page" ]; then echo "sync-courses: $c — no course page at $page, skipped" >&2; [ "$#" -eq 0 ] || status=1; continue; fi   # a class may not have its page yet
 
   dest="$DEST_ROOT/$c"
   mkdir -p "$dest/clips"

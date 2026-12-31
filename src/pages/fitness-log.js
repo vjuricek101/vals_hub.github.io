@@ -10,16 +10,17 @@ const STEP = 5;         // lb and minutes per tap
 const blank = (kind) => (kind === 'skate' ? { min: '' } : kind === 'cardio' ? { name: '', min: '' } : { name: '', lb: '', sets: '3', reps: '10' });
 const typed = (line) => Object.fromEntries(Object.entries(line).map(([k, v]) => [k, String(v)]));   // number boxes hold text while Val types
 
-export function createFitnessLog({ store, later = setTimeout }) {
+export function createFitnessLog({ store, later = setTimeout, onGone = () => {} }) {   // onGone(ids): screenshots just taken off
   const A = store.actions, all = () => store.state.workouts, now = () => store.now().getTime(), clockDay = () => store.dayKey(store.now());
   let today = clockDay(), month = today.slice(0, 7), day = today, step = 'kind', kind = null, fresh = null, draft = null, undo = null, busyUntil = 0, view;
   let following = true, loggedAt = 0;   // following: the card is on "today", not on a day Val picked
   const subs = new Set();
   const rest = () => { step = onDay(all(), day).length ? 'day' : 'kind'; kind = null; draft = null; };
+  const shotsOf = (id) => all().find((w) => w.id === id)?.shots || [];
   const settling = () => now() < busyUntil;
 
   function show() {
-    if (undo?.logged && all().find((w) => w.id === undo.logged)?.lines.length) undo = null;   // it has details now: only “remove” takes it off, and that can be undone
+    if (undo?.logged && all().find((w) => w.id === undo.logged && (w.lines.length || w.shots))) undo = null;   // it has details now: only “remove” takes it off, and that can be undone
     const workouts = onDay(all(), day), other = day !== today, w = fresh && workouts.find((x) => x.id === fresh);
     view = {
       month, today, day, step, kind, workouts, fresh, draft, last: w ? lastTime(all(), w) : null, undo: undo && { say: undo.say },
@@ -56,7 +57,7 @@ export function createFitnessLog({ store, later = setTimeout }) {
     undo() {
       if (!undo || settling()) return;
       const u = undo; undo = null; fresh = null;
-      if (u.logged) A.removeWorkout(u.logged); else A.restoreWorkout(u.workout);
+      if (u.logged) A.removeWorkout(u.logged); else if (u.shot) { const had = shotsOf(u.shot.id); A.changeWorkout(u.shot.id, { shots: [...had.slice(0, u.shot.at), u.shot.shot, ...had.slice(u.shot.at)] }); } else A.restoreWorkout(u.workout);
       if (step === 'kind') rest();
       show();
     },
@@ -71,7 +72,14 @@ export function createFitnessLog({ store, later = setTimeout }) {
       if (settling()) return;
       const w = A.removeWorkout(id); if (!w) return;
       if (draft?.id === id) draft = null;
+      onGone(w.shots || []);
       rest(); offer({ say: `removed ${KIND[w.kind].label}`, workout: w }, UNDO_MS); show();
+    },
+    addShot(id, shot) { return !!A.changeWorkout(id, { shots: [...shotsOf(id), shot] }); },
+    dropShot(id, shot) {
+      const had = shotsOf(id), at = had.indexOf(shot); if (at < 0) return;
+      A.changeWorkout(id, { shots: had.filter((s) => s !== shot) }); onGone([shot]);
+      offer({ say: 'removed screenshot', shot: { id, shot, at } }, UNDO_MS); show();
     },
     setHow(how) { if (draft && HOWS.includes(how)) { draft = { ...draft, how }; show(); } },
     setLine: patch,

@@ -38,6 +38,10 @@ function mergeItem(k, b, m, t) {
   }
   const out = {};
   for (const f of new Set([...Object.keys(t), ...Object.keys(m)])) out[f] = same(m[f], b[f]) ? t[f] : m[f];
+  if (k === 'workouts' && (m.shots || t.shots)) {   // round 48: screenshots added on both sides stay; one either side removed goes
+    const had = b.shots || [], mine = m.shots || [], theirs = t.shots || [];
+    out.shots = [...new Set([...mine, ...theirs])].filter((s) => !had.includes(s) || (mine.includes(s) && theirs.includes(s)));
+  }
   if (k !== 'pad') return [out];
   const [mt, tt, bt] = [m.text || '', t.text || '', b.text || ''], from = mt === bt ? (tt === bt ? null : t) : tt === bt || mt.includes(tt) ? m : tt.includes(mt) ? t : m;
   if (from) for (const f of ['text', 'kind', ...LINK]) out[f] = from[f];

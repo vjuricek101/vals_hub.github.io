@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "sync": "tools/sync-courses.sh",
-    "test:unit": "node tests/unit/store.test.mjs && node tests/unit/tabs.test.mjs && node tests/unit/fitness.test.mjs && node tests/unit/fitness-log.test.mjs && node tests/unit/find.test.mjs && node tests/unit/pace.test.mjs && node tests/unit/plan.test.mjs && node tests/unit/todos.test.mjs && node tests/unit/folders.test.mjs && node tests/unit/calendars-read.test.mjs && node tests/unit/calendars-reconcile.test.mjs && node tests/unit/calendars-function.test.mjs && node tests/unit/calendars-run.test.mjs && node tests/unit/calendars-panel.test.mjs",
+    "test:unit": "node tests/unit/store.test.mjs && node tests/unit/tabs.test.mjs && node tests/unit/fitness.test.mjs && node tests/unit/fitness-log.test.mjs && node tests/unit/shots.test.mjs && node tests/unit/find.test.mjs && node tests/unit/pace.test.mjs && node tests/unit/plan.test.mjs && node tests/unit/todos.test.mjs && node tests/unit/folders.test.mjs && node tests/unit/calendars-read.test.mjs && node tests/unit/calendars-reconcile.test.mjs && node tests/unit/calendars-function.test.mjs && node tests/unit/calendars-run.test.mjs && node tests/unit/calendars-panel.test.mjs",
     "lint:colours": "node tools/check-colours.mjs",
     "lint:tokens": "node tools/check-tokens.mjs",
     "lint": "node tools/check-colours.mjs && node tools/check-tokens.mjs"

@@ -1,6 +1,6 @@
 // The rules about workouts (round 44): the six kinds, what a workout may hold, "last time", month totals, and what each
 // patch of the quilt shows. Pure: no page, no store, no clock. Months are 'YYYY-MM', days 'YYYY-MM-DD'.
-//   Workout = { id, day, kind, how: 'easy'|'medium'|'hard', lines: Line[], created: ms }
+//   Workout = { id, day, kind, how: 'easy'|'medium'|'hard', lines: Line[], created: ms, shots?: id[] }   (shots = its screenshots, src/shots.js)
 //   Line    = lift { name, lb, sets, reps } | cardio { name, min } | skate { min }   (cardio and skate have at most one)
 import { cut } from './text.js';
 
@@ -17,6 +17,7 @@ export const KIND = Object.fromEntries(KINDS.map((k) => [k.id, k]));
 export const HOWS = ['easy', 'medium', 'hard'];
 export const CARDIO = ['run', '12-3-30', 'stairmaster', 'HIIT bike', 'row'];
 
+export const MAX_SHOTS = 12;
 const MAX_LINES = 40, SEWN = 4;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -47,10 +48,13 @@ const realDay = (day) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof day === 'string' ? day : ''); if (!m) return false;
   const d = new Date(+m[1], m[2] - 1, +m[3]); return d.getMonth() === m[2] - 1 && d.getDate() === +m[3];
 };
+/** The ids of a workout's screenshots. */
+export const cleanShots = (list) => [...new Set((Array.isArray(list) ? list : []).filter((s) => typeof s === 'string' && /^[\w-]{1,40}$/.test(s)))].slice(0, MAX_SHOTS);
 /** One workout from outside (a file, the server, the page), type-checked. null when it isn't usable. */
 export function cleanWorkout(x) {
   if (!x || typeof x.id !== 'string' || !/^[\w-]{1,80}$/.test(x.id) || !has(KIND, x.kind) || !HOWS.includes(x.how) || !realDay(x.day)) return null;
-  return { id: x.id, day: x.day, kind: x.kind, how: x.how, lines: cleanLines(x.kind, x.lines), created: Number.isFinite(+x.created) ? +x.created : 0 };
+  const shots = cleanShots(x.shots);
+  return { id: x.id, day: x.day, kind: x.kind, how: x.how, lines: cleanLines(x.kind, x.lines), created: Number.isFinite(+x.created) ? +x.created : 0, ...(shots.length ? { shots } : {}) };
 }
 
 export const onDay = (workouts, day) => workouts.filter((w) => w.day === day).sort(byWhen);

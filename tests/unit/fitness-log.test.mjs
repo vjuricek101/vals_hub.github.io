@@ -82,4 +82,10 @@ const PULL = { name: 'lat pulldown', lb: 70, sets: 3, reps: 10 }, last = () => S
 { begin(); log.pickKind('back'); pass(400); log.pickHow('hard'); pass(400); const id = log.view.fresh; log.edit(id); log.setLine(0, { name: 'row', lb: '50' }); log.save();
   is(log.view.undo, null, 'once it has details, “added” stops offering to undo it'); log.undo(); is(S.workouts.length, 1, 'so one tap can’t lose them');
   log.remove(id); log.undo(); is(last().lines.length, 1, 'removing it can be undone, details and all'); }
+{ begin(W('a', '2027-01-09', 'back')); log.dispose(); const gone = []; log = createFitnessLog({ store, later, onGone: (ids) => gone.push(...ids) });
+  log.addShot('a', 's1'); log.addShot('a', 's2'); is(last().shots, ['s1', 's2'], 'screenshots go on a workout');
+  log.edit('a'); log.setHow('easy'); log.save(); is(last().shots, ['s1', 's2'], 'and stay when it’s changed');
+  log.dropShot('a', 's1'); is([last().shots, log.view.undo.say, gone], [['s2'], 'removed screenshot', ['s1']], 'one can be removed'); log.undo(); is(last().shots, ['s1', 's2'], 'and brought back in its place');
+  gone.length = 0; log.remove('a'); is(gone, ['s1', 's2'], 'removing a workout lets its screenshots go'); pass(400); log.undo(); is(last().shots, ['s1', 's2'], 'and undo brings them back too');
+  begin(); log.pickKind('back'); pass(400); log.pickHow('easy'); pass(400); log.addShot(last().id, 's9'); is(log.view.undo, null, 'once it has a screenshot, only “remove” takes a new workout off'); }
 done();

@@ -52,7 +52,8 @@ is not public, so nobody else can list or fetch them.
 3. **View:** on the live site, sign in from the planner, then open a class folder. The page loads with your session;
    its video clips play through links that expire after 6 hours.
 
-The free tier holds 1 GB of storage, and the six classes take about 50 MB. One file can be at most 50 MB.
+The free tier holds 1 GB of storage, and the six classes with pages take about 50 MB. Workout screenshots (about 0.2–0.5 MB each) live in the same
+bucket, under `workouts/`; they need no extra setup. One file can be at most 50 MB.
 
 ## Afterwards
 

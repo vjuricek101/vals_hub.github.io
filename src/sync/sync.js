@@ -14,6 +14,7 @@
 //   base copy (hub.v1.base): each slice as it was in version base[k], so a merge can tell who changed what.
 //   several tabs: they share one saved planner and one set of these maps, so both are read again before each use (catchUp).
 // Sign-in: an emailed 6-digit code (typed here), or the email's link (PKCE: ?code=… on return, no hash involved).
+import { shots, flushShots } from '../shots-live.js';
 import { createClient } from '@supabase/supabase-js';
 import { store, persistence, SLICES, PAD_FIRST } from '../store.js';
 import { mergeSlice, newestUnsupported, same } from './merge.js';
@@ -95,7 +96,7 @@ export function createSync() {
   /** This device's planner now belongs to `uid`. If it belonged to someone else, clear it before syncing. */
   function claim(uid) {
     catchUp();
-    if (meta.owner && meta.owner !== uid) { forgetCalendars(); persistence.reset(uid); meta = { v: 1, owner: uid, base: {}, synced: {} }; }
+    if (meta.owner && meta.owner !== uid) { forgetCalendars(); shots.clear(); persistence.reset(uid); meta = { v: 1, owner: uid, base: {}, synced: {} }; }
     else meta.owner = uid;
     saveMeta();
   }
@@ -122,9 +123,9 @@ export function createSync() {
     if (error) throw new Error(friendly(error));
   }
   async function signOut({ clear = false } = {}) {
-    if (user) await run();   // send anything still waiting first
+    if (user) { await run(); await flushShots(); }   // send anything still waiting first
     await client.auth.signOut({ scope: 'local' });
-    if (clear) { persistence.reset(); meta = { v: 1, owner: null, base: {}, synced: {} }; saveMeta(); }
+    if (clear) { await shots.clear(); persistence.reset(); meta = { v: 1, owner: null, base: {}, synced: {} }; saveMeta(); }
   }
 
   // ---------- data ----------

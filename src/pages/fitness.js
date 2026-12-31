@@ -3,9 +3,10 @@
 // them: the canvas is a picture, and every day over it is a real button. Patches are painted after the tap has been
 // answered, so a tap never waits for cloth.
 import './fitness.css';
-import { KINDS, KIND, HOWS, cardioKinds, daysWith, lastLift, liftNames, quiltModel, readNum, sayDay, sayLine, totals } from '../fitness.js';
+import { KINDS, KIND, HOWS, MAX_SHOTS, cardioKinds, daysWith, lastLift, liftNames, quiltModel, readNum, sayDay, sayLine, totals } from '../fitness.js';
 import { createQuilt, paintPatch } from '../cloth.js';
 import { createFitnessLog } from './fitness-log.js';
+import { shots, flushShots, readPicture } from '../shots-live.js';
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const FABRIC = 80, BLOCK = 120;   // canvas px of a fabric swatch and of a "how hard" block
@@ -24,6 +25,8 @@ const lineList = (w) => `<ul class="ft-lines">${w.lines.map((l) => {
   return `<li><span>${esc(name)}</span><span>${esc(rest.join(''))}</span></li>`;
 }).join('')}</ul>`;
 
+const shotRow = (w, name) => (w.shots ? `<div class="ft-shots">${w.shots.map((s, i) => btn(`see:${esc(w.id)}:${s}`, 'ft-shot', `<img data-shot="${s}" alt="">`, `aria-label="open screenshot${w.shots.length > 1 ? ` ${i + 1} of ${w.shots.length}` : ''}: ${name}"`)).join('')}</div>` : '');
+
 const STEPS = {
   kind: (v) => `${head(v, toToday(v))}${undoRow(v)}<div class="ft-kinds">${KINDS.map((k) => btn(`kind:${k.id}`, 'ft-kind', `${swatch(k.id, 'easy', FABRIC, 'ft-fabric')}<span>${breakable(k.label)}</span>`, `aria-label="${k.label}"`)).join('')}</div>`,
 
@@ -33,8 +36,10 @@ const STEPS = {
     const isNew = w.id === v.fresh, last = isNew && !w.lines.length && v.last, name = `${KIND[w.kind].label}, ${w.how}`, about = `aria-label="`;
     return `<section class="ft-one">
       <h4>${swatch(w.kind, 'easy', FABRIC, 'ft-dot')}${esc(name)}</h4>
-      ${last ? `<p class="ft-last">last time</p>${lineList(last)}` : w.lines.length ? lineList(w) : ''}
+      ${last ? `<p class="ft-last">last time</p>${lineList(last)}` : w.lines.length ? lineList(w) : ''}${shotRow(w, name)}
+      ${v.note?.id === w.id ? `<p class="ft-note" role="alert">${esc(v.note.say)}</p>` : ''}
       <div class="ft-acts">${last ? btn('same', 'ft-gold', 'same again') : ''}${btn(`edit:${esc(w.id)}`, 'ft-soft', w.lines.length || last ? 'change' : 'add details', `${about}${w.lines.length || last ? 'change' : 'add details'}: ${name}"`)}${
+        (w.shots?.length || 0) < MAX_SHOTS ? btn(`shot:${esc(w.id)}`, 'ft-soft', '+ screenshot', `${about}add a screenshot: ${name}"`) : ''}${
         isNew && v.undo ? '' : btn(`remove:${esc(w.id)}`, 'ft-link', 'remove', `${about}remove: ${name}"`)}</div>
     </section>`;
   }).join('')}<div class="ft-acts ft-more">${btn('another', 'ft-soft', '+ another')}</div>`,
@@ -58,7 +63,7 @@ const STEPS = {
 
 /* ------------------------------------------------------------------ the page */
 function mount(el, { store, reducedMotion }) {
-  const log = createFitnessLog({ store });
+  const log = createFitnessLog({ store, onGone: (ids) => { if (ids.length) shots.drop(ids).then(() => setTimeout(flushShots, 11000)); } });   // shots.js waits out the undo
   el.innerHTML = `<div class="ft"><div class="ft-in">
     <section class="ft-month" aria-label="this month’s quilt">
       <header><h2 data-heading tabindex="-1"></h2><span class="ft-days"></span>
@@ -68,7 +73,10 @@ function mount(el, { store, reducedMotion }) {
     </section>
     <div class="ft-side"><section class="ft-card ft-log" aria-label="log"></section>
       <section class="ft-card" aria-label="this month"><ul class="ft-tally">${KINDS.map((k) => `<li>${swatch(k.id, 'easy', FABRIC, 'ft-dot')}<span>${k.label}</span><b data-kind="${k.id}"></b></li>`).join('')}</ul></section></div>
-    <p class="sr-only" role="status"></p></div></div>`;
+    <p class="sr-only" role="status"></p></div>
+    <input class="ft-file" type="file" accept="image/*" multiple hidden>
+    <dialog class="ft-view" aria-label="screenshot"><div class="ft-view-pic"><img alt="screenshot"></div>
+      <div class="ft-view-bar"><p></p>${btn('prev', 'ft-round', '‹', 'aria-label="previous screenshot"')}${btn('next', 'ft-round', '›', 'aria-label="next screenshot"')}${btn('drop', 'ft-link', 'remove')}${btn('close', 'ft-soft', 'close')}</div></dialog></div>`;
   const $ = (s) => el.querySelector(s);
   const title = $('h2'), days = $('.ft-days'), later = $('[data-turn="1"]'), clothEl = $('.ft-cloth'), grid = $('.ft-grid'), card = $('.ft-log'), status = $('[role="status"]');
   const all = () => store.state.workouts;
@@ -142,13 +150,15 @@ function mount(el, { store, reducedMotion }) {
   }
 
   // ---- the card ----
+  const urls = new Map();   // screenshot id → { url, up }
+  let note = null;   // { id, say }: a picture that couldn't be read
   let shown = '', acted = false, want = null;
   function drawCard(v) {
     const d = v.draft;
-    const key = JSON.stringify(d ? [v.title, d.id, d.lines.length] : [v.step, v.title, v.kind, v.day === v.today, v.workouts, v.fresh, v.last, v.undo]);
+    const key = JSON.stringify(d ? [v.title, d.id, d.lines.length] : [v.step, v.title, v.kind, v.day === v.today, v.workouts, v.fresh, v.last, v.undo, note]);
     if (key !== shown) {
       const active = document.activeElement, inside = card.contains(active), k = inside && active.dataset.k;
-      shown = key; card.innerHTML = STEPS[v.step](v, all()); dress(card);
+      shown = key; card.innerHTML = STEPS[v.step]({ ...v, note }, all()); dress(card); fillShots();
       if (d) syncDraft(d);
       if (acted || inside) {
         const to = (want && card.querySelector(want)) || (!acted && k && [...card.querySelectorAll('[data-k]')].find((b) => b.dataset.k === k)) || card.querySelector('h3');
@@ -183,6 +193,7 @@ function mount(el, { store, reducedMotion }) {
 
   // ---- taps and keys ----
   const ACTS = {
+    shot: (id) => { to = id; file.click(); }, see: (id, shot) => see(id, shot),
     kind: (k) => log.pickKind(k), how: (h) => log.pickHow(h), back: () => log.back(), another: () => log.another(), same: () => log.sameAgain(),
     undo: () => { const said = log.view.undo?.say; log.undo(); if (said && !log.view.undo) say(`undone: ${said}`); },
     today: () => { log.openDay(log.view.today); while (log.shiftMonth(1)); },
@@ -200,7 +211,7 @@ function mount(el, { store, reducedMotion }) {
   };
   card.addEventListener('click', (e) => {
     const b = e.target.closest('button[type="button"]'); if (!b) return;
-    const [name, ...args] = b.dataset.k.split(':'); acted = true; ACTS[name](...args); acted = false; want = null;
+    const [name, ...args] = b.dataset.k.split(':'); acted = true; note = null; ACTS[name](...args); acted = false; want = null;
   });
   card.addEventListener('submit', (e) => { e.preventDefault(); save(); });
   card.addEventListener('input', (e) => { const { i, f } = e.target.dataset; e.target.setCustomValidity(''); if (f) log.setLine(+i, { [f]: e.target.value }); });
@@ -220,6 +231,60 @@ function mount(el, { store, reducedMotion }) {
     for (const b of bs) b.tabIndex = b === to ? 0 : -1; to.focus();
   });
 
+  // ---- screenshots (round 48): small under the workout, a tap opens one full size ----
+  async function picture(id) {
+    const hit = urls.get(id); if (hit?.up) return hit;
+    const r = await shots.get(id).catch(() => null); if (!r || gone) return hit || null;
+    const now = urls.get(id) || { url: URL.createObjectURL(r.blob) }; now.up = r.up; urls.set(id, now); return now;
+  }
+  function fillShots() {
+    for (const img of card.querySelectorAll('img[data-shot]')) {
+      const hit = urls.get(img.dataset.shot); if (hit) { img.src = hit.url; continue; }
+      picture(img.dataset.shot).then((p) => { if (p) img.src = p.url; else img.replaceWith('not here yet'); });
+    }
+  }
+  const file = $('.ft-file'), view = $('.ft-view'), big = view.querySelector('img'), about = view.querySelector('p');
+  let to = null, at = null;   // to: the workout the file box was opened for · at: { id, shot } on show
+  async function attach(id, files) {
+    note = null; let n = 0;
+    for (const f of files) {
+      try { const shot = await shots.add(await readPicture(f)); if (gone) return; if (!log.addShot(id, shot)) return; n++; }
+      catch { note = { id, say: 'that file couldn’t be read as a picture' }; }
+    }
+    if (n) say(n > 1 ? `${n} screenshots added` : 'screenshot added');
+    if (note) drawCard(log.view);
+    flushShots();
+  }
+  file.addEventListener('change', () => { const files = [...file.files].filter(Boolean), id = to; file.value = ''; if (id && files.length) attach(id, files); });
+  /** Paste goes on the workout just logged, else the last one showing. */
+  const paste = (e) => {
+    const v = log.view, w = v.workouts.find((x) => x.id === v.fresh) || v.workouts.at(-1), files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+    if (!files.length || !w || v.step !== 'day' || view.open || !card.getClientRects().length) return;
+    e.preventDefault(); attach(w.id, files);
+  };
+  document.addEventListener('paste', paste);
+  const beside = () => all().find((w) => w.id === at?.id)?.shots || [];
+  async function see(id, shot) {
+    at = { id, shot }; const list = beside(), i = list.indexOf(shot);
+    for (const b of view.querySelectorAll('.ft-round')) b.hidden = list.length < 2;
+    big.removeAttribute('src'); big.alt = `screenshot ${i + 1} of ${list.length}`; about.textContent = '';
+    if (!view.open) view.showModal();
+    view.firstElementChild.scrollTop = 0;
+    const p = await picture(shot); if (at?.shot !== shot) return;
+    if (p) big.src = p.url;
+    about.textContent = !p ? 'not here yet: open the site on the device you added it from' : p.up ? '' : 'only on this device so far';
+  }
+  const turn = (n) => { const list = beside(); if (list.length > 1) see(at.id, list[(list.indexOf(at.shot) + n + list.length) % list.length]); };
+  view.addEventListener('click', (e) => {
+    const k = e.target.closest('button')?.dataset.k; if (k === 'prev' || k === 'next') { turn(k === 'next' ? 1 : -1); return; }
+    if (k === 'drop') { const { id, shot } = at; view.close(); log.dropShot(id, shot); say('removed screenshot'); card.querySelector('[data-k="undo"]')?.focus({ preventScroll: true }); return; }
+    if (k === 'close' || e.target === view || e.target === view.firstElementChild) view.close();
+  });
+  view.addEventListener('keydown', (e) => { const n = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (n) { e.preventDefault(); turn(n); } });
+  view.addEventListener('close', () => { at = null; });
+  big.addEventListener('load', () => view.classList.toggle('is-wide', big.naturalWidth > big.naturalHeight));
+  flushShots();
+
   // ---- the clock, and the size of the page ----
   let midnight = 0;
   function tick() {
@@ -236,7 +301,8 @@ function mount(el, { store, reducedMotion }) {
     arrow(dir) { log.shiftMonth(dir); return true; },   // always claimed: ← never leaves the page
     unmount() {
       gone = true; off(); log.dispose(); quilt?.dispose(); watch.disconnect(); clearTimeout(midnight); clearTimeout(queued);
-      document.removeEventListener('visibilitychange', back); el.innerHTML = '';
+      document.removeEventListener('visibilitychange', back); document.removeEventListener('paste', paste);
+      for (const { url } of urls.values()) URL.revokeObjectURL(url); el.innerHTML = '';
     },
   };
 }

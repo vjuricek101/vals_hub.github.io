@@ -5,7 +5,10 @@ import { AUTH_STORAGE_KEY } from './config.js';
 let loading = null;
 /** The sync engine (loads it on first call). */
 export function getSync() {
-  if (!loading) loading = import('./sync.js').then((m) => m.createSync());
+  if (!loading) loading = import('./sync.js').then((m) => m.createSync()).then((s) => {
+    import('../shots-live.js').then(({ flushShots }) => s.onChange(({ status }) => { if (status === 'synced') flushShots(); }), () => {});   // round 48: screenshots waiting to go up
+    return s;
+  });
   return loading;
 }
 /** At boot: start syncing straight away if this browser has a session or just came back from a sign-in link. */

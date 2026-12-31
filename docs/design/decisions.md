@@ -853,3 +853,14 @@ subtabs of it". The switch is the calendar's week/month pill. The address stays 
 - Deadlines stay in the calendar; they aren't in this list.
 
 Also fixed: leaving the planner and coming back marked open note folders as closed while still showing what was in them.
+
+## Round 48: Screenshots on a workout, and a Chinese folder (2026-12-30)
+
+Val, on attaching screenshots to the fitness tracker: "i just want them to appear here where i can expand it" (under the workout, in the day's card).
+
+- **"+ screenshot"** sits beside "change". Pick from photos (several at once), or paste on a laptop. Small under the workout; a tap opens
+  one full size, with ‹ › between them, remove, and undo. Logging is still two taps.
+- **Private.** They're kept on the device and copied to the private storage the course pages use, so there was nothing new to set up in
+  Supabase. Never in the repo or the public site. Offline or signed out they wait on the device, and the open picture says so.
+- The export file holds the workouts but not the pictures.
+- **Chinese** is the seventh folder. It has no course page yet; links and deadlines work without one.

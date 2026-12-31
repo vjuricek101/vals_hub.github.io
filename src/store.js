@@ -6,7 +6,7 @@ import { parseLinks, safeUrl } from './links-format.js';
 import { occursOn } from './occurs.js';
 import { cut } from './text.js';
 import { mergeSlice } from './sync/merge.js';
-import { cleanLines, cleanWorkout, HOWS } from './fitness.js';
+import { cleanLines, cleanShots, cleanWorkout, HOWS } from './fitness.js';
 
 let seq = 100;
 const dayKey = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
@@ -52,6 +52,7 @@ const state = {
     { id: 'ee272', code: 'EE 272', title: 'Accelerator Design', glass: 'fluted', tint: 'sage', page: 'classes/ee272/html/ee272_coursepage.html' },
     { id: 'physics41', code: 'PHYS 41', aliases: ['PHYSICS 41'], title: 'Mechanics', glass: 'fluted', tint: 'blush', page: 'classes/physics41/html/ph41_coursepage.html' },
     { id: 'ee102a', code: 'EE 102A', title: 'Signals & Systems', glass: 'fluted', tint: 'lavender', page: 'classes/ee102a/html/ee102a_coursepage.html' },
+    { id: 'chinese', code: 'CHINESE', title: 'Modern Chinese', glass: 'fluted', tint: 'blush', page: 'classes/chinese/html/chinese_coursepage.html' },
   ],
   notes: [],      // notes desk fills: { id, course, title, updated, blocks:[{type,text}] }
   formulas: {},   // notes desk fills: { [courseId]: [{ tag, title, chips, rows:[{name, formula, intuition, application, example, warn}] }] }
@@ -221,9 +222,10 @@ const actions = {
     if (!w) return null;
     state.workouts = [...state.workouts, w]; emit('workouts', state.workouts); return w;
   },
-  changeWorkout(wid, { how, lines } = {}) {
+  changeWorkout(wid, { how, lines, shots } = {}) {
     const old = state.workouts.find((x) => x.id === wid); if (!old) return null;
     const w = { ...old, how: HOWS.includes(how) ? how : old.how, lines: lines ? cleanLines(old.kind, lines) : old.lines };
+    if (shots) { w.shots = cleanShots(shots); if (!w.shots.length) delete w.shots; }
     state.workouts = state.workouts.map((x) => (x === old ? w : x)); emit('workouts', state.workouts); return w;
   },
   removeWorkout(wid) {
