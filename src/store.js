@@ -6,6 +6,7 @@ import { parseLinks, safeUrl } from './links-format.js';
 import { occursOn } from './occurs.js';
 import { cut } from './text.js';
 import { mergeSlice } from './sync/merge.js';
+import { lostFolders } from './folders.js';
 import { cleanLines, cleanShots, cleanWorkout, HOWS } from './fitness.js';
 
 let seq = 100;
@@ -236,7 +237,10 @@ const actions = {
     const w = cleanWorkout(workout); if (!w || state.workouts.some((x) => x.id === w.id)) return null;
     state.workouts = [...state.workouts, w]; emit('workouts', state.workouts); return w;
   },
-  scratchPurge(nid) { state.scratch.notes = state.scratch.notes.filter((n) => n.id !== nid); emit('scratch', state.scratch); },
+  /** Gone for good. Not for a folder in use: that has to leave its `deleted` stamp (scratchDropFolder). */
+  scratchPurge(nid) { state.scratch.notes = state.scratch.notes.filter((n) => n.id !== nid || (n.folder && !n.deleted)); emit('scratch', state.scratch); },
+  /** Delete a folder. The entry stays, stamped, so other devices can tell this from a folder that got lost (src/folders.js lostFolders). */
+  scratchDropFolder(fid) { state.scratch.notes = state.scratch.notes.map((n) => (n.id === fid ? dropped(n) : n)); emit('scratch', state.scratch); },
   // hard deadlines. due = a Date or ISO string; course = a course id or null (admin); kind hw|lab|exam|admin|other
   addDeadline({ title, due, course = null, kind = 'hw' } = {}) {
     const text = String(title || '').trim(); const at = new Date(due);
@@ -305,8 +309,10 @@ const actions = {
       next[k] = c;
     }
     if (!Object.keys(next).length) return { ok: false, error: 'That file has no planner data in it.' };
+    const counts = Object.fromEntries(Object.entries(next).map(([k, v]) => [k, Array.isArray(v) ? v.length : k === 'links' ? v.items.length : (v.lines || v.notes || []).length]));
+    if (next.scratch) next.scratch.notes.push(...lostFolders(state.scratch.notes, next.scratch.notes).map(dropped));   // replaced on purpose, so not lost
     for (const [k, v] of Object.entries(next)) replaceSlice(k, v);
-    return { ok: true, counts: Object.fromEntries(Object.entries(next).map(([k, v]) => [k, Array.isArray(v) ? v.length : k === 'links' ? v.items.length : (v.lines || v.notes || []).length])) };
+    return { ok: true, counts };
   },
   resetPlanner() { try { localStorage.removeItem(SAVE_KEY); } catch { /* private mode */ } },
   startFocus(minutes = 25, label = 'focus') { state.focus = { label, minutes, startedAt: Date.now() }; emit('focus', state.focus); },
@@ -382,6 +388,7 @@ function cleanSlice(k, v) {
   }
   return null;
 }
+const dropped = (n) => { const t = Date.now(); return { ...n, pinned: false, deleted: t, updated: t }; };
 const isEmptySlice = (k) => (k === 'pad' ? !state.pad.lines.some((l) => l.id !== 'p0') : k === 'scratch' ? !state.scratch.notes.length : k === 'links' ? !state.links.items.length : k === 'calendars' ? !Object.keys(state.calendars.hidden).length : k === 'tasks' ? !state.tasks.length && !state.archive.length : !state[k].length);
 /** round 22: the tasks slice as saved / synced = live tasks + archived ones (each with its `archived` stamp) */
 const sliceOut = (k) => (k === 'tasks' ? [...state.tasks, ...state.archive] : state[k]);
@@ -445,6 +452,8 @@ function refresh() {
     const older = at < seen[k]; seen[k] = at;
     if (older && !emptied) { save(); continue; }   // a tab still on the version before this one wrote its old copy: put this one back
     const theirs = cleanSlice(k, disk[k]); if (!theirs) continue;
+    const lost = k === 'scratch' && !emptied ? lostFolders(state.scratch.notes, theirs.notes) : [];
+    if (lost.length) theirs.notes.push(...lost);
     if (unsaved && !emptied) { updated[k] = Math.max(updated[k], at); replaceSlice(k, keepOpen(k, mergeSlice(k, sliceOut(k), theirs, oldTab ? null : lastSaved(k))), { remote: true }); continue; }
     if (oldTab && !emptied) {   // it saved a real edit, but on top of its own old copy: keep what it never knew about
       updated[k] = at; replaceSlice(k, keepOpen(k, mergeSlice(k, theirs, sliceOut(k))), { remote: true }); continue;
@@ -453,6 +462,7 @@ function refresh() {
       const here = new Map(state.scratch.notes.map((n) => [n.id, n]));
       theirs.notes = theirs.notes.map((n) => (here.get(n.id)?.updated > n.updated ? { ...here.get(n.id), in: n.in, name: n.name } : n));   // (moved over there meanwhile: it stays moved)
     }
+    if (lost.length) { replaceSlice(k, keepOpen(k, theirs), { remote: true }); emit('local-change', k); continue; }   // putting folders back is this tab's own edit
     adopting = true;
     try { replaceSlice(k, keepOpen(k, theirs), { remote: true, at }); } finally { adopting = false; }
   }
@@ -486,6 +496,7 @@ export const persistence = {
   /** Write a slice from the sync server. Returns this browser's new stamp for it, or null if the data was unusable. */
   applyRemote(k, v) {
     const c = cleanSlice(k, v); if (!c) return null;
+    if (k === 'scratch') c.notes.push(...lostFolders(state.scratch.notes, c.notes));
     replaceSlice(k, keepOpen(k, c), { remote: true });
     const at = updated[k]; writeNow(); return at;   // saved before sync notes it down, so the two never disagree
   },

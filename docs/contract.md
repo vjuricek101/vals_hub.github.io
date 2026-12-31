@@ -72,7 +72,8 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
 - **Folders (round 43).** A folder is an entry in `scratch.notes`: `{ id, folder: true, name, html: '', in }`; a note's `in` is its folder's id or
   null. Anything listing notes must skip `folder` entries. `scratchNew(into)`, `scratchFolder(name, into)`, `scratchMove([{ id, in }])` (a move
   keeps the note's date). Tree rules are in `src/folders.js`: a missing or looping parent counts as the top level. Which folders are open:
-  `hub.v1.folders`, this device only.
+  `hub.v1.folders`, this device only. Delete a folder with `scratchDropFolder(id)`: the entry stays with a `deleted` stamp. A folder that is
+  missing without one was dropped by a copy of the site from before folders, and is put back (`lostFolders`), here and in the account.
 - **Screenshots (round 48).** A workout may hold `shots: id[]` (12 at most, absent when none). Pictures: `src/shots.js` (rules, tested) and `src/shots-live.js` (IndexedDB `hub.v1.shots` + bucket `course-pages`, `<uid>/workouts/<id>.jpg`). `flushShots()` sends what's waiting and deletes what was removed 10 s ago; it runs after each sync.
 - **Planned or not (round 43).** `src/plan.js`: only blocks today or later (or weekly) count as planned; an earlier undone one is `missed`.
 - **Scratchpad (round 5b).** `state.scratch = { notes:[{ id, html, pinned, created, updated, deleted:null|ms }], openId }`.

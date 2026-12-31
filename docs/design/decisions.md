@@ -871,3 +871,11 @@ Val: "remove the all to-dos. Let's keep just today but the to-do label is good."
 
 - The tab is still called **to-dos** and shows the desk only; the today / all to-dos switch and its list are gone.
 - The fix from round 47 for note folders stays.
+
+## Round 50: note folders stay put (2026-12-31)
+
+Val: "make sure the folders are being stored overnight it seems like they arent being saved" (the scratchpad's folders).
+
+- Folders were saved. A tab or device still showing the site from before folders sees one as an empty "New Note" and throws it away when
+  you click past it; signed in, that reached every device.
+- Now only deleting a folder removes it. One that goes missing any other way is put back, with its notes still in it.

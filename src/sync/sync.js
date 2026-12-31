@@ -18,6 +18,7 @@ import { shots, flushShots } from '../shots-live.js';
 import { createClient } from '@supabase/supabase-js';
 import { store, persistence, SLICES, PAD_FIRST } from '../store.js';
 import { mergeSlice, newestUnsupported, same } from './merge.js';
+import { lostFolders } from '../folders.js';
 import { SUPABASE_URL, SUPABASE_KEY, AUTH_STORAGE_KEY, CALENDARS_FUNCTION } from './config.js';
 
 const TABLE = 'planner_slices';
@@ -139,8 +140,10 @@ export function createSync() {
     if (same(persistence.read(k), row.data)) { agree(k, v, row.data); meta.synced[k] = persistence.updated()[k] || 0; saveMeta(); return false; }   // another tab sent it
     if (!isDirty(k) || (persistence.isEmpty(k) && !meta.base[k])) {   // nothing new here: take theirs (a list emptied after it synced is a change)
       const at = persistence.applyRemote(k, row.data);
-      if (at != null) { agree(k, v, row.data); meta.synced[k] = at; saveMeta(); }
-      return false;
+      if (at == null) return false;
+      const kept = k === 'scratch' && lostFolders(persistence.read(k).notes, row.data.notes).length > 0;   // a folder that got lost there was put back: send it
+      agree(k, v, row.data); meta.synced[k] = kept ? 0 : at; saveMeta();
+      return kept;
     }
     const merged = mergeSlice(k, persistence.read(k), row.data, baseCopy(k));  // both changed: keep everything, then send the merge
     persistence.applyRemote(k, merged);

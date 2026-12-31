@@ -2989,7 +2989,7 @@ export default {
       const openFolders = new Set((() => { try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })());
       const keepOpenFolders = () => { try { localStorage.setItem(OPEN_KEY, JSON.stringify([...openFolders].filter((x) => noteById(x)))); } catch { /* private mode */ } };
       let where = null, naming = null;   // naming = { id | null, into, row, input }: the name being typed
-      const here = () => (where && noteById(where)?.folder ? where : null);
+      const here = () => (where && noteById(where)?.folder && !noteById(where).deleted ? where : null);
       // trash keeps 30 days, like Notes
       for (const n of [...sc().notes]) if (n.deleted && Date.now() - n.deleted > 30 * 864e5) store.actions.scratchPurge(n.id);
 
@@ -3103,7 +3103,7 @@ export default {
         painting = false;
         addFolder.hidden = !tree;
         none.hidden = out.length > 0;
-        const deleted = sc().notes.filter((n) => n.deleted).length;
+        const deleted = sc().notes.filter((n) => n.deleted && !n.folder).length;
         trashRow.hidden = folder === 'trash' || !deleted;
         trashRow.textContent = `Recently Deleted · ${deleted}`;
         const total = sc().notes.filter((n) => !n.folder && (folder === 'trash' ? n.deleted : !n.deleted)).length;
@@ -3191,11 +3191,11 @@ export default {
         flush();
         const f = noteById(fid); if (!f) return;
         const moves = dissolve(sc().notes, fid), up = parentOf(sc().notes, fid), wasOpen = openFolders.has(fid);
-        own(() => { store.actions.scratchMove(moves); store.actions.scratchPurge(fid); });
+        own(() => { store.actions.scratchMove(moves); store.actions.scratchDropFolder(fid); });
         if (where === fid) where = up;
         openFolders.delete(fid); keepOpenFolders(); renderList();
         showUndo(`deleted ${f.name}`, () => {
-          flush(); own(() => { store.actions.scratchSave(f); store.actions.scratchMove(moves.filter((m) => parentOf(sc().notes, m.id) === m.in).map((m) => ({ id: m.id, in: fid }))); });   // (not what was moved elsewhere since)
+          flush(); own(() => { store.actions.scratchSave({ ...f, updated: Date.now() }); store.actions.scratchMove(moves.filter((m) => parentOf(sc().notes, m.id) === m.in).map((m) => ({ id: m.id, in: fid }))); });   // (not what was moved elsewhere since)
           if (wasOpen) openFolders.add(fid); keepOpenFolders(); renderList();
         });
         announce(`Deleted ${f.name}.${moves.length ? ' What was in it moved up a level.' : ''} Undo is under the list.`);
@@ -3295,7 +3295,7 @@ export default {
         flush();
         const prev = openId && noteById(openId);
         if (prev && prev.id !== nid && !prev.deleted && !info(prev).text.trim()) { cache.delete(prev.id); selfWrite = true; store.actions.scratchPurge(prev.id); selfWrite = false; listSoon(); }   // empty notes vanish
-        openId = nid && noteById(nid) ? nid : null;
+        openId = nid && noteById(nid) && !noteById(nid).folder ? nid : null;   // (a tab from before folders may have left one open as a note)
         const n = openId && noteById(openId);
         if (n && !n.deleted) {   // round 43: you're in its folder now, and the list shows it there
           const up = around(sc().notes, nid), was = here(), shut = up.filter((p) => !openFolders.has(p)); where = up.at(-1) || null;

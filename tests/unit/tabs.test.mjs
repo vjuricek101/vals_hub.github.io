@@ -75,6 +75,22 @@ const oldNote = { id: 'nold', html: 'from the old tab', created: 1, updated: Dat
   oldClear(); mem.set(META, JSON.stringify({ v: 1, owner: 'u2', base: {}, synced: {} })); oldSave((d) => { d.tasks = [{ id: 't2', text: 'u2 task' }]; d.updated.tasks = Date.now(); });
   a.persistence.settle(); await wait(SAVED); is([notes(a), a.S.tasks.map((t) => t.text), disk().scratch.notes], [[], ['u2 task'], []], 'a sleeping tab never brings one account’s notes into the next'); }
 
+// ---------- folders: a copy of the site from before folders takes one for an empty note and throws it away ----------
+const copyOf = (v) => JSON.parse(JSON.stringify(v));
+const folders = (list) => list.filter((x) => x.folder && !x.deleted).map((x) => x.name).sort();
+const loses = (fid) => { const d = disk(); d.scratch.notes = d.scratch.notes.filter((x) => x.id !== fid); d.updated.scratch = Date.now() + 5; localStorage.setItem(KEY, JSON.stringify(d)); };
+{ newBrowser(); const a = await openTab('a'), f = a.A.scratchFolder('school'), x = note(a, 'in it'); a.A.scratchMove([{ id: x.id, in: f.id }]); await wait(SAVED);
+  const heard = []; a.store.on('local-change', (k) => heard.push(k)); loses(f.id); await wait(SAVED);
+  is([folders(a.S.scratch.notes), folders(disk().scratch.notes), heard], [['school'], ['school'], ['scratch']], 'a folder an old tab dropped is put back, saved, and sent');
+  is(disk().scratch.notes.find((n) => n.id === x.id).in, f.id, 'with its notes still in it');
+  a.A.scratchPurge(f.id); is(folders(a.S.scratch.notes), ['school'], 'a folder in use can’t be thrown away as an empty note'); await wait(SAVED); }
+{ newBrowser(); const a = await openTab('a'), b = await openTab('b'), f = a.A.scratchFolder('school'); await wait(SAVED);
+  a.A.scratchDropFolder(f.id); await wait(SAVED); b.A.addTask('t'); await wait(SAVED);
+  is([folders(b.S.scratch.notes), folders(disk().scratch.notes)], [[], []], 'a folder deleted on purpose stays deleted');
+  a.A.scratchSave({ ...f, updated: Date.now() }); await wait(SAVED); is(folders(b.S.scratch.notes), ['school'], 'and undo brings it back everywhere'); }
+{ newBrowser(); const a = await openTab('a'), b = await openTab('b'), file = copyOf(a.A.exportData()); a.A.scratchFolder('school'); await wait(SAVED);
+  a.A.importData(file); await wait(SAVED); is([folders(a.S.scratch.notes), folders(b.S.scratch.notes)], [[], []], 'an imported file replaces the folders in every tab'); }
+
 // ---------- signed in: two tabs, one account ----------
 const dir = mkdtempSync(join(tmpdir(), 'hub-tabs-'));
 mkdirSync(join(dir, 'node_modules/@supabase/supabase-js'), { recursive: true });
@@ -132,6 +148,16 @@ try {
   { newBrowser(); newServer(); const a = await signedTab('a'); note(a, 'one'); await wait(SENT);   // the phone closes the page right after an update arrives
     const row = rows.get('scratch'); row.data.notes.push({ id: 'far', html: 'from the phone', created: 1, updated: 1, deleted: null, pinned: false }); row.updated_at = new Date(clock += 1000).toISOString(); live[0]({ new: copy(row) }); await wait(500);
     const saved = disk(), meta = JSON.parse(mem.get(META)); is([saved.scratch.notes.length, saved.updated.scratch >= meta.synced.scratch], [2, true], 'an update from the server is saved before it’s ticked off'); }
+
+  { newBrowser(); newServer(); const a = await signedTab('a'), f = a.A.scratchFolder('school'); note(a, 'one'); await wait(SENT);   // another device, on a copy from before folders
+    const far = (change) => { const r = rows.get('scratch'); change(r.data); r.updated_at = new Date(clock += 1000).toISOString(); live[0]({ new: copy(r) }); }, there = () => folders(rows.get('scratch').data.notes);
+    far((d) => { d.notes = d.notes.filter((x) => x.id !== f.id); }); await wait(SENT);
+    is([folders(a.S.scratch.notes), there()], [['school'], ['school']], 'a folder another device dropped is put back here and in the account');
+    const w = writes; await a.sync.syncNow(); await wait(300); is(writes, w, 'and it settles');
+    far((d) => { d.notes = d.notes.filter((x) => x.id !== f.id); }); note(a, 'two'); await wait(SENT);
+    is([folders(a.S.scratch.notes), there(), server()], [['school'], ['school'], ['', 'one', 'two']], 'also when something was written here meanwhile');
+    far((d) => { Object.assign(d.notes.find((x) => x.id === f.id), { deleted: 5, updated: Date.now() }); }); await wait(SENT);
+    is([folders(a.S.scratch.notes), there()], [[], []], 'a folder really deleted on another device goes here too'); }
 
   { newBrowser(); newServer(); const a = await signedTab('a'); note(a, 'u1 secret'); await wait(SENT);
     slow = 400; const late = a.sync.syncNow(); await wait(50); rows = new Map(); slow = 5; globalThis.signIn('u2'); await late; await wait(SENT);   // u2's own rows: none yet

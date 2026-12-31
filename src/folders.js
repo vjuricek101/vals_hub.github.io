@@ -10,6 +10,9 @@ function parent(folders, n) {
   for (let x = folders.get(n.in); x && !seen.has(x.id); x = folders.get(x.in)) { if (x.id === n.id) return null; seen.add(x.id); }
   return n.in;
 }
+/** Live folders `theirs` no longer has. Deleting a folder leaves it there with a `deleted` stamp, so one that is simply missing was
+ *  dropped by a copy of the site from before folders, which takes it for an empty note. Whoever takes `theirs` in puts these back. */
+export const lostFolders = (mine = [], theirs = []) => { const has = new Set(theirs.map((n) => n.id)); return mine.filter((n) => n.folder && !n.deleted && !has.has(n.id)); };
 /** The folder holding this note or folder, or null. */
 export const parentOf = (all, id) => parent(folderMap(all), all.find((n) => n.id === id));
 function children(all) {
