@@ -833,3 +833,9 @@ schedule. The top priority was easy: a couple of taps, also on a phone.
 Val: "i want the calendar week page to always shown Sunday-Sat, not orient it to the current day." The week used to start at today. Now
 it's the week today is in, like the month page, with the days already gone a little faded. A phone still opens on today, with the
 seven days above it running Sunday to Saturday; "today" shows once you leave this week (or, on a phone, this day).
+
+## Round 46: The marks get their colours (2026-12-30)
+
+Val: "make the logos at the bottom colored like in onenote". Each mark at the foot of a note has its own colour (`--mark-*`), and keeps it in
+the note. The note still saves plain characters: the colour is painted over them, so older notes get it too. A "!" or "?" typed in a
+sentence stays ink; only the ones from the bar are coloured.

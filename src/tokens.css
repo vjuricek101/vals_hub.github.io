@@ -84,6 +84,8 @@
   --block-light: #f0d68f; --block-rest: #bccca4; --block-review: #c9b2de;
   /* scratchpad */
   --scratch-accent: #e3ad35; --scratch-accent-ink: #a87412; --scratch-ink: #1c1a17;
+  /* round 46: the marks at the foot of a note, each its own colour (3:1 or more on the paper) */
+  --mark-star: #c08400; --mark-heart: #d92f45; --mark-tick: #2c8a43; --mark-bang: #d24a12; --mark-ask: #7a45c2; --mark-sun: #cf7100; --mark-moon: #4656b8; --mark-snow: #1c7fb8; --mark-flower: #c9408f; --mark-arrow: #0f8480;
   --scratch-paper: #fcfaf5; --scratch-side: #f4f0e8; --scratch-check-ring: #bdb6ad; --scratch-muted: #6c665f;
   /* notes: light paper greys and blues */
   --paper-ink-2: #3a3a40; --paper-muted: #55555b; --paper-accent-ink: #3a66b5; --paper-accent-deep: #2f5aa6;

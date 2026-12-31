@@ -3015,8 +3015,9 @@ export default {
       const inBtn = iconBtn('sp-depth', 'indent', 'Bullet in a level (Tab)', inNote(() => bullets.shift(1)));
       const ckBtn = iconBtn('sp-ck-btn', 'check', `Checklist (${K}⇧L)`, inNote(() => toggleChecklist()));
       // round 43: small pictures for the text. Plain characters (\uFE0E keeps a phone from turning them into emoji), so they save, sync and search like words
-      const MARKS = [['★', 'star'], ['♥\uFE0E', 'heart'], ['✓', 'tick'], ['!', 'exclamation mark'], ['?', 'question mark'], ['☀\uFE0E', 'sun'], ['☾', 'moon'], ['❄\uFE0E', 'snowflake'], ['✿', 'flower'], ['→', 'arrow']];
-      const marks = MARKS.map(([ch, name]) => h('button', { class: 'sp-ib sp-mark', type: 'button', 'aria-label': `Add a ${name}`.replace('a exc', 'an exc').replace('a arr', 'an arr'), title: name, onclick: inNote(() => { ed.focus({ preventScroll: true }); document.execCommand('insertText', false, ch); }) }, h('span', { 'aria-hidden': 'true', text: ch })));
+      // (! and ? carry it too, so the ones from the bar get their colour and the ones typed in a sentence don't)
+      const MARKS = [['★', 'star', 'star'], ['♥\uFE0E', 'heart', 'heart'], ['✓', 'tick', 'tick'], ['!\uFE0E', 'exclamation mark', 'bang'], ['?\uFE0E', 'question mark', 'ask'], ['☀\uFE0E', 'sun', 'sun'], ['☾', 'moon', 'moon'], ['❄\uFE0E', 'snowflake', 'snow'], ['✿', 'flower', 'flower'], ['→', 'arrow', 'arrow']];
+      const marks = MARKS.map(([ch, name, key]) => h('button', { class: 'sp-ib sp-mark', type: 'button', 'data-mark': key, 'aria-label': `Add a ${name}`.replace('a exc', 'an exc').replace('a arr', 'an arr'), title: name, onclick: inNote(() => { ed.focus({ preventScroll: true }); document.execCommand('insertText', false, ch); }) }, h('span', { 'aria-hidden': 'true', text: ch })));
       for (const b of [liBtn, outBtn, inBtn, ckBtn, ...marks]) b.addEventListener('mousedown', (e) => e.preventDefault());   // the caret stays in the note: press, then keep typing
       const moveBtn = iconBtn('sp-move-btn', 'move', 'Move to a folder', () => { if (openId) moveMenu(openId, moveBtn); });
       const pinBtn = iconBtn('sp-pin-btn', 'pin', 'Pin', () => togglePin());
@@ -3315,6 +3316,14 @@ export default {
       let found = [], at = 0;   // found = [node, offset, node, offset] of each match; at = the one you're on
       const canPaint = typeof Highlight !== 'undefined' && !!CSS.highlights;
       function clearQuery() { query = ''; search.value = ''; find(); }
+      // round 46: the marks keep their colour in the note. Painted like the search matches, so what's saved stays plain characters.
+      function paintMarks() {
+        if (!canPaint) return;
+        const at = new Map(MARKS.map(([, , key]) => [key, []])), w = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+        for (let t; (t = w.nextNode());) for (const [ch, , key] of MARKS) for (let i = t.data.indexOf(ch); i >= 0; i = t.data.indexOf(ch, i + ch.length)) at.get(key).push(new StaticRange({ startContainer: t, startOffset: i, endContainer: t, endOffset: i + ch.length }));
+        for (const [key, spots] of at) CSS.highlights.set(`sp-mark-${key}`, new Highlight(...spots));
+      }
+      if (canPaint) { const mo = new MutationObserver(paintMarks); mo.observe(ed, { childList: true, characterData: true, subtree: true }); cleanups.push(() => { mo.disconnect(); for (const [, , key] of MARKS) CSS.highlights.delete(`sp-mark-${key}`); }); }
       /** Look for the search words in the open note. jump: go to the match you're on. */
       function find(jump = false) {
         found = [];

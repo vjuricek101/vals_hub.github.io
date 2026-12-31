@@ -1198,7 +1198,17 @@
 .sp-foot-l, .sp-foot-m { display: flex; align-items: center; gap: 2px; }
 .sp-foot-l { padding-right: 6px; border-right: 1px solid color-mix(in srgb, var(--black) 9%, transparent); }
 .sp-foot-m { flex-wrap: wrap; }
-.sp .sp-mark { font-size: 19px; line-height: 1; color: var(--sp-ink) !important; }
+.sp .sp-mark { font-size: 21px; line-height: 1; }
+.sp .sp-mark[data-mark="star"] { color: var(--mark-star) !important; } ::highlight(sp-mark-star) { color: var(--mark-star); }
+.sp .sp-mark[data-mark="heart"] { color: var(--mark-heart) !important; } ::highlight(sp-mark-heart) { color: var(--mark-heart); }
+.sp .sp-mark[data-mark="tick"] { color: var(--mark-tick) !important; } ::highlight(sp-mark-tick) { color: var(--mark-tick); }
+.sp .sp-mark[data-mark="bang"] { color: var(--mark-bang) !important; } ::highlight(sp-mark-bang) { color: var(--mark-bang); }
+.sp .sp-mark[data-mark="ask"] { color: var(--mark-ask) !important; } ::highlight(sp-mark-ask) { color: var(--mark-ask); }
+.sp .sp-mark[data-mark="sun"] { color: var(--mark-sun) !important; } ::highlight(sp-mark-sun) { color: var(--mark-sun); }
+.sp .sp-mark[data-mark="moon"] { color: var(--mark-moon) !important; } ::highlight(sp-mark-moon) { color: var(--mark-moon); }
+.sp .sp-mark[data-mark="snow"] { color: var(--mark-snow) !important; } ::highlight(sp-mark-snow) { color: var(--mark-snow); }
+.sp .sp-mark[data-mark="flower"] { color: var(--mark-flower) !important; } ::highlight(sp-mark-flower) { color: var(--mark-flower); }
+.sp .sp-mark[data-mark="arrow"] { color: var(--mark-arrow) !important; } ::highlight(sp-mark-arrow) { color: var(--mark-arrow); }
 @media (pointer: coarse) {
   .sp-fold-b, .sp-fold-in, .sp-empty, .sp .sp-add-folder, .sp-menu button, .sp-undo .sp-link { min-height: 44px; }
   .sp-fold .sp-ib { width: 44px; height: 44px; }
