@@ -811,3 +811,9 @@ schedule. The top priority was easy: a couple of taps, also on a phone.
   calendar from a walnut rod, always this month. The purple throw stays on the chair.
 - **On phones** the pond's fitness door floats at lower left and "notes" moved right to make room; the top bar's text is a little
   smaller so three names fit at 360 px.
+
+## Round 45: The calendar's week is Sunday to Saturday (2026-12-30)
+
+Val: "i want the calendar week page to always shown Sunday-Sat, not orient it to the current day." The week used to start at today. Now
+it's the week today is in, like the month page, with the days already gone a little faded. A phone still opens on today, with the
+seven days above it running Sunday to Saturday; "today" shows once you leave this week (or, on a phone, this day).
