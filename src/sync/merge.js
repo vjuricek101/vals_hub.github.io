@@ -30,8 +30,10 @@ function mergeItem(k, b, m, t) {
   if (k === 'scratch') {
     const [win, old] = (t.updated || 0) > (m.updated || 0) ? [t, m] : [m, t];
     const out = { ...win }, keep = old.html !== b.html && win.html !== b.html && !words(win.html).includes(words(old.html));
+    for (const f of ['in', 'name', 'pinned', 'deleted']) if (same(win[f], b[f])) out[f] = old[f];   // round 43: moved or renamed on one side, changed on the other
     if (win.html === b.html) out.html = old.html;   // the later change was only a pin or a delete
-    if (win.deleted && old.html !== b.html) out.deleted = null;   // deleted on one side, still being written on the other
+    const kept = m.deleted && !t.deleted ? t : t.deleted && !m.deleted ? m : null;
+    if (out.deleted && kept && kept.html !== b.html) out.deleted = null;   // deleted on one side, still being written on the other
     return keep ? [out, { ...old, id: `${old.id}-${mark(old.html)}`, pinned: false, deleted: null }] : [out];
   }
   const out = {};

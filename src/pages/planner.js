@@ -7,9 +7,11 @@ import './planner.css';
 import { mountDataPanel } from './planner-data.js';
 import { sanitizeHtml } from '../sanitize.js';
 import { occursOn } from '../occurs.js';
+import { plannedAhead, wasPlanned, leftOpen, blockToShow, missedOn } from '../plan.js';
 import { detailsOf } from '../calendars/details.js';
 import { safeUrl } from '../links-format.js';
 import { fold, hits, snippet } from '../find.js';
+import { folderTree, parentOf, around, pathOf, canMove, dissolve, targets } from '../folders.js';
 import { createBullets, setBullet, isBullet, depthOf } from './scratch-lists.js';
 
 const NOTE_COLORS = ['sage', 'blush', 'lilac', 'butter', 'sky'];   // rose stays drawable (old notes) but is out of the mix: too close to blush
@@ -40,6 +42,7 @@ const PRIO_TAG_RE = /(?:^|\s)[-–—]\s*(high|hi|medium|med|mid|low|lo|none|neu
 const PRIO_TAG = { high: 'high', hi: 'high', medium: 'med', med: 'med', mid: 'med', low: 'low', lo: 'low', none: 'none', neutral: 'none', 'no priority': 'none' };
 const prioOf = (t) => (t?.prio !== undefined ? t.prio || null : t?.priority ? 'high' : null);
 const prioRank = (t) => ({ high: 0, med: 1, low: 3 }[prioOf(t)] ?? 2);
+const BACK = 366;   // round 43: how many days the schedule looks back
 const AUTO_GAP = 20;   // auto-scheduling leaves a 20-minute break between the blocks it places
 // round 20: the pad's life heading — "life", "life:" or "# life" (any case); the pad always has one, large and bold
 const LIFE_RE = /^life$/i;
@@ -925,7 +928,7 @@ export default {
         c.setAttribute('aria-pressed', String(t.done));
         c.setAttribute('aria-label', t.done ? 'Mark not done' : 'Check off');
         // quiet facts under the text: category · scheduled time · due hint (priority has its own button below)
-        const b = blocks().find((x) => x.taskId === t.id), bits = [];
+        const last = blockToShow(blocks(), t.id, todayKey()), b = last && (t.done || plannedAhead([last], { taskId: t.id }, todayKey())) ? last : null, bits = [];   // round 43: a time that passed undone isn't its time any more
         const when = b ? (dayOf(b) === todayKey() ? fmtClock(b.start) : `${DOW[keyDate(dayOf(b)).getDay()]} ${fmtClock(b.start)}`) : null;
         const cat = catOf(t.text);
         if (cat) bits.push(h('span', { class: 'pl-cat', text: cat.id }));
@@ -1431,9 +1434,10 @@ export default {
     const blocksOn = (day) => blocks().filter((b) => occursOn(b, day));
     const daysBetween = (a, b) => Math.round((keyDate(b) - keyDate(a)) / 864e5);
     const deadlineOf = (did) => S.deadlines.find((d) => d.id === did);
-    const blockLabel = (b) => (b.taskId ? taskOf(b.taskId)?.text : b.deadlineId ? deadlineOf(b.deadlineId)?.title : null) || b.label || (b.kind === 'blocked' ? 'busy' : 'block');
-    const blockDone = (b) => (b.taskId ? !!taskOf(b.taskId)?.done : !!b.done || !!(b.deadlineId && deadlineOf(b.deadlineId)?.done));   // round 31: a crossed-off deadline's blocks read as done
-    const blockTint = (b) => (b.taskId ? taskOf(b.taskId)?.color || 'butter' : b.deadlineId ? tintOf(deadlineOf(b.deadlineId)?.course) : b.course ? tintOf(b.course) : null);   // round 31: a weekly class event wears its class colour
+    const anyTask = (tid) => taskOf(tid) || S.archive.find((t) => t.id === tid);   // round 43: a past day still names what's in the drawer
+    const blockLabel = (b) => (b.taskId ? anyTask(b.taskId)?.text : b.deadlineId ? deadlineOf(b.deadlineId)?.title : null) || b.label || (b.kind === 'blocked' ? 'busy' : 'block');
+    const blockDone = (b) => (b.taskId ? !!anyTask(b.taskId)?.done : !!b.done || !!(b.deadlineId && deadlineOf(b.deadlineId)?.done));   // round 31: a crossed-off deadline's blocks read as done
+    const blockTint = (b) => (b.taskId ? anyTask(b.taskId)?.color || 'butter' : b.deadlineId ? tintOf(deadlineOf(b.deadlineId)?.course) : b.course ? tintOf(b.course) : null);   // round 31: a weekly class event wears its class colour
     const isFree = (day, s, e, skip) => !blocksOn(day).some((b) => b.id !== skip && b.start < e && s < b.end);
     // the first free stretch of `dur` minutes from now (today) or the start of the day — blocked time counts as taken
     // gap: minutes kept free before and after (round 20: auto-scheduling leaves AUTO_GAP breaks between blocks)
@@ -1454,12 +1458,14 @@ export default {
     const EST = { hw: 60, lab: 90, exam: 60, admin: 30 };
     // what the tray offers: open post-its + deadlines due within a week that aren't on the plan yet
     function trayItems() {
-      const all = blocks(), t = now(), wk = +t + 7 * 864e5;
-      const tasks = S.tasks.filter((x) => !x.done && !all.some((b) => b.taskId === x.id))
-        .map((x) => ({ key: `t:${x.id}`, taskId: x.id, label: x.text, tint: x.color || 'butter', est: x.est || 30, meta: x.due || '', prio: prioOf(x), dueAt: x.dueAt ? +new Date(x.dueAt) : null }));
-      const dls = S.deadlines.filter((d) => !d.done).map((d) => ({ d, at: new Date(d.due) })).filter(({ d, at }) => at >= t && at <= wk && !all.some((b) => b.deadlineId === d.id && !b.done))
+      const all = blocks(), t = now(), wk = +t + 7 * 864e5, tk = todayKey();
+      // round 43: only today and later count as planned, so what an earlier day left undone comes back (`before`)
+      const tasks = S.tasks.filter((x) => !x.done && !plannedAhead(all, { taskId: x.id }, tk))
+        .map((x) => ({ x, old: wasPlanned(all, { taskId: x.id }, tk) ? blockToShow(all, x.id, tk) : null }))
+        .map(({ x, old }) => ({ key: `t:${x.id}`, taskId: x.id, before: !!old, label: x.text, tint: x.color || 'butter', est: old ? old.end - old.start : x.est || 30, meta: x.due || '', prio: prioOf(x), dueAt: x.dueAt ? +new Date(x.dueAt) : null }));
+      const dls = S.deadlines.filter((d) => !d.done).map((d) => ({ d, at: new Date(d.due) })).filter(({ d, at }) => at >= t && at <= wk && !plannedAhead(all, { deadlineId: d.id }, tk))
         .sort((a, b) => a.at - b.at)
-        .map(({ d, at }) => ({ key: `d:${d.id}`, deadlineId: d.id, label: d.title, tint: tintOf(d.course), est: EST[d.kind] || 60, meta: countdown(at, t).text, course: d.course, dueAt: +at }));
+        .map(({ d, at }) => ({ key: `d:${d.id}`, deadlineId: d.id, before: leftOpen(all, d.id, tk), label: d.title, tint: tintOf(d.course), est: EST[d.kind] || 60, meta: countdown(at, t).text, course: d.course, dueAt: +at }));
       return [...tasks.sort((a, b) => prioRank(a) - prioRank(b)), ...dls];
     }
     // "plan all": anything due within a day first, then high, med, unmarked, low priority, then soonest due (tray order for ties)
@@ -1513,15 +1519,19 @@ export default {
       const uid = ++gridSeq;
       let anchor = todayKey(), focusDay = anchor;
       let cols = fixedDay ? 1 : 7;
-      let dayOff = 0;   // the schedule's day: today + dayOff (never in the past)
-      const shownDay = () => addDays(todayKey(), dayOff);
+      let dayOff = 0;   // the schedule's day: today + dayOff (round 43: days before today are for looking back)
+      let base = todayKey();
+      const roll = () => { const t = todayKey(); if (t !== base) { if (dayOff < 0) dayOff -= daysBetween(base, t); base = t; } return dayOff; };   // past midnight, a day you're looking back at stays that day
+      const shownDay = () => addDays(todayKey(), roll());
+      const past = () => fixedDay && roll() < 0;
+      const missed = () => (past() ? missedOn(shownDay(), { blocks: blocks(), tasks: S.tasks, deadlines: S.deadlines, today: todayKey() }) : []);
       let drag = null, kb = null, undo = null, picker = null, labelEdit = null, cursor = null;
       let rendering = false, pending = false, scrolledOnce = false, statusTimer = 0, scrollRaf = 0;
       const els = new Map();   // `${id}@${day}` → element (reused so focus + transitions survive re-renders)
       const ek = (bid, day) => `${bid}@${day}`;
 
       const helpId = `pl-tg-help-${uid}`, gridHelpId = `pl-tg-ghelp-${uid}`;
-      const help = h('p', { class: 'pl-sr', id: helpId, text: `Arrow keys move the block by 15 minutes, left and right by a day. Shift with up or down changes its length. Delete removes it. N moves it to the next day. Space checks off a to-do. R repeats it weekly. F2 renames. Enter shows its details, or keeps a move; Escape puts it back.` });
+      const help = h('p', { class: 'pl-sr', id: helpId, text: `Arrow keys move the block by 15 minutes, left and right by a day. Shift with up or down changes its length. Delete removes it. N moves it to the next day, or from a past day to today. Space checks off a to-do. R repeats it weekly. F2 renames. Enter shows its details, or keeps a move; Escape puts it back.` });
       const helpFixed = h('p', { class: 'pl-sr', id: `${helpId}-fixed`, text: 'Its time comes from a calendar. Enter shows its details. Delete removes it. F2 renames.' });
       const gridHelp = h('p', { class: 'pl-sr', id: gridHelpId, text: `Arrow keys pick a time${fixedDay ? '' : ' and day'}. Enter adds a block there.` });
       const range = h('h3', { class: 'pl-tg-range' });
@@ -1638,6 +1648,8 @@ export default {
         n.classList.toggle('is-past', day < tk || (day === tk && m >= b.end));
         n.classList.toggle('is-done', done);
         n.classList.toggle('is-rep', b.repeat === 'weekly');
+        const miss = missed().some((x) => x.id === b.id);   // round 43: planned on this past day, still to do
+        n.classList.toggle('is-missed', miss);
         if (labelEdit?.bid !== b.id) n.querySelector('.pl-tb-label').textContent = lbl;
         n.querySelector('.pl-tb-time').textContent = fmtRange(b.start, b.end);
         const pr = b.taskId && !done ? prioOf(taskOf(b.taskId)) : null, pt = n.querySelector('.pl-tb-prio');
@@ -1649,8 +1661,10 @@ export default {
         n.classList.toggle('is-cal', fixed);
         n.setAttribute('aria-roledescription', fixed ? 'block' : 'movable block'); n.setAttribute('aria-describedby', fixed ? helpFixed.id : helpId);
         n.querySelector('.pl-tb-rep').setAttribute('aria-pressed', String(b.repeat === 'weekly'));
-        n.querySelector('.pl-tb-next').hidden = b.repeat === 'weekly';   // a weekly block moves as a series (drag / arrows)
-        n.setAttribute('aria-label', [lbl, pr ? PRIO_SAY[pr] : '', b.kind === 'blocked' ? 'blocked' : '', done ? 'done' : '', b.repeat === 'weekly' ? 'every week' : '', dayLong(day), fmtRange(b.start, b.end)].filter(Boolean).join(', '));
+        n.querySelector('.pl-tb-rep').hidden = past();
+        const nxt = n.querySelector('.pl-tb-next');
+        nxt.hidden = past() ? !miss : b.repeat === 'weekly'; nxt.textContent = past() ? '→ today' : '→'; nxt.title = past() ? 'Move to today' : 'Move to the next day';   // a weekly block moves as a series (drag / arrows)
+        n.setAttribute('aria-label', [lbl, pr ? PRIO_SAY[pr] : '', b.kind === 'blocked' ? 'blocked' : '', done ? 'done' : miss ? 'not done' : '', b.repeat === 'weekly' ? 'every week' : '', dayLong(day), fmtRange(b.start, b.end)].filter(Boolean).join(', '));
         n.title = `${lbl} · ${fmtRange(b.start, b.end)}`;
       }
 
@@ -1694,6 +1708,7 @@ export default {
         const days = visibleDays(), tk = todayKey();
         el.style.setProperty('--n', days.length);
         el.dataset.cols = String(days.length);
+        el.classList.toggle('is-over', past());
         if (top) {
           const a = keyDate(days[0]), z = keyDate(days[days.length - 1]);
           range.textContent = days.length > 1
@@ -1766,6 +1781,7 @@ export default {
       }
       /** Round 32: a calendar sets this block's time: say so instead of moving it. Returns true when it did. */
       function refuse(b) {
+        if (past()) { setStatus('that day is over, so its plan stays put', null); announce('That day is over, so its plan stays put.'); return true; }
         const by = fixedBy(b); if (!by) return false;
         setStatus(`set in ${by}`, null); announce(`${blockLabel(b)} is set in ${by}.`);
         return true;
@@ -1803,12 +1819,32 @@ export default {
       }
       // → / N: same time on the next day; the view stays where it is (undo in the status line)
       function nextDay(bid, view) {
-        const b = blockById(bid); if (!b || refuse(b) || b.repeat === 'weekly') return;
+        const b = blockById(bid); if (!b) return;
+        if (past() && missed().some((x) => x.id === bid)) { moveToToday([b]); elFor(bid)?.focus({ preventScroll: true }); return; }
+        if (refuse(b) || b.repeat === 'weekly') return;
         const from = placement(b);
         if (kb?.id === bid) kb.base = from;
         commit(bid, from, { ...from, day: addDays(from.day, 1) }, 'next', view);
         const n = elFor(bid);   // still on screen (the week view): keep it focused; else undo, so the keyboard isn't stranded
         (n?.isConnected ? n : undoBtn).focus({ preventScroll: true });
+      }
+      /** Round 43: plan a past day's to-dos again, in today's next free times. The old blocks stay, so that day keeps its plan. */
+      function moveToToday(list) {
+        const tk = todayKey(), ids = []; let left = 0;
+        const items = list.map((b) => { const t = b.taskId ? taskOf(b.taskId) : null, d = b.deadlineId ? deadlineOf(b.deadlineId) : null;
+          return { taskId: b.taskId, deadlineId: b.deadlineId, course: b.course, label: blockLabel(b), est: b.end - b.start, prio: prioOf(t), dueAt: t?.dueAt ? +new Date(t.dueAt) : d ? +new Date(d.due) : null }; });
+        for (const it of recommendedOrder(items)) {
+          if (plannedAhead(blocks(), it, tk)) continue;   // it was on that day twice
+          const slot = nextFree(it.est, tk, AUTO_START, AUTO_GAP);
+          if (slot) ids.push(store.actions.addBlock(blockFromItem(it, slot.day, slot.start)).id); else left++;
+        }
+        if (!ids.length) { if (left) { setStatus('no free time this week', null); announce('No free time in the next seven days.'); } return 0; }
+        const at = ids.map((id) => blockById(id)), when = (b) => `${dayOf(b) === tk ? 'today' : DOW[keyDate(dayOf(b)).getDay()]} ${fmtRange(b.start, b.end)}`;
+        const later = at.filter((b) => dayOf(b) !== tk).length, n = ids.length;
+        const msg = n === 1 ? `${blockLabel(at[0])} · ${when(at[0])}` : `${n} to-dos moved to today${later ? ` · ${later} on later days` : ''}${left ? ` · ${left} didn’t fit` : ''}`;
+        setStatus(msg, { type: 'many', ids, moved: [] });
+        announce(`${n === 1 ? `${blockLabel(at[0])} planned ${when(at[0])}` : msg}. Undo takes ${n === 1 ? 'it' : 'them'} back off.`);
+        return n;
       }
       function deleteAt(bid, day) {
         const b = blockById(bid); if (!b) return;
@@ -1840,6 +1876,7 @@ export default {
       }
       function toggleDone(bid) {
         const b = blockById(bid); if (!b) return;
+        if (b.taskId && !taskOf(b.taskId)) { const gone = !anyTask(b.taskId); setStatus(gone ? 'that to-do was deleted' : 'it’s in the desk drawer', null); announce(gone ? 'That to-do was deleted.' : `${blockLabel(b)} is archived in the desk drawer.`); return; }
         if (b.taskId) store.actions.toggleTask(b.taskId);   // the post-it + its pad line follow ('tasks'); task:done for the ice
         else store.actions.updateBlock(bid, { done: !b.done });
         announce(`${blockLabel(b)} ${blockDone(blockById(bid) || b) ? 'done' : 'not done'}.`);
@@ -1886,6 +1923,7 @@ export default {
       // ---------- picker: an empty slot → a to-do from the tray, or free text (blocked time) ----------
       function openPicker(day, start) {
         closePicker(false);
+        if (past()) { refuse(null); return; }
         const col = colOf(day); if (!col) return;
         start = clamp(start, DAY_START, DAY_END - SNAP);
         const back = document.activeElement;
@@ -1951,7 +1989,7 @@ export default {
         const cls = S.courses.find((x) => x.id === (b?.course || d?.course)), src = (c.dl ? d : b.src ? b : d)?.src;
         const more = detailsOf(src?.key) || {}, from = src?.key.startsWith('google:') ? 'google calendar' : src?.key.startsWith('canvas:') ? 'canvas' : null;
         const at = d && new Date(d.due), p = t && prioOf(t);
-        const sig = JSON.stringify([b, d, t, more, c.day]);
+        const sig = JSON.stringify([b, d, t, more, c.day, missed().length]);
         if (sig !== c.sig) {
           c.sig = sig;
           const had = c.box.contains(document.activeElement) && document.activeElement !== c.box ? document.activeElement.dataset.act : null;
@@ -1974,6 +2012,7 @@ export default {
             more.words ? h('p', { class: 'pl-ev-words' }, ...linked(more.words)) : null,
             h('div', { class: 'pl-ev-acts' },
               more.url ? h('a', { class: 'pl-btn pl-btn-gold', href: more.url, target: '_blank', rel: 'noopener noreferrer', 'data-act': 'open', text: from === 'canvas' ? 'open in canvas' : 'open link' }) : null,
+              b && missed().some((x) => x.id === b.id) ? act('today', 'move to today', () => { closeCard(true); nextDay(b.id, c.day); }, { class: 'pl-btn pl-btn-gold' }) : null,
               act('done', done ? 'not done' : 'done', toggle),
               b && !b.taskId && !b.deadlineId ? act('rename', 'rename', () => startLabel(b.id, false)) : null,
               b ? act('delete', 'delete', () => { const day = c.day; closeCard(true); deleteAt(b.id, day); }) : null)].filter(Boolean));
@@ -2053,7 +2092,7 @@ export default {
         const col = e.target.closest('.pl-tg-col');
         if (!col || e.target.closest('.pl-tb, .pl-pick, .pl-tg-dl')) return;
         if (picker) { closePicker(false); return; }
-        if (card) return;   // the press only closes the card
+        if (card || past()) return;   // the press only closes the card; a past day takes nothing new
         if (e.pointerType === 'mouse') e.preventDefault();
         const r = col.getBoundingClientRect(), at = clamp(Math.floor(minuteAt(e.clientY, r) / SNAP) * SNAP, DAY_START, DAY_END - SNAP);
         drag = { mode: 'create', col, day: col.dataset.day, anchor: at, pid: e.pointerId, touch: e.pointerType === 'touch', sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY, lifted: false, target: null, timer: 0 };
@@ -2279,7 +2318,7 @@ export default {
         const b = blockById(id); if (!b) return;
         const cur = placement(b), dur = b.end - b.start, occ = e.currentTarget.dataset.day || cur.day;
         if (!kb || kb.id !== id) kb = { id, base: cur };
-        if (e.key.startsWith('Arrow') && fixedBy(b)) { e.preventDefault(); refuse(b); return; }
+        if (e.key.startsWith('Arrow') && (fixedBy(b) || past())) { e.preventDefault(); refuse(b); return; }
         let to = null, view = occ;   // a weekly copy in a later week: the series shifts, the view stays on this week
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           const dm = e.key === 'ArrowUp' ? -SNAP : SNAP;
@@ -2287,7 +2326,7 @@ export default {
           else { const s = clamp(b.start + dm, DAY_START, DAY_END - dur); to = { ...cur, start: s, end: s + dur }; }
         } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
           const dd = e.key === 'ArrowLeft' ? -1 : 1;
-          if (fixedDay && dayOff + dd < 0) { e.preventDefault(); announce('Today is the first day.'); return; }   // the schedule follows it (showDay)
+          if (fixedDay && dayOff + dd < 0) { e.preventDefault(); announce('It can’t go before today.'); return; }   // the schedule follows it (showDay)
           to = { ...cur, day: addDays(cur.day, dd) }; view = addDays(occ, dd);
         } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteAt(id, occ); return; }
         else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); nextDay(id, occ); return; }
@@ -2393,12 +2432,14 @@ export default {
           announce(`${msg}. Undo puts them back.`);
           return n;
         },
-        day: shownDay,
-        dayOffset: () => dayOff,
-        setDay(off) {   // schedule only: 0 = today, 1 = tomorrow…
-          off = Math.max(0, Math.round(off));
+        day: shownDay, past, missed,
+        moveAll: () => moveToToday(missed()),
+        moveOne: (bid) => { const b = blockById(bid); return b ? moveToToday([b]) : 0; },
+        dayOffset: roll,
+        setDay(off) {   // schedule only: 0 = today, 1 = tomorrow, -1 = yesterday…
+          off = Math.max(-BACK, Math.round(off));
           if (off === dayOff) return false;
-          dayOff = off; cursor = null; closePicker(false); render();
+          dayOff = off; cursor = null; closePicker(false); closeCard(); render();
           if (dayOff) scroller.scrollTop = 0; else scrollToNow();
           onDay?.(dayOff);
           return true;
@@ -2789,16 +2830,17 @@ export default {
       const trayEmpty = h('p', { class: 'pl-tray-empty', text: 'nothing left to plan' });
       const planAll = h('button', { class: 'pl-btn pl-btn-gold pl-plan-all', type: 'button', text: 'plan all',
         title: 'Put every to-do on the day: due soonest and ! first',
-        onclick: () => { const n = day.placeAll(recommendedOrder(trayItems())); if (n) day.el.querySelector('.pl-tg-undo')?.focus({ preventScroll: true }); } });
+        onclick: () => { const n = day.past() ? day.moveAll() : day.placeAll(recommendedOrder(trayItems())); if (n) day.el.querySelector('.pl-tg-undo')?.focus({ preventScroll: true }); } });
       const unplanAll = h('button', { class: 'pl-btn pl-plan-all pl-unplan-all', type: 'button', text: 'undo all',
         title: 'Take every planned to-do off this day',
         onclick: () => { const n = day.unplanAll(); if (n) day.el.querySelector('.pl-tg-undo')?.focus({ preventScroll: true }); } });
+      const trayH = h('h3', { class: 'pl-tray-h', id: 'pl-tray-h', text: 'to do' });
       const tray = h('aside', { class: 'pl-tray', 'aria-labelledby': 'pl-tray-h' },
-        h('div', { class: 'pl-tray-top' }, h('h3', { class: 'pl-tray-h', id: 'pl-tray-h', text: 'to do' }), h('div', { class: 'pl-tray-acts' }, unplanAll, planAll)),
+        h('div', { class: 'pl-tray-top' }, trayH, h('div', { class: 'pl-tray-acts' }, unplanAll, planAll)),
         h('p', { class: 'pl-sr', id: 'pl-tray-help', text: 'Enter puts it in the next free slot. Drag it onto the day to choose a time. Drag a scheduled to-do back here to unschedule it.' }),
         trayList, trayEmpty);
       const day = timeGrid({ fixedDay: true, theme: 'wood', label: 'Day', dropZone: () => tray, onDay: () => { renderStatus(); renderTray(); } });
-      const dateLabel = () => { const off = day.dayOffset(), t = keyDate(day.day()); return `${off === 0 ? 'today' : off === 1 ? 'tomorrow' : DOW[t.getDay()]} · ${MON[t.getMonth()]} ${t.getDate()}`; };
+      const dateLabel = () => { const off = day.dayOffset(), t = keyDate(day.day()); return `${off === 0 ? 'today' : off === 1 ? 'tomorrow' : off === -1 ? 'yesterday' : DOW[t.getDay()]} · ${MON[t.getMonth()]} ${t.getDate()}`; };
       const dateH = h('span', { 'aria-live': 'polite', text: dateLabel() });
       const prevDay = h('button', { class: 'pl-btn pl-btn-ghost pl-day-nav', type: 'button', 'aria-label': 'Previous day', title: 'Previous day', text: '‹', onclick: () => day.setDay(day.dayOffset() - 1) });
       const nextDay = h('button', { class: 'pl-btn pl-btn-ghost pl-day-nav', type: 'button', 'aria-label': 'Next day', title: 'Next day', text: '›', onclick: () => day.setDay(day.dayOffset() + 1) });
@@ -2823,11 +2865,13 @@ export default {
         const m = nowMin(), items = sorted(), off = day.dayOffset();
         const cur = items.find((b) => m >= b.start && m < b.end), nxt = items.find((b) => b.start > m);
         const label = dateLabel(); if (dateH.textContent !== label) dateH.textContent = label;
-        prevDay.disabled = off === 0; backToday.hidden = off === 0;
+        prevDay.disabled = off <= -BACK; backToday.hidden = off === 0;
         // a focused ‹ (now disabled) or "today" (now hidden) would drop focus to the page: keep it on ›
         const a = document.activeElement; if ((a === prevDay && prevDay.disabled) || (a === backToday && backToday.hidden)) nextDay.focus({ preventScroll: true });
-        if (off !== 0) {   // a later day: how full it is, not "now"
-          const n = blocksOn(day.day()).filter((b) => b.kind !== 'blocked').length, txt = n ? `${n} planned` : 'nothing planned yet';
+        if (off !== 0) {   // another day: how full it is (and what a past one left undone), not "now"
+          const on = blocksOn(day.day()).filter((b) => b.kind !== 'blocked'), n = on.length;
+          const un = off < 0 ? on.filter((b) => b.kind === 'task' && b.repeat !== 'weekly' && !blockDone(b)).length : 0;
+          const txt = n ? `${n} planned${un ? ` · ${un} not done` : ''}` : off < 0 ? 'nothing was planned' : 'nothing planned yet';
           if (status.textContent !== txt) status.textContent = txt;
           return;
         }
@@ -2863,8 +2907,21 @@ export default {
         for (const it of items) { const k = it.tint || 'butter'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); }
         return [...groups].map(([tint, its]) => ({ tint, its, name: groupName(its) }));
       }
+      // round 43: a past day's tray lists what that day left undone; a tap moves it to today
+      function renderPastTray() {
+        const list = day.missed().filter((b, i, all) => all.findIndex((x) => x.taskId === b.taskId && x.deadlineId === b.deadlineId) === i), n = list.length;
+        trayList.replaceChildren(...list.map((b, i) => h('li', {}, h('button', { class: 'pl-chip-task is-back', type: 'button', 'data-tint': blockTint(b), 'aria-label': `Move ${blockLabel(b)} to today`,
+          onclick: () => { if (!day.moveOne(b.id)) return; const c = trayList.querySelectorAll('.pl-chip-task'); (c[Math.min(i, c.length - 1)] || day.el.querySelector('.pl-tg-undo'))?.focus({ preventScroll: true }); } },
+        h('span', { class: 'pl-chip-l', text: blockLabel(b) }), h('span', { class: 'pl-chip-m', 'aria-hidden': 'true', text: '→ today' })))));
+        trayH.textContent = 'not done'; trayEmpty.textContent = 'nothing left to move'; trayEmpty.hidden = n > 0;
+        unplanAll.hidden = true; planAll.hidden = n < 2; planAll.textContent = `move ${n} to today`; planAll.title = 'Plan them again in today’s free times'; planAll.setAttribute('aria-label', `Move ${n} to-dos to today`);
+      }
       function renderTray() {
-        const groups = grouped(trayItems()), items = groups.flatMap((g) => g.its);
+        if (day.past()) { renderPastTray(); return; }
+        trayH.textContent = 'to do'; trayEmpty.textContent = 'nothing left to plan'; planAll.textContent = 'plan all'; planAll.title = 'Put every to-do on the day: due soonest and ! first';
+        const all = trayItems(), before = all.filter((it) => it.before), groups = grouped(all.filter((it) => !it.before));
+        if (before.length) groups.unshift({ its: before, name: 'left from before', before: true });   // round 43
+        const items = groups.flatMap((g) => g.its);
         const chipFor = (it, i) => {
           const chip = h('button', { class: 'pl-chip-task', type: 'button', 'data-tint': it.tint, 'aria-describedby': 'pl-tray-help', title: `${it.label} · ${fmtDur(it.est)}` },
             h('span', { class: 'pl-chip-dot', 'aria-hidden': 'true' }),
@@ -2879,8 +2936,8 @@ export default {
         };
         let i = 0;
         trayList.replaceChildren(...groups.map((g) => {
-          const head = h('span', { class: 'pl-tray-grp-h', 'data-tint': g.tint, 'aria-hidden': 'true' }, h('span', { class: 'pl-chip-dot' }), g.name ? h('span', { text: g.name }) : null);
-          return h('li', { class: 'pl-tray-grp', 'data-tint': g.tint },
+          const head = h('span', { class: 'pl-tray-grp-h', 'data-tint': g.tint, 'aria-hidden': 'true' }, g.before ? null : h('span', { class: 'pl-chip-dot' }), g.name ? h('span', { text: g.name }) : null);
+          return h('li', { class: `pl-tray-grp${g.before ? ' is-before' : ''}`, 'data-tint': g.tint },
             head, h('ul', { class: 'pl-tray-sub', 'aria-label': g.name || `${g.tint} to-dos` }, ...g.its.map((it) => chipFor(it, i++))));
         }));
         trayEmpty.hidden = items.length > 0;
@@ -2907,6 +2964,9 @@ export default {
       check: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.3l2.6 2.6 5-5.4"/></svg>',
       pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v1H7v-1l3-3-1-6z"/><path d="M12 14v6"/></svg>',
       trash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg>',
+      folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18.5v-12h6l2 2.5h9v9.5z"/></svg>',
+      dots: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3"/></svg>',
+      move: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18.5v-12h6l2 2.5h9v9.5z"/><path d="M8.5 13.8h6M12.3 11.3l2.5 2.5-2.5 2.5"/></svg>',
       back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
     };
     const iconBtn = (cls, name, label, onclick) => { const b = h('button', { class: `sp-ib ${cls}`, type: 'button', 'aria-label': label, title: label, onclick }); b.innerHTML = ICON[name]; return b; };
@@ -2923,19 +2983,28 @@ export default {
       };
       const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
       const K = isMac ? '⌘' : 'Ctrl+';
+      // round 43: folders. `where` = the folder you're in (new notes go there); which ones are open is this device's business
+      const OPEN_KEY = 'hub.v1.folders';
+      const openFolders = new Set((() => { try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } })());
+      const keepOpenFolders = () => { try { localStorage.setItem(OPEN_KEY, JSON.stringify([...openFolders].filter((x) => noteById(x)))); } catch { /* private mode */ } };
+      let where = null, naming = null;   // naming = { id | null, into, row, input }: the name being typed
+      const here = () => (where && noteById(where)?.folder ? where : null);
       // trash keeps 30 days, like Notes
       for (const n of [...sc().notes]) if (n.deleted && Date.now() - n.deleted > 30 * 864e5) store.actions.scratchPurge(n.id);
 
       const sideTitle = h('h3', { class: 'sp-folder-t', text: 'Notes' });
       const folderBack = h('button', { class: 'sp-link sp-folder-back', type: 'button', hidden: true, onclick: () => setFolder('notes') }, h('span', { 'aria-hidden': 'true', text: '‹ ' }), 'Notes');
       const search = h('input', { class: 'sp-search', type: 'search', placeholder: 'Search', 'aria-label': 'Search', autocomplete: 'off', spellcheck: 'false' });
+      const addFolder = h('button', { class: 'sp-link sp-add-folder', type: 'button', text: '+ folder', onclick: () => nameFolder(null, null) });
       const list = h('div', { class: 'sp-list', role: 'list', 'aria-label': 'Notes' });
+      const undoT = h('span', { class: 'sp-undo-t' }), undoB = h('button', { class: 'sp-link', type: 'button', text: 'undo' });
+      const undoRow = h('div', { class: 'sp-undo', role: 'status', hidden: true }, undoT, undoB);
       const none = h('p', { class: 'sp-none', text: 'No Notes', hidden: true });
       const trashRow = h('button', { class: 'sp-trash-row', type: 'button', onclick: () => setFolder('trash') });
       const countEl = h('p', { class: 'sp-count' });
       const newBtn = iconBtn('sp-new', 'compose', `New Note (${K}N)`, () => newNote());
       const side = h('div', { class: 'sp-side' },
-        h('div', { class: 'sp-side-top' }, folderBack, sideTitle, newBtn), search, list, none, trashRow, countEl);
+        h('div', { class: 'sp-side-top' }, folderBack, sideTitle, newBtn), search, addFolder, list, none, undoRow, trashRow, countEl);
 
       const backBtn = h('button', { class: 'sp-link sp-back', type: 'button', onclick: () => showPane('list') }, h('span', { 'aria-hidden': 'true', text: '‹ ' }), 'Notes');
       const dateEl = h('p', { class: 'sp-date' });
@@ -2944,7 +3013,11 @@ export default {
       const outBtn = iconBtn('sp-depth', 'outdent', 'Bullet out a level (Shift+Tab)', inNote(() => bullets.shift(-1)));
       const inBtn = iconBtn('sp-depth', 'indent', 'Bullet in a level (Tab)', inNote(() => bullets.shift(1)));
       const ckBtn = iconBtn('sp-ck-btn', 'check', `Checklist (${K}⇧L)`, inNote(() => toggleChecklist()));
-      for (const b of [liBtn, outBtn, inBtn, ckBtn]) b.addEventListener('mousedown', (e) => e.preventDefault());   // the caret stays in the note: press, then keep typing
+      // round 43: small pictures for the text. Plain characters (\uFE0E keeps a phone from turning them into emoji), so they save, sync and search like words
+      const MARKS = [['★', 'star'], ['♥\uFE0E', 'heart'], ['✓', 'tick'], ['!', 'exclamation mark'], ['?', 'question mark'], ['☀\uFE0E', 'sun'], ['☾', 'moon'], ['❄\uFE0E', 'snowflake'], ['✿', 'flower'], ['→', 'arrow']];
+      const marks = MARKS.map(([ch, name]) => h('button', { class: 'sp-ib sp-mark', type: 'button', 'aria-label': `Add a ${name}`.replace('a exc', 'an exc').replace('a arr', 'an arr'), title: name, onclick: inNote(() => { ed.focus({ preventScroll: true }); document.execCommand('insertText', false, ch); }) }, h('span', { 'aria-hidden': 'true', text: ch })));
+      for (const b of [liBtn, outBtn, inBtn, ckBtn, ...marks]) b.addEventListener('mousedown', (e) => e.preventDefault());   // the caret stays in the note: press, then keep typing
+      const moveBtn = iconBtn('sp-move-btn', 'move', 'Move to a folder', () => { if (openId) moveMenu(openId, moveBtn); });
       const pinBtn = iconBtn('sp-pin-btn', 'pin', 'Pin', () => togglePin());
       const delBtn = iconBtn('sp-del-btn', 'trash', 'Delete', () => trashOpen());
       const recoverBtn = h('button', { class: 'sp-link sp-recover', type: 'button', text: 'Recover', hidden: true, onclick: () => recover() });
@@ -2958,9 +3031,10 @@ export default {
       const findQ = h('span', { class: 'sp-find-q' });
       const findBar = h('div', { class: 'sp-find', role: 'group', 'aria-label': 'Matches in this note', hidden: true }, findQ, findN, findPrev, findNext, findX);
       const paper = h('div', { class: 'sp-paper' }, dateEl, ed);
+      const foot = h('div', { class: 'sp-foot', role: 'toolbar', 'aria-label': 'Add to the note' }, h('div', { class: 'sp-foot-l' }, liBtn, ckBtn, outBtn, inBtn), h('div', { class: 'sp-foot-m' }, marks));
       const main = h('div', { class: 'sp-main' },
-        h('div', { class: 'sp-bar' }, backBtn, h('span', { class: 'sp-bar-gap' }), recoverBtn, purgeBtn, outBtn, inBtn, liBtn, ckBtn, pinBtn, delBtn, iconBtn('sp-new sp-new-2', 'compose', `New Note (${K}N)`, () => newNote())),
-        findBar, paper);
+        h('div', { class: 'sp-bar' }, backBtn, h('span', { class: 'sp-bar-gap' }), recoverBtn, purgeBtn, moveBtn, pinBtn, delBtn, iconBtn('sp-new sp-new-2', 'compose', `New Note (${K}N)`, () => newNote())),
+        findBar, paper, foot);
       const shell = h('div', { class: 'sp', 'data-pane': 'list' }, side, main);
       const sec = h('section', { class: 'pl-view pl-scratch', 'data-sub': 'scratchpad', 'aria-label': 'Scratchpad' }, viewHead('scratchpad'), shell);
 
@@ -2984,33 +3058,53 @@ export default {
       }
 
       // ---- list ----
-      const visible = () => sc().notes.filter((n) => (folder === 'trash' ? n.deleted : !n.deleted) && (!query || info(n).text.includes(query)));
+      const visible = () => sc().notes.filter((n) => !n.folder && (folder === 'trash' ? n.deleted : !n.deleted) && (!query || info(n).text.includes(query)));
       const itemEls = new Map();
-      function itemEl(n) {
-        const c = info(n), sn = query && snippet(c.lines, query);
-        const b = h('button', { class: 'sp-item', type: 'button', 'data-id': n.id, 'aria-current': n.id === openId ? 'true' : null },
+      const shown = () => [...itemEls.keys()].map(noteById).filter(Boolean);   // in the order they're listed
+      function itemEl(n, depth = 0, tag = false) {
+        const c = info(n), sn = query && snippet(c.lines, query), inF = tag && pathOf(sc().notes, n.id).at(-1);
+        const b = h('button', { class: 'sp-item', type: 'button', 'data-id': n.id, 'aria-current': n.id === openId ? 'true' : null, style: depth ? `--d:${Math.min(depth, 6)}` : null },
           h('span', { class: 'sp-item-t', text: c.title }),
-          h('span', { class: 'sp-item-s' }, h('span', { class: 'sp-item-d', text: when(n.updated) }), sn ? h('span', { class: 'sp-item-p' }, sn[0], h('mark', { text: sn[1] }), sn[2]) : h('span', { class: 'sp-item-p', text: c.preview })));
+          h('span', { class: 'sp-item-s' }, inF ? h('span', { class: 'sp-item-f', text: inF }) : null, h('span', { class: 'sp-item-d', text: when(n.updated) }), sn ? h('span', { class: 'sp-item-p' }, sn[0], h('mark', { text: sn[1] }), sn[2]) : h('span', { class: 'sp-item-p', text: c.preview })));
         b.addEventListener('click', () => pick(n.id));
+        if (folder === 'notes') { b.addEventListener('contextmenu', (e) => { e.preventDefault(); moveMenu(n.id, b); }); b.addEventListener('pointerdown', (e) => dragRow(e, n.id, b)); }
         return b;
       }
       function renderList() {
         clearTimeout(listT); listT = 0;
-        const notes = visible().sort((a, b) => b.updated - a.updated);
-        const pinned = folder === 'notes' ? notes.filter((n) => n.pinned) : [];
-        const rest = folder === 'notes' ? notes.filter((n) => !n.pinned) : notes;
-        const out = [];
+        const notes = visible().sort((a, b) => b.updated - a.updated), tree = folder === 'notes' && !query;
+        const pinned = folder === 'notes' ? notes.filter((n) => n.pinned) : [], out = [];
         itemEls.clear();
-        const push = (n) => { const e = itemEl(n); itemEls.set(n.id, e); out.push(e); };
-        if (pinned.length) { out.push(h('h4', { class: 'sp-group', text: 'Pinned' })); pinned.forEach(push); }
+        const push = (n, depth, tag) => { const e = itemEl(n, depth, tag); itemEls.set(n.id, e); out.push(e); };
+        if (pinned.length) { out.push(h('h4', { class: 'sp-group', text: 'Pinned' })); pinned.forEach((n) => push(n, 0, true)); }
         let g = null;
-        for (const n of rest) { const gg = query ? (pinned.length ? 'Notes' : null) : group(n.updated); if (gg && gg !== g) { g = gg; out.push(h('h4', { class: 'sp-group', text: g })); } push(n); }
+        const dated = (n) => { const gg = query ? (pinned.length ? 'Notes' : null) : group(n.updated); if (gg && gg !== g) { g = gg; out.push(h('h4', { class: 'sp-group', text: g })); } };
+        if (!tree) for (const n of folder === 'notes' ? notes.filter((x) => !x.pinned) : notes) { dated(n); push(n, 0, folder === 'notes'); }
+        else {
+          const rows = folderTree(sc().notes, openFolders, (n) => n.pinned);
+          if (naming && !naming.id && !naming.into) out.push(naming.row);
+          rows.forEach(({ n, depth, count }, i) => {
+            if (!n.folder) { if (!depth) dated(n); push(n, depth); return; }
+            out.push(naming?.id === n.id ? naming.row : folderEl(n, depth, count));
+            if (naming && !naming.id && naming.into === n.id) out.push(naming.row);
+            else if (openFolders.has(n.id) && !(rows[i + 1]?.depth > depth)) out.push(h('button', { class: 'sp-empty', type: 'button', style: `--d:${Math.min(depth + 1, 6)}`, text: '+ note', 'aria-label': `New note in ${n.name}`, onclick: () => { where = n.id; newNote(); } }));
+          });
+        }
+        if (naming && tree && !out.includes(naming.row)) {   // its folder went away on another device: a new name goes to the top
+          if (naming.id) naming = null; else { naming.into = null; naming.row.style.setProperty('--d', 0); out.unshift(naming.row); }
+        }
+        // the list is rebuilt under whatever has focus: a name being typed, or a folder's own button
+        const act = document.activeElement, had = list.contains(act) ? (act === naming?.input ? act : act.closest('.sp-fold')?.dataset.id) : null, cls = had && had !== act && [...act.classList].find((c) => c.startsWith('sp-fold-')), sel = had === act && had ? [act.selectionStart, act.selectionEnd] : null;
+        painting = true;
         list.replaceChildren(...out);
-        none.hidden = notes.length > 0;
+        if (sel) { act.focus({ preventScroll: true }); act.setSelectionRange(...sel); } else if (cls) list.querySelector(`.sp-fold[data-id="${had}"] .${cls}`)?.focus({ preventScroll: true });
+        painting = false;
+        addFolder.hidden = !tree;
+        none.hidden = out.length > 0;
         const deleted = sc().notes.filter((n) => n.deleted).length;
         trashRow.hidden = folder === 'trash' || !deleted;
         trashRow.textContent = `Recently Deleted · ${deleted}`;
-        const total = sc().notes.filter((n) => (folder === 'trash' ? n.deleted : !n.deleted)).length;
+        const total = sc().notes.filter((n) => !n.folder && (folder === 'trash' ? n.deleted : !n.deleted)).length;
         countEl.textContent = `${total} ${total === 1 ? 'Note' : 'Notes'}`;
         sideTitle.textContent = folder === 'trash' ? 'Recently Deleted' : 'Notes';
         folderBack.hidden = folder !== 'trash';
@@ -3019,10 +3113,167 @@ export default {
       function setFolder(f) {
         folder = f; clearQuery();
         renderList();
-        const first = visible().sort((a, b) => b.updated - a.updated)[0];
+        const first = shown()[0];
         open(first?.id || null, false);
-        (list.querySelector('.sp-item') || search).focus({ preventScroll: true });
+        (list.querySelector('.sp-item, .sp-fold-b') || search).focus({ preventScroll: true });
       }
+
+      // ---- round 43: folders ----
+      let painting = false, undoTimer = 0, pressing = false;
+      listen(document, 'pointerdown', () => { pressing = true; }, true);
+      for (const ev of ['pointerup', 'pointercancel']) listen(document, ev, () => { pressing = false; }, true);
+      const row = (fid, part = 'b') => list.querySelector(`.sp-fold[data-id="${fid}"] .sp-fold-${part}`);
+      const own = (fn) => { selfWrite = true; try { return fn(); } finally { selfWrite = false; } };
+      function folderEl(n, depth, count) {
+        const isOpen = openFolders.has(n.id), say = `${n.name}, folder, ${count} ${count === 1 ? 'note' : 'notes'}`;
+        const b = h('button', { class: 'sp-fold-b', type: 'button', 'aria-expanded': String(isOpen), 'aria-label': say }, h('span', { class: 'sp-fold-v', 'aria-hidden': 'true', text: '›' }), h('span', { class: 'sp-fold-n', text: n.name }), h('span', { class: 'sp-fold-c', text: count || '' }));
+        b.firstChild.insertAdjacentHTML('afterend', ICON.folder);
+        b.addEventListener('click', () => toggleFolder(n.id));
+        b.addEventListener('dblclick', () => nameFolder(n.id));
+        const dots = iconBtn('sp-fold-m', 'dots', `More for ${n.name}`, () => folderMenu(n.id, dots));
+        const el = h('div', { class: `sp-fold${here() === n.id ? ' is-here' : ''}`, 'data-id': n.id, style: `--d:${Math.min(depth, 6)}` }, b,
+          h('button', { class: 'sp-ib sp-fold-a', type: 'button', 'aria-label': `New folder in ${n.name}`, title: 'New folder inside', onclick: () => nameFolder(null, n.id) }, h('span', { 'aria-hidden': 'true', text: '+' })), dots);
+        el.addEventListener('contextmenu', (e) => { e.preventDefault(); folderMenu(n.id, dots); });
+        b.addEventListener('pointerdown', (e) => dragRow(e, n.id, el));
+        return el;
+      }
+      function toggleFolder(fid, on = !openFolders.has(fid)) {
+        if (on) { openFolders.add(fid); where = fid; } else { openFolders.delete(fid); where = parentOf(sc().notes, fid); }
+        keepOpenFolders(); renderList();
+      }
+      /** Type a folder's name in place: a new one inside `into` (null = no folder), or `fid`'s new name. */
+      function nameFolder(fid, into = null) {
+        if (naming) endNaming(true);
+        if (query) clearQuery();   // the folders aren't in the list while searching
+        const at = fid || into, depth = at ? around(sc().notes, at).length + (fid ? 0 : 1) : 0;
+        if (!fid && into) { openFolders.add(into); keepOpenFolders(); }
+        const input = h('input', { class: 'sp-fold-in', type: 'text', maxlength: '80', placeholder: 'folder name', 'aria-label': fid ? 'Folder name' : into ? `Name the new folder in ${noteById(into).name}` : 'Name the new folder', autocomplete: 'off', value: fid ? noteById(fid).name : '' });
+        naming = { id: fid, into, input, row: h('div', { class: 'sp-fold is-naming', style: `--d:${Math.min(depth, 6)}` }, input) };
+        input.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.isComposing) return;
+          if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); const back = endNaming(e.key === 'Enter'); (back && row(back) || addFolder).focus({ preventScroll: true }); }
+        });
+        input.addEventListener('blur', () => {   // clicking away keeps a typed name, once what was clicked has had its click
+          const n = naming, w = where; if (painting || n?.input !== input) return;
+          const fin = () => setTimeout(() => { if (naming !== n) return; const now = where; endNaming(true); if (now !== w) { where = now; renderList(); } }, 0);
+          if (pressing) addEventListener('pointerup', fin, { once: true }); else fin();
+        });
+        renderList();
+        input.focus({ preventScroll: true }); input.select(); naming.row.scrollIntoView({ block: 'nearest' });
+      }
+      /** Returns the folder to put focus on. */
+      function endNaming(keep) {
+        const n = naming; if (!n) return null; naming = null;
+        const name = keep ? n.input.value.trim() : '', f = n.id && noteById(n.id);
+        let at = n.id || n.into;
+        if (f && name && name !== f.name) { own(() => store.actions.scratchSave({ ...f, name, updated: Date.now() })); announce(`Renamed ${name}`); }
+        else if (!n.id && name) {
+          const into = n.into && noteById(n.into) ? n.into : null;
+          at = own(() => store.actions.scratchFolder(name, into)).id; where = at; openFolders.add(at); keepOpenFolders();
+          if (n.take) { moveTo(n.take, at); return at; }
+          announce(into ? `Added ${name} in ${noteById(into).name}` : `Added ${name}`);
+        }
+        renderList(); if (at) row(at)?.scrollIntoView({ block: 'nearest' });
+        return at;
+      }
+      function showUndo(text, back) {
+        if (single() && shell.dataset.pane === 'editor') foot.before(undoRow); else trashRow.before(undoRow);   // a phone shows one side at a time
+        undoT.textContent = text; undoRow.hidden = false;
+        undoB.onclick = () => { const f = document.activeElement === undoB; undoRow.hidden = true; back(); if (f) (list.querySelector('.sp-fold-b, .sp-item') || search).focus({ preventScroll: true }); announce('Undone'); };
+        const hide = () => { if (undoRow.contains(document.activeElement)) undoTimer = setTimeout(hide, 2000); else undoRow.hidden = true; };
+        clearTimeout(undoTimer); undoTimer = setTimeout(hide, 8000);
+      }
+      /** The folder goes; what's in it moves up a level. */
+      function deleteFolder(fid) {
+        flush();
+        const f = noteById(fid); if (!f) return;
+        const moves = dissolve(sc().notes, fid), up = parentOf(sc().notes, fid), wasOpen = openFolders.has(fid);
+        own(() => { store.actions.scratchMove(moves); store.actions.scratchPurge(fid); });
+        if (where === fid) where = up;
+        openFolders.delete(fid); keepOpenFolders(); renderList();
+        showUndo(`deleted ${f.name}`, () => {
+          flush(); own(() => { store.actions.scratchSave(f); store.actions.scratchMove(moves.filter((m) => parentOf(sc().notes, m.id) === m.in).map((m) => ({ id: m.id, in: fid }))); });   // (not what was moved elsewhere since)
+          if (wasOpen) openFolders.add(fid); keepOpenFolders(); renderList();
+        });
+        announce(`Deleted ${f.name}.${moves.length ? ' What was in it moved up a level.' : ''} Undo is under the list.`);
+        (up && row(up) || list.querySelector('.sp-fold-b') || list.querySelector('.sp-item') || addFolder).focus({ preventScroll: true });
+      }
+      function moveTo(nid, to) {
+        flush();
+        if (!noteById(nid) || !canMove(sc().notes, nid, to)) return;
+        const from = parentOf(sc().notes, nid), n = noteById(nid), what = n.folder ? n.name : info(n).title, dest = to ? noteById(to).name : 'no folder';
+        const put = (x) => { own(() => store.actions.scratchMove([{ id: nid, in: x }])); if (x) for (const p of [...around(sc().notes, x), x]) openFolders.add(p); if (nid === openId) where = x; keepOpenFolders(); renderList(); paintBar(); };
+        put(to);
+        showUndo(`moved to ${dest}`, () => { flush(); if (noteById(nid) && canMove(sc().notes, nid, from)) put(from); });
+        announce(`Moved ${what} to ${dest}`);
+        (n.folder ? row(nid) : itemEls.get(nid))?.scrollIntoView({ block: 'nearest' });
+      }
+
+      // a small menu beside its button: arrows, Enter, Escape
+      let menuEl = null;
+      function closeMenu(refocus) { const m = menuEl; if (!m) return; menuEl = null; m.box.remove(); if (refocus && m.at.isConnected) m.at.focus({ preventScroll: true }); }
+      function menu(at, label, items) {   // items: [text, action, depth, on]
+        closeMenu();
+        const box = h('div', { class: 'sp-menu', role: 'menu', popover: 'manual', 'aria-label': label }, h('p', { class: 'sp-menu-h', 'aria-hidden': 'true', text: label }),
+          ...items.map(([text, fn, depth = 0, on = false]) => h('button', { type: 'button', role: 'menuitem', tabindex: '-1', disabled: on, style: `--d:${Math.min(depth, 6)}`, onclick: () => { closeMenu(true); fn(); } }, h('span', { text }), on ? h('span', { class: 'sp-menu-on', text: 'here now' }) : null)));
+        const btns = () => [...box.querySelectorAll('button:not(:disabled)')];
+        box.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          const b = btns(), i = b.indexOf(document.activeElement), to = { ArrowDown: (i + 1) % b.length, ArrowUp: (i - 1 + b.length) % b.length, Home: 0, End: b.length - 1 }[e.key];
+          if (to != null) { e.preventDefault(); b[to].focus(); }
+          else if (e.key === 'Escape' || e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); closeMenu(true); }
+        });
+        box.addEventListener('focusout', (e) => { if (menuEl?.box === box && e.relatedTarget && !box.contains(e.relatedTarget)) closeMenu(); });
+        shell.append(box); menuEl = { box, at }; box.showPopover?.();
+        const r = at.getBoundingClientRect(), w = box.offsetWidth, hh = box.offsetHeight;
+        box.style.left = `${clamp(r.left, 12, Math.max(12, innerWidth - w - 12))}px`;
+        box.style.top = `${r.bottom + 4 + hh <= innerHeight - 12 ? r.bottom + 4 : Math.max(12, r.top - 4 - hh)}px`;
+        btns()[0]?.focus({ preventScroll: true });
+      }
+      listen(document, 'pointerdown', (e) => { if (menuEl && !menuEl.box.contains(e.target)) closeMenu(); });
+      listen(window, 'hashchange', () => closeMenu());
+      function moveMenu(nid, at) {
+        const all = sc().notes, now = parentOf(all, nid), to = targets(all, nid);
+        menu(at, 'move to', [...(now || to.length ? [['no folder', () => moveTo(nid, null), 0, !now]] : []), ...to.map((t) => [t.name, () => moveTo(nid, t.id), t.depth, t.id === now]),
+          ...(noteById(nid)?.folder ? [] : [['+ new folder', () => { if (single()) shell.dataset.pane = 'list'; nameFolder(null, null); naming.take = nid; }]])]);
+      }
+      const folderMenu = (fid, at) => menu(at, noteById(fid).name, [['new note', () => { where = fid; openFolders.add(fid); keepOpenFolders(); newNote(); }], ['new folder inside', () => nameFolder(null, fid)], ['rename', () => nameFolder(fid)], ['move to…', () => moveMenu(fid, row(fid, 'm') || at)], ['delete folder', () => deleteFolder(fid)]]);
+
+      // drag a note or folder onto a folder (mouse and trackpad; a phone has "move to")
+      let carry = null;
+      function dragRow(e, nid, el) {
+        if (e.button || e.pointerType !== 'mouse' || carry || naming) return;
+        const c = carry = { nid, el, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, ghost: null, to: undefined, over: null, timer: 0, raf: 0 };
+        const mark = (over) => { if (c.over === over) return; c.over?.classList.remove('is-drop'); over?.classList.add('is-drop'); c.over = over; clearTimeout(c.timer); const fid = over?.dataset.id; if (fid && noteById(fid)?.folder && !openFolders.has(fid)) c.timer = setTimeout(() => { openFolders.add(fid); keepOpenFolders(); c.over = null; renderList(); aim(); }, 700); };   // held over a closed folder: it opens
+        const aim = () => {
+          const hit = document.elementFromPoint(c.x, c.y), inList = hit && side.contains(hit), it = inList && hit.closest('.sp-fold, .sp-item');
+          const to = !inList ? undefined : it ? (noteById(it.dataset.id)?.folder ? it.dataset.id : parentOf(sc().notes, it.dataset.id)) : null;
+          c.to = to !== undefined && canMove(sc().notes, nid, to) ? to : undefined;
+          mark(c.to === undefined ? null : c.to ? row(c.to)?.parentNode : list);
+        };
+        const step = () => { const r = list.getBoundingClientRect(), v = c.y < r.top + 30 ? -8 : c.y > r.bottom - 30 ? 8 : 0; if (v && c.x >= r.left && c.x <= r.right) { const was = list.scrollTop; list.scrollTop += v; if (was !== list.scrollTop) aim(); } c.raf = requestAnimationFrame(step); };
+        const move = (ev) => {
+          c.x = ev.clientX; c.y = ev.clientY;
+          if (!c.ghost) {
+            if (Math.hypot(c.x - c.sx, c.y - c.sy) < 5) return;
+            const n = noteById(nid); if (!n) { end(); return; }
+            c.ghost = h('div', { class: 'sp-ghost', popover: 'manual', 'aria-hidden': 'true', text: n.folder ? n.name : info(n).title }); shell.append(c.ghost); c.ghost.showPopover?.();
+            el.classList.add('is-carried'); shell.classList.add('is-carrying'); c.raf = requestAnimationFrame(step);
+          }
+          ev.preventDefault(); c.ghost.style.left = `${c.x + 12}px`; c.ghost.style.top = `${c.y + 8}px`; aim();
+        };
+        const end = (ev) => {
+          carry = null; clearTimeout(c.timer); cancelAnimationFrame(c.raf); mark(null); clearTimeout(c.timer); c.ghost?.remove(); el.classList.remove('is-carried'); shell.classList.remove('is-carrying');
+          removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', end); removeEventListener('blur', end); removeEventListener('keydown', key, true);
+          if (c.ghost) { const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); }; addEventListener('click', eat, { capture: true, once: true }); const off = () => setTimeout(() => removeEventListener('click', eat, true), 0); if (ev?.type === 'pointerup') off(); else addEventListener('pointerup', off, { once: true }); }   // letting go isn't a click
+        };
+        const up = (ev) => { const go = c.ghost && c.to !== undefined; end(ev); if (go) moveTo(nid, c.to); };
+        const key = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); end(); } };
+        addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', end); addEventListener('blur', end); addEventListener('keydown', key, true);
+        c.end = end;
+      }
+      cleanups.push(() => { carry?.end(); clearTimeout(undoTimer); });
 
       // ---- editor ----
       function paintBar() {
@@ -3031,10 +3282,10 @@ export default {
         dateEl.textContent = d ? `${MONTH[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} at ${clock(d)}` : '';
         pinBtn.setAttribute('aria-pressed', String(!!n?.pinned));
         pinBtn.setAttribute('aria-label', n?.pinned ? 'Unpin' : 'Pin'); pinBtn.title = n?.pinned ? 'Unpin' : 'Pin';
-        for (const b of [liBtn, ckBtn, pinBtn, delBtn]) b.hidden = del;
+        for (const b of [moveBtn, pinBtn, delBtn, foot]) b.hidden = del;
         paintLists();
         recoverBtn.hidden = purgeBtn.hidden = !del;
-        pinBtn.disabled = delBtn.disabled = !n;
+        pinBtn.disabled = delBtn.disabled = moveBtn.disabled = !n;
         ed.contentEditable = del ? 'false' : 'true';
         ed.classList.toggle('is-trash', del);
       }
@@ -3044,6 +3295,11 @@ export default {
         if (prev && prev.id !== nid && !prev.deleted && !info(prev).text.trim()) { cache.delete(prev.id); selfWrite = true; store.actions.scratchPurge(prev.id); selfWrite = false; listSoon(); }   // empty notes vanish
         openId = nid && noteById(nid) ? nid : null;
         const n = openId && noteById(openId);
+        if (n && !n.deleted) {   // round 43: you're in its folder now, and the list shows it there
+          const up = around(sc().notes, nid), was = here(), shut = up.filter((p) => !openFolders.has(p)); where = up.at(-1) || null;
+          if (shut.length && !n.pinned && !query) { shut.forEach((p) => openFolders.add(p)); keepOpenFolders(); renderList(); }
+          else if (was !== where) for (const e of list.querySelectorAll('.sp-fold')) e.classList.toggle('is-here', e.dataset.id === where);
+        }
         ed.innerHTML = (n?.html && sanitizeHtml(n.html)) || '<div><br></div>';
         for (const [id, e] of itemEls) { if (id === openId) e.setAttribute('aria-current', 'true'); else e.removeAttribute('aria-current'); }
         paintBar();
@@ -3110,8 +3366,9 @@ export default {
       });
       function caretEnd() { const r = document.createRange(); r.selectNodeContents(ed.lastElementChild || ed); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
       function newNote() {
+        if (naming) endNaming(true);   // named a folder, then pressed New Note: it goes in there
         folder = 'notes'; clearQuery();   // a new note wouldn't be among the matches
-        selfWrite = true; const n = store.actions.scratchNew(); selfWrite = false;
+        selfWrite = true; const n = store.actions.scratchNew(here()); selfWrite = false;
         open(n.id, false);
         renderList();
         ed.focus({ preventScroll: true });
@@ -3154,13 +3411,13 @@ export default {
         if (e) {
           const c = info(n);
           e.querySelector('.sp-item-t').textContent = c.title; if (!query) e.querySelector('.sp-item-p').textContent = c.preview; e.querySelector('.sp-item-d').textContent = when(n.updated);
-          const firstOfGroup = e.previousElementSibling?.classList.contains('sp-group');
+          const firstOfGroup = e.previousElementSibling?.matches('.sp-group, .sp-fold');
           if (!firstOfGroup) listSoon();   // floats to the top, like Notes
         } else listSoon();
         clearTimeout(saveT); saveT = setTimeout(flush, 250);
         if (dateEl.textContent === '') paintBar();
       }
-      ed.addEventListener('focus', () => { if (!openId && folder === 'notes') { selfWrite = true; const n = store.actions.scratchNew(); selfWrite = false; openId = n.id; selfWrite = true; store.actions.scratchOpen(n.id); selfWrite = false; paintBar(); renderList(); } });
+      ed.addEventListener('focus', () => { if (!openId && folder === 'notes') { selfWrite = true; const n = store.actions.scratchNew(here()); selfWrite = false; openId = n.id; selfWrite = true; store.actions.scratchOpen(n.id); selfWrite = false; paintBar(); renderList(); } });
       const lineAtCaret = () => { const s = getSelection(); if (!s.rangeCount || !ed.contains(s.anchorNode)) return null; let x = s.anchorNode; while (x && x.parentNode !== ed) x = x.parentNode; return x?.nodeType === 1 ? x : null; };
       const selectedLines = () => {
         const s = getSelection(); if (!s.rangeCount) return [];
@@ -3229,7 +3486,7 @@ export default {
           const nid = openId; cache.delete(nid); clearTimeout(saveT); saveT = 0;
           selfWrite = true; store.actions.scratchPurge(nid); selfWrite = false;
           openId = null; renderList();
-          const nxt = visible().sort((a, b) => b.updated - a.updated)[0];
+          const nxt = shown()[0];
           open(nxt?.id || null, !single());
           if (single()) backToList();   // one pane: back to the list, focus on the next note (not <body>)
           announce('Note deleted');
@@ -3253,14 +3510,14 @@ export default {
       function trashOpen() {
         const n = openId && noteById(openId); if (!n) return;
         flush();
-        const nxtList = visible().sort((a, b) => b.updated - a.updated), i = nxtList.findIndex((x) => x.id === n.id);
+        const nxtList = shown(), i = nxtList.findIndex((x) => x.id === n.id);
         if (!info(n).text.trim()) { selfWrite = true; store.actions.scratchPurge(n.id); selfWrite = false; }
         else { n.deleted = Date.now(); n.pinned = false; selfWrite = true; store.actions.scratchSave(n); selfWrite = false; }
         openId = null; renderList();
         const nxt = nxtList[i + 1] || nxtList[i - 1];
         open(nxt && nxt.id !== n.id ? nxt.id : null, false);
         if (single()) backToList();
-        else (itemEls.get(openId) || list.querySelector('.sp-item') || newBtn).focus({ preventScroll: true });
+        else (itemEls.get(openId) || list.querySelector('.sp-item, .sp-fold-b') || newBtn).focus({ preventScroll: true });
         announce('Moved to Recently Deleted');
       }
       function recover() {
@@ -3272,7 +3529,7 @@ export default {
         const n = openId && noteById(openId); if (!n?.deleted) return;
         selfWrite = true; store.actions.scratchPurge(n.id); selfWrite = false; cache.delete(n.id);
         openId = null; renderList();
-        const nxt = visible().sort((a, b) => b.updated - a.updated)[0];
+        const nxt = shown()[0];
         open(nxt?.id || null, false);
         if (single()) shell.dataset.pane = 'list';
         (list.querySelector('.sp-item') || folderBack).focus({ preventScroll: true });
@@ -3285,9 +3542,18 @@ export default {
         else if (e.key === 'ArrowDown' || e.key === 'Enter') { const f = list.querySelector('.sp-item'); if (f) { e.preventDefault(); f.focus(); if (e.key === 'Enter') f.click(); } }
       });
       list.addEventListener('keydown', (e) => {
-        const it = e.target.closest('.sp-item'); if (!it) return;
-        const all = [...list.querySelectorAll('.sp-item')], i = all.indexOf(it);
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = all[clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, all.length - 1)]; n.focus(); open(n.dataset.id, false); }
+        const it = e.target.closest('.sp-item, .sp-fold-b'); if (!it || e.metaKey || e.ctrlKey || e.altKey) return;
+        const all = [...list.querySelectorAll('.sp-item, .sp-fold-b')], i = all.indexOf(it), fid = it.classList.contains('sp-fold-b') ? it.parentNode.dataset.id : null;
+        const up = folder === 'notes' && parentOf(sc().notes, fid || it.dataset.id);
+        const stop = () => { e.preventDefault(); e.stopPropagation(); };
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = all[clamp(i + (e.key === 'ArrowDown' ? 1 : -1), 0, all.length - 1)]; n.focus(); if (n.dataset.id) { const t = n.dataset.id; open(t, false); itemEls.get(t)?.focus(); } }
+        else if (e.key === 'ArrowLeft' && fid && openFolders.has(fid)) { stop(); toggleFolder(fid, false); }
+        else if (e.key === 'ArrowLeft' && (fid || (up && row(up)))) { stop(); if (up) row(up)?.focus(); }
+        else if (fid) {
+          if (e.key === 'ArrowRight') { stop(); if (openFolders.has(fid)) all[i + 1]?.focus(); else toggleFolder(fid, true); }
+          else if (e.key === 'F2') { stop(); nameFolder(fid); }
+          else if (e.key === 'Backspace' || e.key === 'Delete') { stop(); deleteFolder(fid); }
+        }
         else if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); pick(it.dataset.id); }
         else if ((e.key === 'Backspace' || e.key === 'Delete') && folder === 'notes') { e.preventDefault(); open(it.dataset.id, false); trashOpen(); }
       });
@@ -3300,10 +3566,19 @@ export default {
         else if (k === 'g' && !e.altKey && query && openId) { e.preventDefault(); flip(e.shiftKey ? -1 : 1); }
       });
 
+      // a phone's keyboard covers the foot of the page: the icons ride just above it
+      const vv = window.visualViewport;
+      function rideKeyboard() {
+        const on = !finePointer && document.activeElement === ed && vv, b = main.getBoundingClientRect();
+        const over = on ? clamp(b.bottom - (vv.offsetTop + vv.height), 0, Math.max(0, b.height - foot.offsetHeight - 60)) : 0;
+        foot.style.transform = over > 1 ? `translateY(${-over}px)` : ''; paper.style.scrollPaddingBottom = paper.style.paddingBottom = over > 1 ? `${over + 48}px` : '';
+      }
+      if (vv) { listen(vv, 'resize', rideKeyboard); listen(vv, 'scroll', rideKeyboard); listen(document, 'scroll', rideKeyboard, { capture: true, passive: true }); listen(ed, 'focus', rideKeyboard); listen(ed, 'blur', rideKeyboard); }
+
       // narrow: one pane at a time
       function showPane(p) { shell.dataset.pane = p; if (p === 'list') (itemEls.get(openId) || list.querySelector('.sp-item'))?.focus({ preventScroll: true }); }
       const single = () => shell.clientWidth > 0 && shell.clientWidth <= 620;   // matches the @container query in planner.css
-      function backToList() { shell.dataset.pane = 'list'; (itemEls.get(openId) || list.querySelector('.sp-item') || newBtn).focus({ preventScroll: true }); }
+      function backToList() { shell.dataset.pane = 'list'; (itemEls.get(openId) || list.querySelector('.sp-item, .sp-fold-b') || newBtn).focus({ preventScroll: true }); }
 
       // first paint: the last open note
       const start = sc().openId && noteById(sc().openId) && !noteById(sc().openId).deleted ? sc().openId : null;
@@ -3317,7 +3592,7 @@ export default {
         shown() {},   // round 11: landing here leaves focus on the title so ← → keep working; typing jumps into the note (type below)
         type() { if (finePointer && openId && !noteById(openId)?.deleted && shell.dataset.pane === 'editor' && ed.getClientRects().length) { ed.focus({ preventScroll: true }); caretEnd(); } },
         leave: flush,
-        export: () => sc().notes.filter((n) => !n.deleted).map((n) => ({ id: n.id, title: info(n).title, text: noteText(n.html) })),
+        export: () => sc().notes.filter((n) => !n.deleted && !n.folder).map((n) => ({ id: n.id, title: info(n).title, text: noteText(n.html) })),
       };
     }
 

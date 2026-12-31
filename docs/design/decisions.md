@@ -793,3 +793,19 @@ Val: "Incorporate an easy way of bullet pointing in the notes app like in google
 Val: "when i delete a post-it, it should also remove the line associated with the post-it." The line used to stay on the pad, off
 the board. Now sticky notes and life tags take their line with them, and undo puts it back where it was, still a bullet or ticked.
 A line that has since become another note's stays.
+
+
+## Round 43: Note folders, marks, and looking back (2026-12-30)
+
+Val: the notes should work "like Onenote", with nested folders that are "VERY EASY" to add; a few icons for the text that "always live
+at the bottom"; and "i want to be able to go back on the today tab for scheduling. if i didn't complete something, I should be able to
+see what was planned yesterday".
+
+- **Folders** sit in the notes list itself, any depth, not in OneNote's separate columns: fewer clicks, and it fits a phone. + folder →
+  name → Enter; the + on a folder makes one inside it, and it's always in view. Drag to move, or "move to a folder" on a phone. Deleting
+  a folder never deletes notes: they move up a level, with undo.
+- **Marks** ★ ♥ ✓ ! ? ☀ ☾ ❄ ✿ → live in a bar at the foot of the note, with bullets and checklist. Plain characters, so they save and
+  search like words. On a phone the bar rides above the keyboard.
+- **Past days** on the schedule: ‹ goes back as far as a year. What wasn't done has a lantern edge and "→ today"; "move N to today" takes them all.
+  Moving plans it again and leaves the old block, so yesterday still shows what yesterday was. Nothing else can be planned or dragged there.
+- **Left from before.** A to-do planned on an earlier day and not done used to vanish from the tray for good. It now comes back at the top.

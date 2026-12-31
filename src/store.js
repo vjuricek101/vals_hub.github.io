@@ -56,7 +56,7 @@ const state = {
   // Today's notes pad: one line per entry. kind title|text|bullet|check; `task` = the post-it it made; sig/off = pad bookkeeping
   pad: emptySlice.pad(),
   // Scratchpad (Apple Notes mimic) — NOT planner data: never feeds tasks/blocks. html = the note body (first line = title)
-  scratch: emptySlice.scratch(),   // note: { id, html, pinned, created, updated, deleted: null | ms }
+  scratch: emptySlice.scratch(),   // note: { id, html, in: folder id | null, pinned, created, updated, deleted: null | ms } · folder: the same with folder: true, name, html ''
   // Useful links, filed in each class folder: { items: [{ id, course, href, title, note, created }] } (newest first)
   links: emptySlice.links(),
   // Calendar sync (round 32): the imported items Val deleted, so they never come back. hidden: { [src.key or src.series]: ms }
@@ -179,7 +179,14 @@ const actions = {
     if (i < 0) state.scratch.notes.push(note); else state.scratch.notes[i] = note;
     emit('scratch', state.scratch); return note;
   },
-  scratchNew() { const t = Date.now(); return actions.scratchSave({ id: id('n'), html: '', pinned: false, created: t, updated: t, deleted: null }); },
+  /** `into`: the folder it goes in (round 43), or null. */
+  scratchNew(into = null) { const t = Date.now(); return actions.scratchSave({ id: id('n'), html: '', in: into, pinned: false, created: t, updated: t, deleted: null }); },
+  scratchFolder(name, into = null) { const t = Date.now(); return actions.scratchSave({ id: id('f'), folder: true, name: String(name).trim().slice(0, 80), html: '', in: into, pinned: false, created: t, updated: t, deleted: null }); },
+  /** Put notes and folders somewhere: [{ id, in }]. A note keeps its date. */
+  scratchMove(moves) {
+    const to = new Map(moves.map((m) => [m.id, m.in]));
+    state.scratch.notes = state.scratch.notes.map((n) => (to.has(n.id) ? { ...n, in: to.get(n.id) } : n)); emit('scratch', state.scratch);
+  },
   // which note is open is this device's own business: saved here, never counted as an edit, never synced
   scratchOpen(nid) { if (state.scratch.openId === nid) return; state.scratch.openId = nid; save(); },
   // useful links in a class folder. addLinks takes parsed links ({ href, title, note }) and files them at the top.
@@ -328,7 +335,7 @@ function cleanSlice(k, v) {
   if (k === 'deadlines') return withId(v)?.filter((d) => !Number.isNaN(Date.parse(d.due))).map((d) => ({ ...d, title: str(d.title, 200) || 'untitled', due: new Date(d.due).toISOString(), course: typeof d.course === 'string' ? d.course : null, kind: KINDS.has(d.kind) ? d.kind : 'other', done: num(d.done) > 0 ? num(d.done) : undefined, src: cleanSrc(d.src) })) ?? null;
   if (k === 'blocks') return withId(v)?.filter((b) => DAY_RE.test(b.day)).map((b) => { const start = Math.min(1425, Math.max(0, num(b.start, 540))); return { ...b, label: str(b.label, 200), start, end: Math.min(1440, Math.max(start + 15, num(b.end, start + 60))), skip: days(b.skip), until: DAY_RE.test(b.until) ? b.until : undefined, src: cleanSrc(b.src) }; }) ?? null;
   if (k === 'pad') { const lines = isObj(v) ? withId(v.lines) : null; return lines && { lines: lines.map((l) => ({ ...l, kind: str(l.kind, 20) || 'text', text: str(l.text, 2000) })) }; }
-  if (k === 'scratch') { const notes = isObj(v) ? withId(v.notes) : null; return notes && { notes: notes.map((n) => ({ ...n, html: sanitizeHtml(n.html), pinned: !!n.pinned, created: num(n.created, Date.now()), updated: num(n.updated, Date.now()), deleted: n.deleted == null ? null : num(n.deleted, null) })), openId: typeof v.openId === 'string' ? v.openId : null }; }
+  if (k === 'scratch') { const notes = isObj(v) ? withId(v.notes) : null; return notes && { notes: notes.map((n) => ({ ...n, folder: n.folder === true || undefined, name: n.folder === true ? str(n.name, 80) || 'folder' : undefined, in: typeof n.in === 'string' ? n.in : null, html: sanitizeHtml(n.html), pinned: !!n.pinned, created: num(n.created, Date.now()), updated: num(n.updated, Date.now()), deleted: n.deleted == null ? null : num(n.deleted, null) })), openId: typeof v.openId === 'string' ? v.openId : null }; }
   if (k === 'calendars') return isObj(v) && isObj(v.hidden) ? { hidden: Object.fromEntries(Object.entries(v.hidden).filter(([, t]) => num(t) > 0).map(([key, t]) => [key, num(t)])) } : null;
   if (k === 'links') {
     if (isObj(v) && Array.isArray(v.items)) return { items: v.items.map(cleanLink).filter(Boolean) };
@@ -405,7 +412,7 @@ function refresh() {
     }
     if (k === 'scratch' && !emptied) {   // words being typed are in memory a moment before they count as an edit
       const here = new Map(state.scratch.notes.map((n) => [n.id, n]));
-      theirs.notes = theirs.notes.map((n) => (here.get(n.id)?.updated > n.updated ? here.get(n.id) : n));
+      theirs.notes = theirs.notes.map((n) => (here.get(n.id)?.updated > n.updated ? { ...here.get(n.id), in: n.in, name: n.name } : n));   // (moved over there meanwhile: it stays moved)
     }
     adopting = true;
     try { replaceSlice(k, keepOpen(k, theirs), { remote: true, at }); } finally { adopting = false; }

@@ -67,6 +67,11 @@ store.actions.*        // addTask(text,{x,y,color}) toggleTask(id) editTask(id,t
 - **Notes pad (round 5b).** `state.pad.lines[] = { id, kind:'title'|'text'|'bullet'|'check', text, done, indent, task, sig, off }`
   — the Today pad, one entry per line; `task` links a line to the post-it it made (`sig`/`off` are sync bookkeeping).
   `setPad(lines)` replaces it and emits `'pad'` (the planner calls it debounced while typing).
+- **Folders (round 43).** A folder is an entry in `scratch.notes`: `{ id, folder: true, name, html: '', in }`; a note's `in` is its folder's id or
+  null. Anything listing notes must skip `folder` entries. `scratchNew(into)`, `scratchFolder(name, into)`, `scratchMove([{ id, in }])` (a move
+  keeps the note's date). Tree rules are in `src/folders.js`: a missing or looping parent counts as the top level. Which folders are open:
+  `hub.v1.folders`, this device only.
+- **Planned or not (round 43).** `src/plan.js`: only blocks today or later (or weekly) count as planned; an earlier undone one is `missed`.
 - **Scratchpad (round 5b).** `state.scratch = { notes:[{ id, html, pinned, created, updated, deleted:null|ms }], openId }`.
   Not planner data — nothing reads it but the planner's scratchpad. `scratchSave(note)` upserts, `scratchNew()` → a blank
   note (its bullets are `sp-li` classes on lines: `src/pages/scratch-lists.js`), `scratchOpen(id)`, `scratchPurge(id)` (hard delete; "Recently Deleted" is `deleted` set). All emit `'scratch'`.

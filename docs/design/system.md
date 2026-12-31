@@ -74,6 +74,10 @@ are BEM (`.nt-cp__btn--go`). Keep each page's own convention when adding to it.
 | Panel `.panel`, bottom corners `.panel-size` | world.css | per station | `.is-in`, `.is-out`, `panel-over` on `<html>` | Corners hidden on phone |
 | Folder `.nt-folder` | notes.css | glass colour per class | open/closed, back button | |
 | Desk button `.nt-deskbtn`, pager `.nt-pager__btn` | notes.css ~251 | — | `[hidden]` | |
+| Folder row `.sp-fold` | planner.css, before `.sp-none` | scratchpad only | `.is-here` (new notes go here), `.is-naming`, `.is-drop`; button has `aria-expanded`; `--d` = depth, drawn up to 6 | + and ⋯ always in view, 44px on touch |
+| Note foot `.sp-foot` | planner.css, before `.sp-none` | one row; a phone gets 7 columns | hidden in Recently Deleted | Lists, then `.sp-mark` characters. Never scrolls away |
+| Small menu `.sp-menu` | planner.css | scratchpad only | popover, `role=menu`, arrow keys | “move to”, a folder's ⋯ |
+| Past day `.pl-tg.is-over` | planner.css, after `.pl-tb-rep` | schedule only | blocks `.is-missed` (lantern edge, “→ today”) | No handles; tray says “not done” |
 | Desk drawer `.pl-drawer` | planner.css (round 22) | `[data-kind]` school or life | `.is-open`, `.is-empty`, tray `.is-closing`; front has `aria-expanded` | Tray `.pl-drawer-tray` (z 9) rises over the desk; cards `.pl-drawer-item` rove with arrows, Enter/U unarchives |
 | Full-screen dialog `dialog.pl-full` | planner.css | — | sets `--grow-h: 0px` | Native `<dialog>`, Escape closes |
 | Cross-off check `.pl-dl-check`, `.due-done` | planner.css, world.css (round 31) | calendar list, room card | `aria-pressed="true"` = done (ink fill, cream ✓); done rows `.is-done` faded + struck under "done" | Same check on the room card, with an 8 s "crossed off · undo" line. Done marks elsewhere: `.pl-stamp.is-done`, `.pl-tg-chip.is-done`, `.pl-tg-dl.is-done` |
